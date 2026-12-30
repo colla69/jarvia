@@ -19,9 +19,12 @@ headset  -->  ears  -->  helper session  -->  mouth  -->  headset
 | Ears | Record the microphone, notice when the owner stops talking, turn speech into text | This repository |
 | Mouth | Speak a short answer; the full text stays on screen | This repository |
 | Bridge | Start the normal `claude` command, send it text, read its answer | This repository |
-| Helper session | Pick the project, open and message sessions, word the answer | The owner's own helper project on each machine, private |
+| Helper session | Pick the project, open and message sessions, word the answer | A private helper folder that Jarvia creates on each machine. See [plan.md](plan.md) |
 
 ## Decisions
+
+[plan.md](plan.md) holds the later decisions about the helper: where it lives, what a new one
+contains, and how Jarvia gets to know a machine.
 
 - **One Jarvia per machine.** It runs on Linux and on macOS from the same code. It
   needs no network, no login of its own and no phone.
