@@ -91,6 +91,7 @@ def test_sends_the_question_as_a_user_message(brain, report_path):
 
     [user_message] = read_user_messages(report_path)
     assert user_message["type"] == "user"
+    assert user_message["priority"] == "later"
     assert user_message["message"] == {"role": "user", "content": "Wie geht's?\nUnd dir, Zoë?"}
 
 

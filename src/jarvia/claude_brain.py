@@ -99,6 +99,9 @@ class ClaudeBrain:
             "message": {"role": "user", "content": text},
             "parent_tool_use_id": None,
             "uuid": question_id,
+            # The question gets a turn of its own. By default, Claude Code would answer it
+            # inside a turn that is still running, and that turn does not start with its id.
+            "priority": "later",
         }
         try:
             self._child.stdin.write(json.dumps(user_message) + "\n")
