@@ -52,6 +52,56 @@ def test_the_character_has_defaults(config_path, character_section):
     assert character.address == "sir"
 
 
+def test_reads_the_attention(config_path):
+    config_path.write_text(
+        '[brain]\nfolder = "/"\n[attention]\nnames = ["ada", "eda"]\nwindow_seconds = 7.5\n'
+    )
+
+    attention = load_config(config_path).attention
+
+    assert attention.names == ("ada", "eda")
+    assert attention.window_seconds == 7.5
+
+
+@pytest.mark.parametrize("attention_section", ["", "[attention]\n"])
+def test_the_attention_has_defaults(config_path, attention_section):
+    config_path.write_text(f'[brain]\nfolder = "/"\n{attention_section}')
+
+    attention = load_config(config_path).attention
+
+    assert attention.names == ("jarvia", "jarvis", "java")
+    assert attention.window_seconds == 20
+
+
+def test_the_attention_window_can_be_zero(config_path):
+    config_path.write_text('[brain]\nfolder = "/"\n[attention]\nwindow_seconds = 0\n')
+
+    assert load_config(config_path).attention.window_seconds == 0
+
+
+@pytest.mark.parametrize(
+    ("attention_line", "problem"),
+    [
+        ("nmaes = []", "unknown key attention.nmaes"),
+        ('names = "jarvia"', "attention.names must be a list"),
+        ("names = []", "attention.names must be a list"),
+        ("names = [3]", "attention.names must be a list"),
+        ('names = ["jarvia", " "]', "attention.names must be a list"),
+        ('window_seconds = "20"', "attention.window_seconds must be a number"),
+        ("window_seconds = true", "attention.window_seconds must be a number"),
+        ("window_seconds = -1", "attention.window_seconds must be a number"),
+        ("window_seconds = nan", "attention.window_seconds must be a number"),
+    ],
+)
+def test_a_wrong_attention_setting_is_an_error_that_names_the_key(
+    config_path, attention_line, problem
+):
+    config_path.write_text(f'[brain]\nfolder = "/"\n[attention]\n{attention_line}\n')
+
+    with pytest.raises(ConfigError, match=problem):
+        load_config(config_path)
+
+
 def test_expands_the_home_folder(config_path, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     (tmp_path / "helper").mkdir()
@@ -93,6 +143,7 @@ def test_a_missing_file_is_an_error_that_names_the_file(config_path):
         (b'[brain]\nfolder = "/"\ncommand = 3\n', "brain.command must be a text"),
         (b'[brain]\nfolder = "/"\nextra_args = "-x"\n', "brain.extra_args must be a list of texts"),
         (b'[brain]\nfolder = "/"\nextra_args = [3]\n', "brain.extra_args must be a list of texts"),
+        (b'attention = "x"\n[brain]\nfolder = "/"\n', "attention must be a section"),
         (b'character = "x"\n[brain]\nfolder = "/"\n', "character must be a section"),
         (b'[brain]\nfolder = "/"\n[character]\nnmae = "x"\n', "unknown key character.nmae"),
         (b'[brain]\nfolder = "/"\n[character]\nname = 3\n', "character.name must be a text"),

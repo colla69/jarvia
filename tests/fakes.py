@@ -53,3 +53,13 @@ class FakeBrain:
             if self._speaker is not None:
                 self.spoken_before_each_piece.append(list(self._speaker.spoken))
             yield piece
+
+
+class FakeClock:
+    """Shows the time in `now`, which a test moves forward by hand."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now

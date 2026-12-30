@@ -5,6 +5,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+from jarvia.attention import DEFAULT_NAMES, DEFAULT_WINDOW_SECONDS
 from jarvia.character import DEFAULT_ADDRESS, DEFAULT_NAME
 
 EXAMPLE_CONFIG = """\
@@ -33,9 +34,16 @@ class CharacterConfig:
 
 
 @dataclass(frozen=True)
+class AttentionConfig:
+    names: tuple[str, ...]
+    window_seconds: float
+
+
+@dataclass(frozen=True)
 class Config:
     brain: BrainConfig
     character: CharacterConfig
+    attention: AttentionConfig
 
 
 def default_config_path() -> Path:
@@ -46,10 +54,11 @@ def default_config_path() -> Path:
 def load_config(path: Path) -> Config:
     try:
         sections = _read_toml(path)
-        _reject_unknown_keys(sections, known_keys={"brain", "character"}, prefix="")
+        _reject_unknown_keys(sections, known_keys={"brain", "character", "attention"}, prefix="")
         return Config(
             brain=_brain_config(sections.get("brain", {})),
             character=_character_config(sections.get("character", {})),
+            attention=_attention_config(sections.get("attention", {})),
         )
     except ConfigError as error:
         raise ConfigError(f"{path}: {error}") from error
@@ -112,6 +121,36 @@ def _non_empty_text(setting: object, key: str) -> str:
         raise ConfigError(f"{key} must be a text in quotes")
     if not setting.strip():
         raise ConfigError(f"{key} must not be empty")
+    return setting
+
+
+def _attention_config(section: object) -> AttentionConfig:
+    if not isinstance(section, dict):
+        raise ConfigError("attention must be a section, written as [attention]")
+    _reject_unknown_keys(section, known_keys={"names", "window_seconds"}, prefix="attention.")
+    return AttentionConfig(
+        names=_attention_names(section.get("names", list(DEFAULT_NAMES))),
+        window_seconds=_attention_window(section.get("window_seconds", DEFAULT_WINDOW_SECONDS)),
+    )
+
+
+def _attention_names(setting: object) -> tuple[str, ...]:
+    if (
+        not isinstance(setting, list)
+        or not setting
+        or not all(isinstance(name, str) and name.strip() for name in setting)
+    ):
+        raise ConfigError(
+            "attention.names must be a list of one or more texts in quotes, none of them empty"
+        )
+    return tuple(setting)
+
+
+def _attention_window(setting: object) -> float:
+    # In Python, true and false count as numbers too. "Not >= 0" also refuses TOML's nan.
+    is_number = isinstance(setting, int | float) and not isinstance(setting, bool)
+    if not is_number or not setting >= 0:
+        raise ConfigError("attention.window_seconds must be a number of 0 or more")
     return setting
 
 

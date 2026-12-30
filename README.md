@@ -28,9 +28,14 @@ You need Python 3.12 or later, and Claude Code installed and signed in.
    [character]                           # optional
    name = "Jarvia"                       # optional, what the voice calls itself
    address = "sir"                       # optional, how it addresses you
+
+   [attention]                           # optional
+   names = ["jarvia", "jarvis", "java"]  # optional, speech recognition mishears the name
+   window_seconds = 20                   # optional, time for a follow-up without the name
    ```
 
-   [docs/character.md](docs/character.md) describes the character.
+   [docs/character.md](docs/character.md) describes the character. The voice mode will use
+   `[attention]` when it exists; `jarvia chat` answers every line.
 
 4. Run `.venv/bin/jarvia chat`, type a question and press Enter. To stop, press Ctrl+D or
    Ctrl+C.
