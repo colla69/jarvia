@@ -1,0 +1,102 @@
+from pathlib import Path
+
+import pytest
+
+from jarvia.config import EXAMPLE_CONFIG, ConfigError, default_config_path, load_config
+
+
+@pytest.fixture
+def config_path(tmp_path):
+    return tmp_path / "config.toml"
+
+
+def test_reads_every_setting(config_path, tmp_path):
+    config_path.write_text(
+        f'[brain]\nfolder = "{tmp_path}"\ncommand = "other"\nextra_args = ["--model", "x"]\n'
+    )
+
+    brain = load_config(config_path).brain
+
+    assert brain.folder == tmp_path
+    assert brain.command == "other"
+    assert brain.extra_args == ("--model", "x")
+
+
+def test_optional_settings_have_defaults(config_path, tmp_path):
+    config_path.write_text(f'[brain]\nfolder = "{tmp_path}"\n')
+
+    brain = load_config(config_path).brain
+
+    assert brain.command == "claude"
+    assert brain.extra_args == ()
+
+
+def test_expands_the_home_folder(config_path, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / "helper").mkdir()
+    config_path.write_text('[brain]\nfolder = "~/helper"\n')
+
+    assert load_config(config_path).brain.folder == tmp_path / "helper"
+
+
+def test_the_example_is_accepted_once_its_folder_exists(config_path, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / "path/to/helper-project").mkdir(parents=True)
+    config_path.write_text(EXAMPLE_CONFIG)
+
+    assert load_config(config_path).brain.command == "claude"
+
+
+def test_a_missing_file_is_an_error_that_names_the_file(config_path):
+    with pytest.raises(ConfigError) as error_info:
+        load_config(config_path)
+
+    assert str(config_path) in str(error_info.value)
+    assert "does not exist" in str(error_info.value)
+
+
+@pytest.mark.parametrize(
+    ("content", "problem"),
+    [
+        (b"[brain\n", "not valid TOML"),
+        (b'[brain]\nfolder = "\xff"\n', "not valid TOML"),
+        (b"", "brain.folder is missing"),
+        (b'[brain]\ncommand = "claude"\n', "brain.folder is missing"),
+        (b'[brain]\nfolder = "/made-up/folder"\n', "/made-up/folder"),
+        (b'[brain]\nfolder = "/"\nfodler = "/"\n', "unknown key brain.fodler"),
+        (b'[brain]\nfolder = "/"\n[brian]\n', "unknown key brian"),
+        (b'brain = "/"\n', "brain must be a section"),
+        (b"[brain]\nfolder = 3\n", "brain.folder must be a text"),
+        (b'[brain]\nfolder = "/"\ncommand = 3\n', "brain.command must be a text"),
+        (b'[brain]\nfolder = "/"\nextra_args = "-x"\n', "brain.extra_args must be a list of texts"),
+        (b'[brain]\nfolder = "/"\nextra_args = [3]\n', "brain.extra_args must be a list of texts"),
+    ],
+)
+def test_a_wrong_file_is_an_error_that_names_the_file_and_the_problem(
+    config_path, content, problem
+):
+    config_path.write_bytes(content)
+
+    with pytest.raises(ConfigError) as error_info:
+        load_config(config_path)
+
+    assert str(config_path) in str(error_info.value)
+    assert problem in str(error_info.value)
+
+
+def test_a_file_that_cannot_be_read_is_an_error(tmp_path):
+    with pytest.raises(ConfigError, match="cannot be read"):
+        load_config(tmp_path)
+
+
+def test_default_path_is_in_the_home_folder(monkeypatch):
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.setenv("HOME", "/made-up/home")
+
+    assert default_config_path() == Path("/made-up/home/.config/jarvia/config.toml")
+
+
+def test_default_path_follows_xdg_config_home(monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", "/made-up/settings")
+
+    assert default_config_path() == Path("/made-up/settings/jarvia/config.toml")

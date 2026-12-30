@@ -40,6 +40,10 @@ class FakeBrain:
         self._speaker = speaker
         self.questions: list[str] = []
         self.spoken_before_each_piece: list[list[str]] = []
+        self.is_closed = False
+
+    def close(self) -> None:
+        self.is_closed = True
 
     def ask(self, text: str) -> Iterator[str]:
         self.questions.append(text)
