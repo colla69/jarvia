@@ -1,5 +1,6 @@
 import io
 import json
+import threading
 
 import pytest
 
@@ -100,6 +101,34 @@ def test_chat_gives_the_character_to_the_claude_command(
 
     start = json.loads(report_path.read_text().splitlines()[0])
     assert character_prompt("Ada", "captain") in start["arguments"]
+
+
+def test_chat_acknowledges_a_slow_answer_with_the_address_of_the_owner(
+    config_path, tmp_path, monkeypatch
+):
+    something_was_printed = threading.Event()
+
+    class WatchedOutput(io.StringIO):
+        def write(self, text):
+            something_was_printed.set()
+            return super().write(text)
+
+    class WaitingBrain(FakeBrain):
+        def ask(self, text):
+            assert something_was_printed.wait(5)
+            yield from super().ask(text)
+
+    output = WatchedOutput()
+    monkeypatch.setattr("sys.stdin", io.StringIO("How is the build?\n"))
+    monkeypatch.setattr("sys.stdout", output)
+    config_path.write_text(
+        f'[brain]\nfolder = "{tmp_path}"\n[character]\naddress = "captain"\n'
+        "[conversation]\nacknowledge_after_seconds = 0.02\n"
+    )
+
+    assert main(["chat"], lambda config: WaitingBrain([["It is done."]])) == 0
+
+    assert output.getvalue() == "One moment, captain.\nIt is done.\n"
 
 
 def test_chat_reads_the_config_file_named_on_the_command_line(config_path, tmp_path, monkeypatch):

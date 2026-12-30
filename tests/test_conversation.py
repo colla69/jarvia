@@ -1,4 +1,5 @@
 import logging
+import threading
 
 import pytest
 
@@ -127,3 +128,100 @@ def test_a_broken_speaker_is_not_reported_as_a_failed_answer():
 
     with pytest.raises(OSError, match="made-up speaker failure"):
         run_conversation(FakeListener(["Tell me"]), FakeBrain([["Hello."]]), BrokenSpeaker())
+
+
+class WaitingBrain:
+    """Starts to answer only when `may_answer` is set."""
+
+    def __init__(self, answer):
+        self.may_answer = threading.Event()
+        self._answers = FakeBrain([answer])
+
+    def ask(self, text):
+        assert self.may_answer.wait(5)
+        yield from self._answers.ask(text)
+
+
+class ReleasingSpeaker(FakeSpeaker):
+    """Lets the waiting brain answer as soon as anything was spoken."""
+
+    def __init__(self, brain):
+        super().__init__()
+        self._brain = brain
+
+    def say(self, text):
+        super().say(text)
+        self._brain.may_answer.set()
+
+
+def test_a_slow_answer_is_acknowledged_once_before_its_first_sentence():
+    brain = WaitingBrain(["It is done. Tests", " pass."])
+    speaker = ReleasingSpeaker(brain)
+
+    run_conversation(
+        FakeListener(["How is the build?"]),
+        brain,
+        speaker,
+        acknowledge_after=0.02,
+        acknowledgement="Hold on.",
+    )
+
+    assert speaker.spoken == ["Hold on.", "It is done.", "Tests pass."]
+
+
+def test_the_acknowledgement_has_a_default_text():
+    brain = WaitingBrain(["Done."])
+    speaker = ReleasingSpeaker(brain)
+
+    run_conversation(FakeListener(["Tell me"]), brain, speaker, acknowledge_after=0.02)
+
+    assert speaker.spoken == ["One moment.", "Done."]
+
+
+def test_a_fast_answer_is_not_acknowledged():
+    speaker = FakeSpeaker()
+
+    run_conversation(
+        FakeListener(["Tell me"]), FakeBrain([["Done."]]), speaker, acknowledge_after=5
+    )
+
+    assert speaker.spoken == ["Done."]
+
+
+def test_without_a_wait_the_brain_is_read_in_the_calling_thread():
+    answering_threads = []
+
+    class ThreadRecordingBrain:
+        def ask(self, text):
+            answering_threads.append(threading.current_thread())
+            yield "Done."
+
+    run_conversation(FakeListener(["Tell me"]), ThreadRecordingBrain(), FakeSpeaker())
+
+    assert answering_threads == [threading.current_thread()]
+
+
+def test_apologises_when_the_brain_fails_after_the_acknowledgement(caplog):
+    failure = RuntimeError("made-up failure")
+    brain = WaitingBrain([failure])
+    speaker = ReleasingSpeaker(brain)
+
+    run_conversation(FakeListener(["Tell me"]), brain, speaker, acknowledge_after=0.02)
+
+    assert speaker.spoken == ["One moment.", APOLOGY]
+    [record] = caplog.records
+    assert record.exc_info[1] is failure
+
+
+def test_a_speaker_that_breaks_on_the_acknowledgement_is_not_a_failed_answer(caplog):
+    brain = WaitingBrain(["Done."])
+
+    class BrokenSpeaker:
+        def say(self, text):
+            brain.may_answer.set()
+            raise OSError("made-up speaker failure")
+
+    with pytest.raises(OSError, match="made-up speaker failure"):
+        run_conversation(FakeListener(["Tell me"]), brain, BrokenSpeaker(), acknowledge_after=0.02)
+
+    assert caplog.records == []

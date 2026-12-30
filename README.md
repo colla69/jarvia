@@ -32,6 +32,9 @@ You need Python 3.12 or later, and Claude Code installed and signed in.
    [attention]                           # optional
    names = ["jarvia", "jarvis", "java"]  # optional, speech recognition mishears the name
    window_seconds = 20                   # optional, time for a follow-up without the name
+
+   [conversation]                        # optional
+   acknowledge_after_seconds = 2.0       # optional, silence before it says "One moment, sir."
    ```
 
    [docs/character.md](docs/character.md) describes the character. The voice mode will use

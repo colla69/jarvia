@@ -7,6 +7,7 @@ from pathlib import Path
 
 from jarvia.attention import DEFAULT_NAMES, DEFAULT_WINDOW_SECONDS
 from jarvia.character import DEFAULT_ADDRESS, DEFAULT_NAME
+from jarvia.patience import DEFAULT_ACKNOWLEDGE_AFTER_SECONDS
 
 EXAMPLE_CONFIG = """\
 [brain]
@@ -40,10 +41,16 @@ class AttentionConfig:
 
 
 @dataclass(frozen=True)
+class ConversationConfig:
+    acknowledge_after_seconds: float
+
+
+@dataclass(frozen=True)
 class Config:
     brain: BrainConfig
     character: CharacterConfig
     attention: AttentionConfig
+    conversation: ConversationConfig
 
 
 def default_config_path() -> Path:
@@ -54,11 +61,14 @@ def default_config_path() -> Path:
 def load_config(path: Path) -> Config:
     try:
         sections = _read_toml(path)
-        _reject_unknown_keys(sections, known_keys={"brain", "character", "attention"}, prefix="")
+        _reject_unknown_keys(
+            sections, known_keys={"brain", "character", "attention", "conversation"}, prefix=""
+        )
         return Config(
             brain=_brain_config(sections.get("brain", {})),
             character=_character_config(sections.get("character", {})),
             attention=_attention_config(sections.get("attention", {})),
+            conversation=_conversation_config(sections.get("conversation", {})),
         )
     except ConfigError as error:
         raise ConfigError(f"{path}: {error}") from error
@@ -130,7 +140,9 @@ def _attention_config(section: object) -> AttentionConfig:
     _reject_unknown_keys(section, known_keys={"names", "window_seconds"}, prefix="attention.")
     return AttentionConfig(
         names=_attention_names(section.get("names", list(DEFAULT_NAMES))),
-        window_seconds=_attention_window(section.get("window_seconds", DEFAULT_WINDOW_SECONDS)),
+        window_seconds=_number_of_zero_or_more(
+            section.get("window_seconds", DEFAULT_WINDOW_SECONDS), key="attention.window_seconds"
+        ),
     )
 
 
@@ -146,11 +158,23 @@ def _attention_names(setting: object) -> tuple[str, ...]:
     return tuple(setting)
 
 
-def _attention_window(setting: object) -> float:
+def _conversation_config(section: object) -> ConversationConfig:
+    if not isinstance(section, dict):
+        raise ConfigError("conversation must be a section, written as [conversation]")
+    _reject_unknown_keys(section, known_keys={"acknowledge_after_seconds"}, prefix="conversation.")
+    return ConversationConfig(
+        acknowledge_after_seconds=_number_of_zero_or_more(
+            section.get("acknowledge_after_seconds", DEFAULT_ACKNOWLEDGE_AFTER_SECONDS),
+            key="conversation.acknowledge_after_seconds",
+        )
+    )
+
+
+def _number_of_zero_or_more(setting: object, key: str) -> float:
     # In Python, true and false count as numbers too. "Not >= 0" also refuses TOML's nan.
     is_number = isinstance(setting, int | float) and not isinstance(setting, bool)
     if not is_number or not setting >= 0:
-        raise ConfigError("attention.window_seconds must be a number of 0 or more")
+        raise ConfigError(f"{key} must be a number of 0 or more")
     return setting
 
 
