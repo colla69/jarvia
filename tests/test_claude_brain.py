@@ -119,10 +119,69 @@ def test_yields_no_thinking_no_tools_and_no_subagent_text(brain, monkeypatch):
     assert list(brain.ask("What is here?")) == ["Let me look.", "\n", "One file.", "\n"]
 
 
-def test_leaves_out_a_turn_that_no_question_started(brain, monkeypatch):
+def test_a_background_turn_while_a_question_waits_becomes_a_notice(brain, monkeypatch):
     monkeypatch.setenv("FAKE_CLAUDE_SCENARIO", "answer_after_a_background_turn")
 
     assert list(brain.ask("Is it done?")) == ["It is ", "done."]
+
+    assert brain.next_notice(5) == "A background job ended."
+    assert brain.next_notice(0.01) is None
+
+
+def test_a_background_turn_becomes_one_notice_per_sentence(brain, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_SCENARIO", "answer_before_a_background_turn")
+    list(brain.ask("Is it done?"))
+
+    notices = [brain.next_notice(5) for _ in range(3)]
+
+    assert notices == ["The build is done.", "Two tests fail.", "Shall I look?"]
+    assert brain.next_notice(0.01) is None
+
+
+def test_a_background_turn_between_two_questions_reaches_neither_answer(brain, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_SCENARIO", "answer_before_a_background_turn")
+
+    assert list(brain.ask("One?")) == ["It is ", "done."]
+    assert list(brain.ask("Two?")) == ["It is ", "done."]
+
+
+def test_a_background_turn_without_text_gives_no_notice(brain, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_SCENARIO", "answer_before_a_silent_background_turn")
+    list(brain.ask("One?"))
+    # The second answer comes after the silent turn, so that turn has been read by then.
+    list(brain.ask("Two?"))
+
+    assert brain.next_notice(0.01) is None
+
+
+def test_there_is_no_notice_before_the_first_question(brain, report_path):
+    assert brain.next_notice(0.01) is None
+    assert not report_path.exists()
+
+
+def test_the_rest_of_an_abandoned_answer_is_no_notice(brain):
+    abandoned_answer = brain.ask("One?")
+    next(abandoned_answer)
+    abandoned_answer.close()
+    list(brain.ask("Two?"))
+
+    assert brain.next_notice(0.01) is None
+
+
+def test_a_broken_line_between_questions_does_not_fail_the_next_one(brain, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_SCENARIO", "write_a_broken_line_between_questions")
+    list(brain.ask("One?"))
+    assert brain.next_notice(5) == "Still here."
+
+    assert list(brain.ask("Two?")) == ["It is ", "done."]
+
+
+def test_close_ends_the_reader_thread(brain):
+    list(brain.ask("Hi"))
+
+    brain.close()
+
+    assert brain._output.has_ended()
 
 
 def test_the_rest_of_an_abandoned_answer_does_not_reach_the_next_one(brain):
@@ -145,14 +204,17 @@ def test_a_child_that_dies_during_a_turn_is_reported_and_replaced(brain, report_
     assert len(read_starts(report_path)) == 2
 
 
-def test_a_child_that_died_between_questions_is_reported_and_replaced(brain, monkeypatch):
+def test_a_child_that_died_between_questions_is_replaced(brain, report_path, monkeypatch, caplog):
     monkeypatch.setenv("FAKE_CLAUDE_SCENARIO", "exit_after_the_answer")
     list(brain.ask("One?"))
-    with pytest.raises(BrainUnavailable, match="made-up problem while idle"):
-        list(brain.ask("Two?"))
-
+    brain._output.wait_for_end(5)
     monkeypatch.delenv("FAKE_CLAUDE_SCENARIO")
-    assert list(brain.ask("Three?")) == ["It is ", "done."]
+
+    assert brain.next_notice(0.01) is None
+    assert list(brain.ask("Two?")) == ["It is ", "done."]
+
+    assert len(read_starts(report_path)) == 2
+    assert "made-up problem while idle" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -162,6 +224,7 @@ def test_a_child_that_died_between_questions_is_reported_and_replaced(brain, mon
         ("fail_with_an_error_list", "Made-up failure one\nMade-up failure two"),
         ("fail_without_naming_the_question", "Made-up failure one\nMade-up failure two"),
         ("write_a_broken_line", "not JSON"),
+        ("write_an_unknown_shape", "unknown shape"),
     ],
 )
 def test_an_error_from_claude_is_raised(brain, monkeypatch, scenario, error_text):

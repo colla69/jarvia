@@ -4,7 +4,7 @@ import threading
 
 import pytest
 
-from fakes import FakeBrain
+from fakes import FakeBrain, FakeNoticeSource
 from jarvia import __version__
 from jarvia.character import character_prompt
 from jarvia.cli import main
@@ -155,6 +155,42 @@ def test_chat_closes_the_brain_and_succeeds_after_ctrl_c(config_path, monkeypatc
 
     assert main(["chat"], lambda config: brain) == 0
     assert brain.is_closed
+
+
+class NoticingBrain(FakeBrain, FakeNoticeSource):
+    """A brain that also has notices."""
+
+    def __init__(self, notices):
+        FakeBrain.__init__(self, [])
+        FakeNoticeSource.__init__(self, notices)
+
+
+@pytest.mark.parametrize("ending", ["end of input", "Ctrl+C"])
+def test_chat_speaks_notices_until_it_ends(config_path, monkeypatch, ending):
+    notice_was_printed = threading.Event()
+
+    class WatchedOutput(io.StringIO):
+        def write(self, text):
+            written_length = super().write(text)
+            if "The build is done.\n" in self.getvalue():
+                notice_was_printed.set()
+            return written_length
+
+    class InputThatWaitsForTheNotice(io.StringIO):
+        def readline(self, *args):
+            assert notice_was_printed.wait(5)
+            if ending == "Ctrl+C":
+                raise KeyboardInterrupt
+            return ""
+
+    monkeypatch.setattr("sys.stdin", InputThatWaitsForTheNotice())
+    monkeypatch.setattr("sys.stdout", WatchedOutput())
+    brain = NoticingBrain(["The build is done."])
+
+    assert main(["chat"], lambda config: brain) == 0
+
+    assert brain.is_closed
+    assert "announcer" not in [thread.name for thread in threading.enumerate()]
 
 
 def test_chat_without_a_config_says_how_to_create_it(config_path, capsys):

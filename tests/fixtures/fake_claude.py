@@ -76,6 +76,31 @@ def answer_after_a_background_turn(user_message: dict) -> None:
     answer(user_message)
 
 
+def answer_before_a_background_turn(user_message: dict) -> None:
+    answer(user_message)
+    start_turn({})
+    write_text("The build is done. Two te")
+    write_text("sts fail.")
+    write_event({"type": "content_block_stop", "index": 0})
+    write_text("Shall I look?")
+    write_result({"origin": {"kind": "task-notification"}})
+
+
+def answer_before_a_silent_background_turn(user_message: dict) -> None:
+    answer(user_message)
+    start_turn({})
+    write_result({"origin": {"kind": "task-notification"}})
+
+
+def write_a_broken_line_between_questions(user_message: dict) -> None:
+    answer(user_message)
+    print("this is not JSON", flush=True)
+    # A test waits for this turn, and then knows that the broken line has arrived too.
+    start_turn({})
+    write_text("Still here.")
+    write_result({"origin": {"kind": "task-notification"}})
+
+
 def exit_in_the_middle(user_message: dict) -> None:
     start_turn(echo_of(user_message))
     write_text("It is ")
@@ -108,7 +133,15 @@ def write_a_broken_line(user_message: dict) -> None:
     print("this is not JSON", flush=True)
 
 
+def write_an_unknown_shape(user_message: dict) -> None:
+    print("[]", flush=True)
+
+
 SCENARIOS = {
+    "answer_before_a_background_turn": answer_before_a_background_turn,
+    "answer_before_a_silent_background_turn": answer_before_a_silent_background_turn,
+    "write_a_broken_line_between_questions": write_a_broken_line_between_questions,
+    "write_an_unknown_shape": write_an_unknown_shape,
     "answer": answer,
     "answer_with_tool_use": answer_with_tool_use,
     "answer_after_a_background_turn": answer_after_a_background_turn,

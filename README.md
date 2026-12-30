@@ -6,7 +6,8 @@ Jarvia is a voice in front of your Claude Code sessions. You talk into a headset
 turns your speech into text on your own machine, hands it to a Claude Code session, and
 speaks the answer. It also speaks up when a job finishes or needs an answer.
 
-**Status: early.** You can type to a Claude Code session and read its short answers.
+**Status: early.** You can type to a Claude Code session and read its short answers. Jarvia
+also prints what the session says by itself, for example when a background job finishes.
 Nothing listens or speaks yet. [docs/architecture.md](docs/architecture.md) says what is
 being built.
 

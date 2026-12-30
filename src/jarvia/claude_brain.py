@@ -5,15 +5,20 @@ The JSON messages are described at https://code.claude.com/docs/en/agent-sdk/typ
 
 import contextlib
 import json
+import logging
 import os
+import queue
 import subprocess
 import tempfile
+import threading
 import uuid
 from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Self
 
 from jarvia.character import character_prompt
+from jarvia.sentences import split_into_sentences
 
 CLOSE_TIMEOUT_SECONDS = 5
 STDERR_LINES_TO_REPORT = 10
@@ -21,13 +26,19 @@ STDERR_LINES_TO_REPORT = 10
 # With one of these set, `claude -p` uses it and ignores the owner's Claude plan login.
 _CREDENTIAL_VARIABLES = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 
+logger = logging.getLogger(__name__)
+
 
 class BrainUnavailable(Exception):
     """Claude Code could not answer. The message holds what it reported."""
 
 
 class ClaudeBrain:
-    """Keeps one `claude` process running in a folder and asks it one question at a time."""
+    """Keeps one `claude` process running in a folder and asks it one question at a time.
+
+    Claude Code also starts turns by itself, for example when a background job has finished.
+    `next_notice` returns what it says in those.
+    """
 
     def __init__(
         self,
@@ -43,6 +54,8 @@ class ClaudeBrain:
         self._system_prompt = character_prompt() if system_prompt is None else system_prompt
         self._child: subprocess.Popen[str] | None = None
         self._child_stderr: IO[str] | None = None
+        self._output: _OutputReader | None = None
+        self._notices: queue.Queue[str] = queue.Queue()
 
     def __enter__(self) -> Self:
         return self
@@ -51,11 +64,20 @@ class ClaudeBrain:
         self.close()
 
     def ask(self, text: str) -> Iterator[str]:
+        if self._child is not None and self._output.has_ended():
+            logger.warning("claude_exited_between_questions: %s", self._exit_error())
         if self._child is None:
             self._start_child()
+        self._output.discard_leftovers()
         question_id = str(uuid.uuid4())
         self._send_question(text, question_id)
         yield from self._answer_pieces(question_id)
+
+    def next_notice(self, timeout: float) -> str | None:
+        try:
+            return self._notices.get(timeout=timeout)
+        except queue.Empty:
+            return None
 
     def close(self) -> None:
         if self._child is None:
@@ -76,11 +98,15 @@ class ClaudeBrain:
                 stdout=subprocess.PIPE,
                 stderr=stderr_file,
                 encoding="utf-8",
+                # A damaged character must not end the thread that reads the output.
+                errors="replace",
             )
         except OSError as error:
             stderr_file.close()
             raise BrainUnavailable(f"Could not start {self._command}: {error}") from error
         self._child_stderr = stderr_file
+        self._output = _OutputReader(self._child.stdout, self._notices, self._command)
+        self._output.start()
 
     def _command_line(self) -> list[str]:
         return [
@@ -114,43 +140,20 @@ class ClaudeBrain:
             raise self._exit_error() from None
 
     def _answer_pieces(self, question_id: str) -> Iterator[str]:
-        # The output can also hold a turn that a finished background job started, or the rest
-        # of an answer that the caller stopped reading. Claude Code names the question on the
-        # first event of a turn and on its result, so only the turn of this question is used.
-        turn_answers_question = False
-        text_block_is_open = False
+        # The arrivals can also hold the rest of an answer that the caller stopped reading, so
+        # only those of this question are used.
         while True:
-            message = self._read_message()
-            question_ids = message.get("user_message_uuids")
-
-            if message["type"] == "result":
-                if _ends_turn_of(question_id, message):
-                    _raise_for_error(message)
+            arrival = self._output.next_arrival()
+            match arrival:
+                case _AnswerPiece() if question_id in arrival.question_ids:
+                    yield arrival.text
+                case _TurnEnd() if _ends_turn_of(question_id, arrival.result_message):
+                    _raise_for_error(arrival.result_message)
                     return
-                turn_answers_question = False
-            elif message["type"] == "stream_event":
-                if question_ids is not None:
-                    turn_answers_question = question_id in question_ids
-                if not turn_answers_question:
-                    continue
-                event = message["event"]
-                if _is_text(event):
-                    text_block_is_open = True
-                    yield event["delta"]["text"]
-                elif event["type"] == "content_block_stop" and text_block_is_open:
-                    # Without a break, the text before and after a tool call would run
-                    # together, and the text before it would wait for the tool to finish.
-                    text_block_is_open = False
-                    yield "\n"
-
-    def _read_message(self) -> dict:
-        line = self._child.stdout.readline()
-        if not line:
-            raise self._exit_error()
-        try:
-            return json.loads(line)
-        except json.JSONDecodeError as error:
-            raise BrainUnavailable(f"{self._command} wrote a line that is not JSON") from error
+                case BrainUnavailable():
+                    raise arrival
+                case _OutputEnd():
+                    raise self._exit_error()
 
     def _exit_error(self) -> BrainUnavailable:
         """Clean up after a child that is gone, so the next question starts a new one."""
@@ -170,7 +173,120 @@ class ClaudeBrain:
         except subprocess.TimeoutExpired:
             child.terminate()
             child.wait()
-        child.stdout.close()
+        self._output.wait_for_end(CLOSE_TIMEOUT_SECONDS)
+
+
+@dataclass(frozen=True)
+class _AnswerPiece:
+    """Text of a turn that answers the questions with these ids."""
+
+    question_ids: Sequence[str]
+    text: str
+
+
+@dataclass(frozen=True)
+class _TurnEnd:
+    result_message: dict
+
+
+@dataclass(frozen=True)
+class _OutputEnd:
+    """The child writes nothing more. This is always the last arrival."""
+
+
+_Arrival = _AnswerPiece | _TurnEnd | BrainUnavailable | _OutputEnd
+
+
+class _OutputReader:
+    """Reads all output of one child in a thread, and tells answers from notices.
+
+    Claude Code names the question on the first event of a turn and on its result. A turn
+    that names no question is one that Claude Code started by itself.
+    """
+
+    def __init__(self, output: IO[str], notices: queue.Queue[str], command: str) -> None:
+        self._output = output
+        self._notices = notices
+        self._command = command
+        self._arrivals: queue.Queue[_Arrival] = queue.Queue()
+        self._thread = threading.Thread(target=self._read, name="claude-output", daemon=True)
+        self._turn_question_ids: Sequence[str] | None = None
+        self._text_block_is_open = False
+        self._unasked_pieces: list[str] = []
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def has_ended(self) -> bool:
+        return not self._thread.is_alive()
+
+    def wait_for_end(self, timeout: float) -> None:
+        self._thread.join(timeout)
+
+    def next_arrival(self) -> _Arrival:
+        return self._arrivals.get()
+
+    def discard_leftovers(self) -> None:
+        """Forget what arrived while no question waited, so it cannot fail the next question."""
+        while not self._arrivals.empty():
+            arrival = self._arrivals.get()
+            if isinstance(arrival, _OutputEnd):
+                # Without it, the next question would wait forever.
+                self._arrivals.put(arrival)
+                return
+
+    def _read(self) -> None:
+        try:
+            with self._output:
+                for line in self._output:
+                    self._take_line(line)
+        finally:
+            self._arrivals.put(_OutputEnd())
+
+    def _take_line(self, line: str) -> None:
+        # An error goes to the question that waits. If it ended this thread instead, nobody
+        # would read the output of a child that still runs.
+        try:
+            self._take_message(json.loads(line))
+        except json.JSONDecodeError:
+            self._arrivals.put(BrainUnavailable(f"{self._command} wrote a line that is not JSON"))
+        except Exception as error:
+            problem = BrainUnavailable(f"{self._command} wrote a message of an unknown shape")
+            problem.__cause__ = error
+            self._arrivals.put(problem)
+
+    def _take_message(self, message: dict) -> None:
+        if message["type"] == "stream_event":
+            question_ids = message.get("user_message_uuids")
+            if question_ids is not None:
+                self._turn_question_ids = question_ids
+            self._take_event(message["event"])
+        elif message["type"] == "result":
+            self._end_turn(message)
+
+    def _take_event(self, event: dict) -> None:
+        if _is_text(event):
+            self._text_block_is_open = True
+            self._take_text(event["delta"]["text"])
+        elif event["type"] == "content_block_stop" and self._text_block_is_open:
+            # Without a break, the text before and after a tool call would run together, and
+            # the text before it would wait for the tool to finish.
+            self._text_block_is_open = False
+            self._take_text("\n")
+
+    def _take_text(self, text: str) -> None:
+        if self._turn_question_ids is None:
+            self._unasked_pieces.append(text)
+        else:
+            self._arrivals.put(_AnswerPiece(self._turn_question_ids, text))
+
+    def _end_turn(self, result_message: dict) -> None:
+        unasked_pieces, self._unasked_pieces = self._unasked_pieces, []
+        self._turn_question_ids = None
+        self._text_block_is_open = False
+        for sentence in split_into_sentences(unasked_pieces):
+            self._notices.put(sentence)
+        self._arrivals.put(_TurnEnd(result_message))
 
 
 def _environment_without_credentials() -> dict[str, str]:

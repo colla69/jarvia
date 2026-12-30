@@ -225,3 +225,84 @@ def test_a_speaker_that_breaks_on_the_acknowledgement_is_not_a_failed_answer(cap
         run_conversation(FakeListener(["Tell me"]), brain, BrokenSpeaker(), acknowledge_after=0.02)
 
     assert caplog.records == []
+
+
+class LockWatchingSpeaker(FakeSpeaker):
+    """Notes for each thing it says whether the lock was held."""
+
+    def __init__(self, speaking):
+        super().__init__()
+        self._speaking = speaking
+        self.lock_was_held = []
+
+    def say(self, text):
+        super().say(text)
+        self.lock_was_held.append(self._speaking.locked())
+
+
+def test_the_lock_is_held_from_the_first_sentence_to_the_last():
+    speaking = threading.Lock()
+    held_before_each_piece = []
+
+    class LockWatchingBrain:
+        def ask(self, text):
+            for piece in ["First one. ", "Second one. ", "Third one."]:
+                held_before_each_piece.append(speaking.locked())
+                yield piece
+
+    speaker = LockWatchingSpeaker(speaking)
+
+    run_conversation(
+        FakeListener(["One?", "Two?"]), LockWatchingBrain(), speaker, speaking=speaking
+    )
+
+    assert held_before_each_piece == [False, True, True] * 2
+    assert speaker.lock_was_held == [True] * 6
+    assert not speaking.locked()
+
+
+def test_the_lock_is_held_from_the_acknowledgement_to_the_failure_message():
+    speaking = threading.Lock()
+    acknowledged = threading.Event()
+    held_before_the_failure = []
+
+    class SlowFailingBrain:
+        def ask(self, text):
+            assert acknowledged.wait(5)
+            held_before_the_failure.append(speaking.locked())
+            raise RuntimeError("made-up failure")
+
+    class AcknowledgingSpeaker(LockWatchingSpeaker):
+        def say(self, text):
+            super().say(text)
+            acknowledged.set()
+
+    speaker = AcknowledgingSpeaker(speaking)
+
+    run_conversation(
+        FakeListener(["Tell me"]),
+        SlowFailingBrain(),
+        speaker,
+        acknowledge_after=0.02,
+        speaking=speaking,
+    )
+
+    assert speaker.spoken == ["One moment.", APOLOGY]
+    assert speaker.lock_was_held == [True, True]
+    assert held_before_the_failure == [True]
+    assert not speaking.locked()
+
+
+def test_a_broken_speaker_releases_the_lock():
+    speaking = threading.Lock()
+
+    class BrokenSpeaker:
+        def say(self, text):
+            raise OSError("made-up speaker failure")
+
+    with pytest.raises(OSError, match="made-up speaker failure"):
+        run_conversation(
+            FakeListener(["Tell me"]), FakeBrain([["Hello."]]), BrokenSpeaker(), speaking=speaking
+        )
+
+    assert not speaking.locked()
