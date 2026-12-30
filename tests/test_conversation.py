@@ -2,10 +2,57 @@ import logging
 
 import pytest
 
-from fakes import FakeBrain, FakeListener, FakeSpeaker
+from fakes import FakeBrain, FakeClock, FakeListener, FakeSpeaker
+from jarvia.attention import Attention
 from jarvia.conversation import run_conversation
 
 APOLOGY = "Something went wrong. I could not get an answer."
+
+
+def test_with_attention_only_addressed_utterances_reach_the_brain_without_the_name():
+    brain = FakeBrain([["They pass."]])
+    speaker = FakeSpeaker()
+    listener = FakeListener(["what is on television", "Jarvia, run the tests"])
+
+    run_conversation(listener, brain, speaker, attention=Attention(["jarvia"], 20, FakeClock()))
+
+    assert brain.questions == ["run the tests"]
+    assert speaker.spoken == ["They pass."]
+
+
+def test_only_the_name_gets_a_short_reply_and_the_next_utterance_needs_no_name():
+    brain = FakeBrain([["They pass."]])
+    speaker = FakeSpeaker()
+    listener = FakeListener(["Jarvia?", "run the tests"])
+
+    run_conversation(listener, brain, speaker, attention=Attention(["jarvia"], 20, FakeClock()))
+
+    assert brain.questions == ["run the tests"]
+    assert speaker.spoken == ["Yes?", "They pass."]
+
+
+def test_the_window_for_a_follow_up_starts_after_the_last_sentence():
+    clock = FakeClock()
+
+    class SlowSpeaker(FakeSpeaker):
+        def say(self, text):
+            super().say(text)
+            clock.now += 15
+
+    brain = FakeBrain([["First one. Second one."], ["Clean."]])
+    listener = FakeListener(["Jarvia, run the tests", "and the linter?"])
+
+    run_conversation(listener, brain, SlowSpeaker(), attention=Attention(["jarvia"], 20, clock))
+
+    assert brain.questions == ["run the tests", "and the linter?"]
+
+
+def test_without_attention_the_brain_gets_the_raw_utterance():
+    brain = FakeBrain([["They pass."]])
+
+    run_conversation(FakeListener(["Jarvia, run the tests"]), brain, FakeSpeaker())
+
+    assert brain.questions == ["Jarvia, run the tests"]
 
 
 def test_speaks_each_sentence_of_each_answer_in_order_until_the_input_ends():
