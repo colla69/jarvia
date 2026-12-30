@@ -86,6 +86,10 @@ The helper looks, read-only:
 - Folders that look like projects, in the usual places
 - The Claude Code sessions that are running
 
+The helper learns whether a tool is signed in only from that tool's own status command.
+It never reads a credential file, never asks a command to show a token, and writes only
+"signed in" or "not signed in".
+
 Then it asks two things it cannot know:
 
 1. Which of the folders it found are project folders.

@@ -6,10 +6,11 @@ machine, hands it to a Claude Code helper session, and speaks the short answer. 
 speaks up when a job finishes or needs an answer. It is public on GitHub; making money
 from it is not a goal.
 
-Jarvia is only the voice: ears, mouth and a bridge to the `claude` command. Picking the
-project and talking to other sessions is the helper session's job, not this code's.
-`docs/architecture.md` holds the design and what is still open. `docs/brief.md` is the
-superseded first brief.
+Jarvia is only the voice: ears, mouth and a bridge to the `claude` command. Jarvia ships
+the abilities, such as opening and messaging sessions, as a plugin that it hands to the
+helper session. The helper session decides when to use them.
+`docs/architecture.md` holds the design and what is still open. `docs/plan.md` holds the
+plan for the helper. `docs/brief.md` is the superseded first brief.
 
 ## Stack
 
