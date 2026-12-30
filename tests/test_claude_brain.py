@@ -4,7 +4,8 @@ import time
 import pytest
 
 from jarvia import claude_brain
-from jarvia.claude_brain import SPOKEN_STYLE, BrainUnavailable, ClaudeBrain
+from jarvia.character import character_prompt
+from jarvia.claude_brain import BrainUnavailable, ClaudeBrain
 
 
 @pytest.fixture
@@ -50,10 +51,19 @@ def test_starts_claude_in_the_folder_with_its_arguments(tmp_path, report_path, f
         "--verbose",
         "--include-partial-messages",
         "--append-system-prompt",
-        SPOKEN_STYLE,
+        character_prompt(),
         "--model",
         "made-up-model",
     ]
+
+
+def test_a_given_system_prompt_replaces_the_default_one(tmp_path, report_path, fake_claude):
+    with ClaudeBrain(tmp_path, fake_claude, system_prompt="Made-up prompt") as brain:
+        list(brain.ask("Hi"))
+
+    [start] = read_starts(report_path)
+    assert start["arguments"][-2:] == ["--append-system-prompt", "Made-up prompt"]
+    assert character_prompt() not in start["arguments"]
 
 
 def test_starts_nothing_before_the_first_question(brain, report_path):

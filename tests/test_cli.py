@@ -5,6 +5,7 @@ import pytest
 
 from fakes import FakeBrain
 from jarvia import __version__
+from jarvia.character import character_prompt
 from jarvia.cli import main
 from jarvia.config import EXAMPLE_CONFIG
 
@@ -39,8 +40,8 @@ def test_chat_prints_the_answers_in_order_and_closes_the_brain(
     brain = FakeBrain([["It is done. Tests", " pass."], ["You are welcome."]])
     received_folders = []
 
-    def create_brain(settings):
-        received_folders.append(settings.folder)
+    def create_brain(config):
+        received_folders.append(config.brain.folder)
         return brain
 
     assert main(["chat"], create_brain) == 0
@@ -69,14 +70,46 @@ def test_chat_passes_the_settings_to_the_claude_command(
     assert start["arguments"][-1] == "--made-up"
 
 
+def test_chat_hands_the_character_to_the_brain_factory(config_path, tmp_path, monkeypatch):
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    config_path.write_text(
+        f'[brain]\nfolder = "{tmp_path}"\n[character]\nname = "Ada"\naddress = "captain"\n'
+    )
+    received_characters = []
+
+    def create_brain(config):
+        received_characters.append((config.character.name, config.character.address))
+        return FakeBrain([])
+
+    assert main(["chat"], create_brain) == 0
+    assert received_characters == [("Ada", "captain")]
+
+
+def test_chat_gives_the_character_to_the_claude_command(
+    config_path, tmp_path, fake_claude, monkeypatch
+):
+    report_path = tmp_path / "report.jsonl"
+    monkeypatch.setenv("FAKE_CLAUDE_REPORT", str(report_path))
+    monkeypatch.setattr("sys.stdin", io.StringIO("How is the build?\n"))
+    config_path.write_text(
+        f'[brain]\nfolder = "{tmp_path}"\ncommand = "{fake_claude}"\n'
+        '[character]\nname = "Ada"\naddress = "captain"\n'
+    )
+
+    assert main(["chat"]) == 0
+
+    start = json.loads(report_path.read_text().splitlines()[0])
+    assert character_prompt("Ada", "captain") in start["arguments"]
+
+
 def test_chat_reads_the_config_file_named_on_the_command_line(config_path, tmp_path, monkeypatch):
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     other_path = tmp_path / "other.toml"
     other_path.write_text(f'[brain]\nfolder = "{tmp_path}"\ncommand = "other"\n')
     received_commands = []
 
-    def create_brain(settings):
-        received_commands.append(settings.command)
+    def create_brain(config):
+        received_commands.append(config.brain.command)
         return FakeBrain([])
 
     assert main(["chat", "--config", str(other_path)], create_brain) == 0
@@ -91,14 +124,14 @@ def test_chat_closes_the_brain_and_succeeds_after_ctrl_c(config_path, monkeypatc
     monkeypatch.setattr("sys.stdin", InterruptedStream())
     brain = FakeBrain([])
 
-    assert main(["chat"], lambda settings: brain) == 0
+    assert main(["chat"], lambda config: brain) == 0
     assert brain.is_closed
 
 
 def test_chat_without_a_config_says_how_to_create_it(config_path, capsys):
     config_path.unlink()
 
-    def create_brain(settings):
+    def create_brain(config):
         pytest.fail("the brain was created without a config")
 
     assert main(["chat"], create_brain) == 2

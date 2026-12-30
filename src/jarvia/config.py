@@ -5,6 +5,8 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+from jarvia.character import DEFAULT_ADDRESS, DEFAULT_NAME
+
 EXAMPLE_CONFIG = """\
 [brain]
 folder = "~/path/to/helper-project"
@@ -25,8 +27,15 @@ class BrainConfig:
 
 
 @dataclass(frozen=True)
+class CharacterConfig:
+    name: str
+    address: str
+
+
+@dataclass(frozen=True)
 class Config:
     brain: BrainConfig
+    character: CharacterConfig
 
 
 def default_config_path() -> Path:
@@ -37,8 +46,11 @@ def default_config_path() -> Path:
 def load_config(path: Path) -> Config:
     try:
         sections = _read_toml(path)
-        _reject_unknown_keys(sections, known_keys={"brain"}, prefix="")
-        return Config(brain=_brain_config(sections.get("brain", {})))
+        _reject_unknown_keys(sections, known_keys={"brain", "character"}, prefix="")
+        return Config(
+            brain=_brain_config(sections.get("brain", {})),
+            character=_character_config(sections.get("character", {})),
+        )
     except ConfigError as error:
         raise ConfigError(f"{path}: {error}") from error
 
@@ -83,6 +95,24 @@ def _existing_folder(folder_setting: object) -> Path:
     if not os.path.isdir(folder):
         raise ConfigError(f"brain.folder is not an existing folder: {folder}")
     return Path(folder)
+
+
+def _character_config(section: object) -> CharacterConfig:
+    if not isinstance(section, dict):
+        raise ConfigError("character must be a section, written as [character]")
+    _reject_unknown_keys(section, known_keys={"name", "address"}, prefix="character.")
+    return CharacterConfig(
+        name=_non_empty_text(section.get("name", DEFAULT_NAME), key="character.name"),
+        address=_non_empty_text(section.get("address", DEFAULT_ADDRESS), key="character.address"),
+    )
+
+
+def _non_empty_text(setting: object, key: str) -> str:
+    if not isinstance(setting, str):
+        raise ConfigError(f"{key} must be a text in quotes")
+    if not setting.strip():
+        raise ConfigError(f"{key} must not be empty")
+    return setting
 
 
 def _reject_unknown_keys(table: dict, known_keys: set[str], prefix: str) -> None:
