@@ -5,8 +5,8 @@ Decided on 30 December 2026. It replaces the phone-based design in
 
 ## The idea
 
-Jarvia is only the voice. The thinking is done by a Claude Code session that already
-runs on the machine.
+Jarvia is only the voice. A Claude Code session does the thinking: the helper, which
+Jarvia creates on each machine and starts itself.
 
 ```
 headset  -->  ears  -->  helper session  -->  mouth  -->  headset
@@ -19,7 +19,7 @@ headset  -->  ears  -->  helper session  -->  mouth  -->  headset
 | Ears | Record the microphone, notice when the owner stops talking, turn speech into text | This repository |
 | Mouth | Speak a short answer; the full text stays on screen | This repository |
 | Bridge | Start the normal `claude` command, send it text, read its answer | This repository |
-| Helper session | Pick the project, open and message sessions, word the answer | The owner's own helper project on each machine, private |
+| Helper session | Pick the project, open and message sessions, word the answer | A private helper folder that Jarvia creates on each machine. See [plan.md](plan.md) |
 
 ## Decisions
 

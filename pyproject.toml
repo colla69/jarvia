@@ -20,6 +20,9 @@ jarvia = "jarvia.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+jarvia = ["helper_template/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

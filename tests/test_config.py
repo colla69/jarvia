@@ -139,26 +139,32 @@ def test_a_wrong_conversation_setting_is_an_error_that_names_the_key(
 
 def test_expands_the_home_folder(config_path, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
-    (tmp_path / "helper").mkdir()
     config_path.write_text('[brain]\nfolder = "~/helper"\n')
 
     assert load_config(config_path).brain.folder == tmp_path / "helper"
 
 
-def test_the_example_is_accepted_once_its_folder_exists(config_path, tmp_path, monkeypatch):
+def test_the_folder_does_not_have_to_exist(config_path):
+    config_path.write_text('[brain]\nfolder = "/made-up/folder"\n')
+
+    assert load_config(config_path).brain.folder == Path("/made-up/folder")
+
+
+@pytest.mark.parametrize("content", ["", '[brain]\ncommand = "claude"\n', EXAMPLE_CONFIG])
+def test_the_folder_has_a_default_that_the_example_shows(
+    config_path, tmp_path, monkeypatch, content
+):
     monkeypatch.setenv("HOME", str(tmp_path))
-    (tmp_path / "path/to/helper-project").mkdir(parents=True)
-    config_path.write_text(EXAMPLE_CONFIG)
+    config_path.write_text(content)
 
-    assert load_config(config_path).brain.command == "claude"
+    assert load_config(config_path).brain.folder == tmp_path / "jarvia-helper"
 
 
-def test_a_missing_file_is_an_error_that_names_the_file(config_path):
-    with pytest.raises(ConfigError) as error_info:
-        load_config(config_path)
+def test_a_missing_file_gives_every_setting_its_default(config_path, tmp_path):
+    empty_path = tmp_path / "empty.toml"
+    empty_path.write_text("")
 
-    assert str(config_path) in str(error_info.value)
-    assert "does not exist" in str(error_info.value)
+    assert load_config(config_path) == load_config(empty_path)
 
 
 @pytest.mark.parametrize(
@@ -166,9 +172,6 @@ def test_a_missing_file_is_an_error_that_names_the_file(config_path):
     [
         (b"[brain\n", "not valid TOML"),
         (b'[brain]\nfolder = "\xff"\n', "not valid TOML"),
-        (b"", "brain.folder is missing"),
-        (b'[brain]\ncommand = "claude"\n', "brain.folder is missing"),
-        (b'[brain]\nfolder = "/made-up/folder"\n', "/made-up/folder"),
         (b'[brain]\nfolder = ""\n', "brain.folder must start with"),
         (b'[brain]\nfolder = "."\n', "brain.folder must start with"),
         (b'[brain]\nfolder = "/"\nfodler = "/"\n', "unknown key brain.fodler"),

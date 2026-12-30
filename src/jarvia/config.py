@@ -7,13 +7,14 @@ from pathlib import Path
 
 from jarvia.attention import DEFAULT_NAMES, DEFAULT_WINDOW_SECONDS
 from jarvia.character import DEFAULT_ADDRESS, DEFAULT_NAME
+from jarvia.helper import DEFAULT_HELPER_FOLDER
 from jarvia.patience import DEFAULT_ACKNOWLEDGE_AFTER_SECONDS
 
-EXAMPLE_CONFIG = """\
+EXAMPLE_CONFIG = f"""\
 [brain]
-folder = "~/path/to/helper-project"
-command = "claude"
-extra_args = []
+folder = "{DEFAULT_HELPER_FOLDER}"  # optional
+command = "claude"           # optional
+extra_args = []              # optional
 """
 
 
@@ -78,8 +79,9 @@ def _read_toml(path: Path) -> dict:
     try:
         with path.open("rb") as config_file:
             return tomllib.load(config_file)
-    except FileNotFoundError as error:
-        raise ConfigError("the file does not exist") from error
+    except FileNotFoundError:
+        # Every setting has a default, so Jarvia also works on a machine without a config.
+        return {}
     except OSError as error:
         raise ConfigError(f"the file cannot be read: {error.strerror}") from error
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
@@ -90,8 +92,6 @@ def _brain_config(section: object) -> BrainConfig:
     if not isinstance(section, dict):
         raise ConfigError("brain must be a section, written as [brain]")
     _reject_unknown_keys(section, known_keys={"folder", "command", "extra_args"}, prefix="brain.")
-    if "folder" not in section:
-        raise ConfigError("brain.folder is missing")
 
     command = section.get("command", "claude")
     if not isinstance(command, str):
@@ -99,20 +99,18 @@ def _brain_config(section: object) -> BrainConfig:
     extra_args = section.get("extra_args", [])
     if not isinstance(extra_args, list) or not all(isinstance(arg, str) for arg in extra_args):
         raise ConfigError("brain.extra_args must be a list of texts in quotes")
-    return BrainConfig(_existing_folder(section["folder"]), command, tuple(extra_args))
+    folder = _absolute_folder(section.get("folder", DEFAULT_HELPER_FOLDER))
+    return BrainConfig(folder, command, tuple(extra_args))
 
 
-def _existing_folder(folder_setting: object) -> Path:
+def _absolute_folder(folder_setting: object) -> Path:
     if not isinstance(folder_setting, str):
         raise ConfigError("brain.folder must be a text in quotes")
-    # The functions of os.path never raise here, but those of Path can: expanduser for an
-    # unknown "~user", and is_dir for a folder without access before Python 3.14.
+    # os.path.expanduser never raises for an unknown "~user", but Path.expanduser does.
     folder = os.path.expanduser(folder_setting)
     # A relative or empty path would start Claude Code wherever the owner runs `jarvia`.
     if not os.path.isabs(folder):
         raise ConfigError(f'brain.folder must start with "/" or "~/": "{folder}"')
-    if not os.path.isdir(folder):
-        raise ConfigError(f"brain.folder is not an existing folder: {folder}")
     return Path(folder)
 
 

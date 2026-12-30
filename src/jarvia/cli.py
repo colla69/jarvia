@@ -14,11 +14,13 @@ from jarvia.character import character_prompt
 from jarvia.claude_brain import ClaudeBrain
 from jarvia.config import EXAMPLE_CONFIG, Config, ConfigError, default_config_path, load_config
 from jarvia.conversation import run_conversation
+from jarvia.helper import HelperError, ensure_helper_folder
 from jarvia.ports import Brain, NoticeSource, Speaker
 from jarvia.text_io import LineListener, PrintSpeaker
 
 EXIT_OK = 0
 EXIT_CONFIG_ERROR = 2
+EXIT_HELPER_ERROR = 2
 
 
 class ClosableBrain(Brain, Protocol):
@@ -71,6 +73,14 @@ def _chat(config_path: Path, create_brain: BrainFactory) -> int:
         print(f"Write your settings to {config_path}, for example:", file=sys.stderr)
         print(EXAMPLE_CONFIG, end="", file=sys.stderr)
         return EXIT_CONFIG_ERROR
+
+    try:
+        folder_is_new = ensure_helper_folder(config.brain.folder)
+    except HelperError as error:
+        print(error, file=sys.stderr)
+        return EXIT_HELPER_ERROR
+    if folder_is_new:
+        print(f"Created the helper folder {config.brain.folder}.", file=sys.stderr)
 
     speaker = PrintSpeaker()
     speaking = threading.Lock()
