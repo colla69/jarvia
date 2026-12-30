@@ -34,6 +34,15 @@ def test_the_template_has_the_content_a_new_helper_needs():
     instructions = (template / "CLAUDE.md").read_text()
     assert instructions.startswith("# Jarvia's helper\n")
     assert instructions.endswith("## This machine\n\nNot surveyed yet.\n")
+    # Nothing else holds a new helper back yet, so these rules must not get lost.
+    for rule in [
+        "It never gets a git remote.",
+        "Change nothing outside this folder unless the action is in `allowed-actions.txt`.",
+        "Never look for another way to do it.",
+        "Never change `allowed-actions.txt` or anything under `.claude/`.",
+        "Write one line in `logbook.md` for each change you make",
+    ]:
+        assert rule in instructions
     assert (template / "logbook.md").read_text().startswith("# Logbook\n")
     assert (template / "projects.txt").read_text() == (
         "# one folder per line that holds the owner's projects\n"
