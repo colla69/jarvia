@@ -1,0 +1,61 @@
+# Architecture
+
+Decided on 30 December 2026. It replaces the phone-based design in
+[brief.md](brief.md), which stays as the record of where the project started.
+
+## The idea
+
+Jarvia is only the voice. The thinking is done by a Claude Code session that already
+runs on the machine.
+
+```
+headset  -->  ears  -->  helper session  -->  mouth  -->  headset
+                              |
+                    the other Claude Code sessions
+```
+
+| Part | Job | Where it lives |
+|---|---|---|
+| Ears | Record the microphone, notice when the owner stops talking, turn speech into text | This repository |
+| Mouth | Speak a short answer; the full text stays on screen | This repository |
+| Bridge | Start the normal `claude` command, send it text, read its answer | This repository |
+| Helper session | Pick the project, open and message sessions, word the answer | The owner's own helper project on each machine, private |
+
+## Decisions
+
+- **One Jarvia per machine.** It runs on Linux and on macOS from the same code. It
+  needs no network, no login of its own and no phone.
+- **All speech is local.** No audio leaves the machine.
+- **A conversation, not push-to-talk.** The owner mutes with the hardware mute on the
+  headset, so Jarvia needs no mute logic of its own. A muted microphone is silence.
+- **The helper session is the brain.** It is a real Claude Code session, so it has
+  Claude Code's own list of sessions, including those on other machines over Remote
+  Control, and its own tool to message them. Jarvia keeps no project list.
+- **The unmodified `claude` command.** Jarvia never handles a Claude login. The owner
+  signs in to Claude Code as usual.
+- **Jarvia speaks up.** It runs beside the sessions, so it can say that a job finished.
+
+## Stack
+
+| Job | Choice |
+|---|---|
+| Language | Python 3.12 or later |
+| Microphone and playback | `sounddevice` |
+| End of speech | Silero VAD |
+| Speech to text | whisper.cpp |
+| Text to speech | Piper |
+| Tests | `pytest`, with recorded audio files and fakes; no test needs a microphone |
+| Lint and format | `ruff` |
+
+Each speech part sits behind a small interface, so an engine can be swapped without a
+change to the rest. None of the engines has been run on the owner's machines yet.
+
+## Open
+
+- **Text in and out of the helper session.** Whether a `claude` process that Jarvia
+  starts gets the same session list and messaging tools as an interactive session.
+  This is the first thing to test.
+- **Spoken-style answers.** One to three sentences.
+- **Speaking up.** How a finished job reaches the helper session.
+- **Speed.** How long each step takes on a real machine.
+- **Mute from the headset's call button.** Later.
