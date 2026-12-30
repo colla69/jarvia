@@ -28,7 +28,8 @@ def run_conversation(
     attention: Attention | None = None,
     acknowledge_after: float | None = None,
     acknowledgement: str = "One moment.",
-    speaking: threading.Lock | None = None,
+    # Quoted, because `threading.Lock` is a function in Python 3.12 and does not support `|`.
+    speaking: "threading.Lock | None" = None,
 ) -> None:
     """Answer each utterance. With `attention`, answer only those meant for Jarvia.
 
