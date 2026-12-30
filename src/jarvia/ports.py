@@ -1,0 +1,22 @@
+"""The three parts a conversation connects. Each real engine sits behind one of these."""
+
+from collections.abc import Iterator
+from typing import Protocol
+
+
+class Listener(Protocol):
+    def next_utterance(self) -> str | None:
+        """Return the next thing the owner said, or None when there is no more input."""
+        ...
+
+
+class Brain(Protocol):
+    def ask(self, text: str) -> Iterator[str]:
+        """Yield the answer as pieces of text, in order, as they arrive."""
+        ...
+
+
+class Speaker(Protocol):
+    def say(self, text: str) -> None:
+        """Speak one piece of text and return when it is done."""
+        ...
