@@ -44,15 +44,17 @@ def test_a_slow_answer_gets_one_acknowledgement_before_the_first_piece():
 def test_a_pause_after_the_first_piece_gets_no_acknowledgement():
     events = []
     first_piece_was_read = threading.Event()
+    # Longer than SHORT_WAIT, so the first piece also arrives in time on a busy machine.
+    wait = 0.2
 
     def pieces_with_a_pause():
         yield "one"
         assert first_piece_was_read.wait(LONG_WAIT)
-        time.sleep(SHORT_WAIT * 3)
+        time.sleep(wait * 1.5)
         yield "two"
 
     for piece in with_acknowledgement(
-        pieces_with_a_pause(), SHORT_WAIT, lambda: events.append("acknowledged")
+        pieces_with_a_pause(), wait, lambda: events.append("acknowledged")
     ):
         events.append(piece)
         first_piece_was_read.set()
@@ -94,4 +96,9 @@ def test_the_pieces_are_read_in_a_daemon_thread_that_ends_with_them():
 
 
 def test_an_endless_wait_never_acknowledges():
-    assert list(with_acknowledgement(iter(["one"]), math.inf, pytest.fail)) == ["one"]
+    def slow_pieces():
+        # Python only looks at the length of the wait when it really has to wait.
+        time.sleep(SHORT_WAIT)
+        yield "one"
+
+    assert list(with_acknowledgement(slow_pieces(), math.inf, pytest.fail)) == ["one"]
