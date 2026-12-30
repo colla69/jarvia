@@ -63,6 +63,8 @@ def test_a_missing_file_is_an_error_that_names_the_file(config_path):
         (b"", "brain.folder is missing"),
         (b'[brain]\ncommand = "claude"\n', "brain.folder is missing"),
         (b'[brain]\nfolder = "/made-up/folder"\n', "/made-up/folder"),
+        (b'[brain]\nfolder = ""\n', "brain.folder must start with"),
+        (b'[brain]\nfolder = "."\n', "brain.folder must start with"),
         (b'[brain]\nfolder = "/"\nfodler = "/"\n', "unknown key brain.fodler"),
         (b'[brain]\nfolder = "/"\n[brian]\n', "unknown key brian"),
         (b'brain = "/"\n', "brain must be a section"),

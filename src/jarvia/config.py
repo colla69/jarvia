@@ -74,12 +74,15 @@ def _brain_config(section: object) -> BrainConfig:
 def _existing_folder(folder_setting: object) -> Path:
     if not isinstance(folder_setting, str):
         raise ConfigError("brain.folder must be a text in quotes")
-    # Path.expanduser raises an error for an unknown "~user". This one leaves the text as it
-    # is, so the check below reports it.
-    folder = Path(os.path.expanduser(folder_setting))
-    if not folder.is_dir():
+    # The functions of os.path never raise here, but those of Path can: expanduser for an
+    # unknown "~user", and is_dir for a folder without access before Python 3.14.
+    folder = os.path.expanduser(folder_setting)
+    # A relative or empty path would start Claude Code wherever the owner runs `jarvia`.
+    if not os.path.isabs(folder):
+        raise ConfigError(f'brain.folder must start with "/" or "~/": "{folder}"')
+    if not os.path.isdir(folder):
         raise ConfigError(f"brain.folder is not an existing folder: {folder}")
-    return folder
+    return Path(folder)
 
 
 def _reject_unknown_keys(table: dict, known_keys: set[str], prefix: str) -> None:
