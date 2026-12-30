@@ -1,7 +1,7 @@
-"""The three parts a conversation connects. Each real engine sits behind one of these."""
+"""The parts a conversation connects. Each real engine sits behind one of these."""
 
 from collections.abc import Iterator
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 
 class Listener(Protocol):
@@ -13,6 +13,13 @@ class Listener(Protocol):
 class Brain(Protocol):
     def ask(self, text: str) -> Iterator[str]:
         """Yield the answer as pieces of text, in order, as they arrive."""
+        ...
+
+
+@runtime_checkable
+class NoticeSource(Protocol):
+    def next_notice(self, timeout: float) -> str | None:
+        """Return the next thing to say unasked, or None if none came within `timeout` seconds."""
         ...
 
 

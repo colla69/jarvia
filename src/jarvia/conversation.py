@@ -1,7 +1,9 @@
 """The loop that connects the ears, the brain and the mouth."""
 
 import logging
+import threading
 from collections.abc import Iterator
+from typing import Self
 
 from jarvia.attention import Attention
 from jarvia.patience import with_acknowledgement
@@ -26,18 +28,25 @@ def run_conversation(
     attention: Attention | None = None,
     acknowledge_after: float | None = None,
     acknowledgement: str = "One moment.",
+    speaking: threading.Lock | None = None,
 ) -> None:
     """Answer each utterance. With `attention`, answer only those meant for Jarvia.
 
     With `acknowledge_after`, speak `acknowledgement` when no answer has started after that
     many seconds.
-    """
 
-    def answer_pieces(request: str) -> Iterator[str]:
+    `speaking` is held from the first spoken sentence of an answer to the last one, so another
+    thread that takes the same lock never speaks in the middle of an answer.
+    """
+    speaking_lock = threading.Lock() if speaking is None else speaking
+
+    def answer_pieces(request: str, answer_speaker: Speaker) -> Iterator[str]:
         pieces = _brain_pieces(brain, request)
         if acknowledge_after is None:
             return pieces
-        return with_acknowledgement(pieces, acknowledge_after, lambda: speaker.say(acknowledgement))
+        return with_acknowledgement(
+            pieces, acknowledge_after, lambda: answer_speaker.say(acknowledgement)
+        )
 
     while (utterance := listener.next_utterance()) is not None:
         if not utterance.strip():
@@ -45,13 +54,40 @@ def run_conversation(
         request = utterance if attention is None else attention.meant_for_me(utterance)
         if request is None:
             continue
-        sentences = (
-            _answer_sentences(answer_pieces(request)) if request else [REPLY_TO_ONLY_THE_NAME]
-        )
-        for sentence in sentences:
-            speaker.say(sentence)
+        with _UninterruptedSpeaker(speaker, speaking_lock) as answer_speaker:
+            sentences = (
+                _answer_sentences(answer_pieces(request, answer_speaker))
+                if request
+                else [REPLY_TO_ONLY_THE_NAME]
+            )
+            for sentence in sentences:
+                answer_speaker.say(sentence)
         if attention is not None:
             attention.answered()
+
+
+class _UninterruptedSpeaker:
+    """Takes the lock when it first says something, and keeps it until the `with` block ends.
+
+    So the lock stays free while the owner waits for an answer that has not started.
+    """
+
+    def __init__(self, speaker: Speaker, speaking: threading.Lock) -> None:
+        self._speaker = speaker
+        self._speaking = speaking
+        self._holds_lock = False
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exception_info: object) -> None:
+        if self._holds_lock:
+            self._speaking.release()
+
+    def say(self, text: str) -> None:
+        if not self._holds_lock:
+            self._holds_lock = self._speaking.acquire()
+        self._speaker.say(text)
 
 
 def _answer_sentences(pieces: Iterator[str]) -> Iterator[str]:

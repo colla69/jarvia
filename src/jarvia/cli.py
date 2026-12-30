@@ -3,16 +3,18 @@
 import argparse
 import contextlib
 import sys
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Protocol
 
 from jarvia import __version__
+from jarvia.announcer import Announcer
 from jarvia.character import character_prompt
 from jarvia.claude_brain import ClaudeBrain
 from jarvia.config import EXAMPLE_CONFIG, Config, ConfigError, default_config_path, load_config
 from jarvia.conversation import run_conversation
-from jarvia.ports import Brain
+from jarvia.ports import Brain, NoticeSource, Speaker
 from jarvia.text_io import LineListener, PrintSpeaker
 
 EXIT_OK = 0
@@ -70,19 +72,39 @@ def _chat(config_path: Path, create_brain: BrainFactory) -> int:
         print(EXAMPLE_CONFIG, end="", file=sys.stderr)
         return EXIT_CONFIG_ERROR
 
+    speaker = PrintSpeaker()
+    speaking = threading.Lock()
     # Ctrl+C is a normal way to end the chat, so it is not an error.
     with (
         contextlib.suppress(KeyboardInterrupt),
         contextlib.closing(create_brain(config)) as brain,
+        _announcing_notices_of(brain, speaker, speaking),
     ):
         run_conversation(
             LineListener(sys.stdin),
             brain,
-            PrintSpeaker(),
+            speaker,
             acknowledge_after=config.conversation.acknowledge_after_seconds,
             acknowledgement=f"One moment, {config.character.address}.",
+            speaking=speaking,
         )
     return EXIT_OK
+
+
+@contextlib.contextmanager
+def _announcing_notices_of(
+    brain: Brain, speaker: Speaker, speaking: threading.Lock
+) -> Iterator[None]:
+    """Speak the brain's notices during the `with` block, if it is a brain that has any."""
+    if not isinstance(brain, NoticeSource):
+        yield
+        return
+    announcer = Announcer(brain, speaker, speaking)
+    announcer.start()
+    try:
+        yield
+    finally:
+        announcer.stop()
 
 
 if __name__ == "__main__":

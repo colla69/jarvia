@@ -1,6 +1,28 @@
 """Stand-ins for the ears, the brain and the mouth, so tests need no hardware and no `claude`."""
 
+import queue
 from collections.abc import Iterator
+
+
+class FakeNoticeSource:
+    """Hands out the given notices one by one, then those that a test adds with `add`."""
+
+    # An empty source answers sooner than asked, so a test never waits for a real timeout.
+    LONGEST_WAIT_SECONDS = 0.01
+
+    def __init__(self, notices: list[str]) -> None:
+        self._waiting_notices: queue.Queue[str] = queue.Queue()
+        for notice in notices:
+            self.add(notice)
+
+    def add(self, notice: str) -> None:
+        self._waiting_notices.put(notice)
+
+    def next_notice(self, timeout: float) -> str | None:
+        try:
+            return self._waiting_notices.get(timeout=min(timeout, self.LONGEST_WAIT_SECONDS))
+        except queue.Empty:
+            return None
 
 
 class FakeListener:
