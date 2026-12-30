@@ -13,36 +13,45 @@ being built.
 
 ## Try it
 
-You need Python 3.12 or later, and Claude Code installed and signed in.
+You need Python 3.12 or later, git, and Claude Code installed and signed in.
 
 1. Run `scripts/setup.sh`.
-2. Choose the helper session: any project folder in which Claude Code should answer you.
-3. Write its path to `~/.config/jarvia/config.toml`. If you set `XDG_CONFIG_HOME`, the
-   file is `$XDG_CONFIG_HOME/jarvia/config.toml`.
-
-   ```toml
-   [brain]
-   folder = "~/path/to/helper-project"   # required
-   command = "claude"                    # optional
-   extra_args = []                       # optional, more arguments for the command
-
-   [character]                           # optional
-   name = "Jarvia"                       # optional, what the voice calls itself
-   address = "sir"                       # optional, how it addresses you
-
-   [attention]                           # optional
-   names = ["jarvia", "jarvis", "java"]  # optional, speech recognition mishears the name
-   window_seconds = 20                   # optional, time for a follow-up without the name
-
-   [conversation]                        # optional
-   acknowledge_after_seconds = 2.0       # optional, silence before it says "One moment, sir."
-   ```
-
-   [docs/character.md](docs/character.md) describes the character. The voice mode will use
-   `[attention]` when it exists; `jarvia chat` answers every line.
-
-4. Run `.venv/bin/jarvia chat`, type a question and press Enter. To stop, press Ctrl+D or
+2. Run `.venv/bin/jarvia chat`, type a question and press Enter. To stop, press Ctrl+D or
    Ctrl+C.
+
+On the first start, Jarvia creates its helper folder, `~/jarvia-helper`, and starts Claude
+Code there. The folder is a private git repository without a remote.
+
+### Settings
+
+Jarvia needs no config file. To change a setting, write it to
+`~/.config/jarvia/config.toml`. If you set `XDG_CONFIG_HOME`, the file is
+`$XDG_CONFIG_HOME/jarvia/config.toml`. Every line is optional, and this example shows the
+defaults:
+
+```toml
+[brain]
+folder = "~/jarvia-helper"            # where Claude Code runs
+command = "claude"
+extra_args = []                       # more arguments for the command
+
+[character]
+name = "Jarvia"                       # what the voice calls itself
+address = "sir"                       # how it addresses you
+
+[attention]
+names = ["jarvia", "jarvis", "java"]  # speech recognition mishears the name
+window_seconds = 20                   # time for a follow-up without the name
+
+[conversation]
+acknowledge_after_seconds = 2.0       # silence before it says "One moment, sir."
+```
+
+If `folder` names a folder that exists, Jarvia uses it and never writes its template there.
+If the folder does not exist, Jarvia creates it.
+
+[docs/character.md](docs/character.md) describes the character. The voice mode will use
+`[attention]` when it exists; `jarvia chat` answers every line.
 
 To use another config file, run `.venv/bin/jarvia chat --config <path>`.
 

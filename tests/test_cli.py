@@ -193,17 +193,64 @@ def test_chat_speaks_notices_until_it_ends(config_path, monkeypatch, ending):
     assert "announcer" not in [thread.name for thread in threading.enumerate()]
 
 
-def test_chat_without_a_config_says_how_to_create_it(config_path, capsys):
+def test_chat_without_a_config_starts_the_brain_in_a_new_helper_folder(
+    config_path, tmp_path, monkeypatch, capsys
+):
     config_path.unlink()
+    folder = tmp_path / "made-up-helper"
+    monkeypatch.setattr("jarvia.config.DEFAULT_HELPER_FOLDER", str(folder))
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    received_folders = []
 
     def create_brain(config):
-        pytest.fail("the brain was created without a config")
+        assert (config.brain.folder / "CLAUDE.md").is_file()
+        received_folders.append(config.brain.folder)
+        return FakeBrain([])
+
+    assert main(["chat"], create_brain) == 0
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == f"Created the helper folder {folder}.\n"
+    assert received_folders == [folder]
+
+
+def test_chat_says_nothing_about_a_helper_folder_that_exists(config_path, monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+
+    assert main(["chat"], lambda config: FakeBrain([])) == 0
+
+    assert capsys.readouterr().err == ""
+
+
+def test_chat_stops_when_it_cannot_create_the_helper_folder(
+    config_path, tmp_path, monkeypatch, capsys
+):
+    folder = tmp_path / "made-up-helper"
+    config_path.write_text(f'[brain]\nfolder = "{folder}"\n')
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+
+    def create_brain(config):
+        pytest.fail("the brain was created without its folder")
+
+    assert main(["chat"], create_brain) == 2
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert str(folder) in output.err
+
+
+def test_chat_with_a_wrong_config_shows_an_example(config_path, capsys):
+    config_path.write_text("[brain\n")
+
+    def create_brain(config):
+        pytest.fail("the brain was created with a wrong config")
 
     assert main(["chat"], create_brain) == 2
 
     output = capsys.readouterr()
     assert output.out == ""
     problem, hint, example = output.err.split("\n", 2)
-    assert "does not exist" in problem
+    assert "not valid TOML" in problem
     assert str(config_path) in hint
     assert example == EXAMPLE_CONFIG

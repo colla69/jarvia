@@ -1,0 +1,86 @@
+"""Creates the private folder in which the helper session runs."""
+
+import os
+import shutil
+import subprocess
+from importlib import resources
+from pathlib import Path
+
+DEFAULT_HELPER_FOLDER = "~/jarvia-helper"
+
+# The template holds this file without its dot. With the dot, git would apply it to the template.
+GITIGNORE_TEMPLATE_NAME = "gitignore"
+
+
+class HelperError(Exception):
+    """The helper folder cannot be created. The message names the folder and the problem."""
+
+
+def ensure_helper_folder(folder: Path) -> bool:
+    """Create the helper folder if it does not exist, and say whether it is new.
+
+    An existing folder may be the owner's own project, so this never writes into it.
+    """
+    # os.path.isdir never raises for a folder without access, but Path.is_dir can.
+    if os.path.isdir(folder):
+        return False
+    try:
+        folder.mkdir(parents=True)
+    except OSError as error:
+        raise _creation_error(folder, error.strerror) from error
+    try:
+        _write_template_files(folder)
+        _commit_everything(folder)
+    except BaseException as error:
+        # This includes Ctrl+C: the next start would take a half-made folder for a finished one.
+        shutil.rmtree(folder, ignore_errors=True)
+        if isinstance(error, OSError):
+            raise _creation_error(folder, error.strerror) from error
+        raise
+    return True
+
+
+def _write_template_files(folder: Path) -> None:
+    template = resources.files("jarvia") / "helper_template"
+    for template_file in template.iterdir():
+        is_gitignore = template_file.name == GITIGNORE_TEMPLATE_NAME
+        name = ".gitignore" if is_gitignore else template_file.name
+        (folder / name).write_bytes(template_file.read_bytes())
+
+
+def _commit_everything(folder: Path) -> None:
+    _run_git(folder, "init")
+    # --force, because the owner's own ignore file still applies and may name CLAUDE.md.
+    _run_git(folder, "add", "--force", ".")
+    _run_git(folder, "commit", "--message", "chore: create the helper")
+
+
+def _run_git(folder: Path, *arguments: str) -> None:
+    identity = ["-c", "user.name=Jarvia", "-c", "user.email=jarvia@localhost"]
+    try:
+        completed = subprocess.run(
+            ["git", "-C", str(folder), *identity, *arguments],
+            env=_environment_without_git_settings(),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+        )
+    except OSError as error:
+        raise _creation_error(folder, f"git cannot be started: {error.strerror}") from error
+    if completed.returncode != 0:
+        raise _creation_error(folder, f"git {arguments[0]} failed: {completed.stderr.strip()}")
+
+
+def _environment_without_git_settings() -> dict[str, str]:
+    """Keep the owner's git settings out, such as signed commits, hooks or a GIT_DIR."""
+    environment = {
+        name: setting for name, setting in os.environ.items() if not name.startswith("GIT_")
+    }
+    environment["GIT_CONFIG_GLOBAL"] = os.devnull
+    environment["GIT_CONFIG_NOSYSTEM"] = "1"
+    return environment
+
+
+def _creation_error(folder: Path, problem: str | None) -> HelperError:
+    return HelperError(f"The helper folder {folder} cannot be created: {problem}")
