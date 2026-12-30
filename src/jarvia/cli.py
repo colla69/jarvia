@@ -8,14 +8,9 @@ from pathlib import Path
 from typing import Protocol
 
 from jarvia import __version__
+from jarvia.character import character_prompt
 from jarvia.claude_brain import ClaudeBrain
-from jarvia.config import (
-    EXAMPLE_CONFIG,
-    BrainConfig,
-    ConfigError,
-    default_config_path,
-    load_config,
-)
+from jarvia.config import EXAMPLE_CONFIG, Config, ConfigError, default_config_path, load_config
 from jarvia.conversation import run_conversation
 from jarvia.ports import Brain
 from jarvia.text_io import LineListener, PrintSpeaker
@@ -28,11 +23,16 @@ class ClosableBrain(Brain, Protocol):
     def close(self) -> None: ...
 
 
-BrainFactory = Callable[[BrainConfig], ClosableBrain]
+BrainFactory = Callable[[Config], ClosableBrain]
 
 
-def create_claude_brain(settings: BrainConfig) -> ClaudeBrain:
-    return ClaudeBrain(settings.folder, settings.command, settings.extra_args)
+def create_claude_brain(config: Config) -> ClaudeBrain:
+    return ClaudeBrain(
+        config.brain.folder,
+        config.brain.command,
+        config.brain.extra_args,
+        system_prompt=character_prompt(config.character.name, config.character.address),
+    )
 
 
 def main(argv: list[str] | None = None, create_brain: BrainFactory = create_claude_brain) -> int:
@@ -73,7 +73,7 @@ def _chat(config_path: Path, create_brain: BrainFactory) -> int:
     # Ctrl+C is a normal way to end the chat, so it is not an error.
     with (
         contextlib.suppress(KeyboardInterrupt),
-        contextlib.closing(create_brain(config.brain)) as brain,
+        contextlib.closing(create_brain(config)) as brain,
     ):
         run_conversation(LineListener(sys.stdin), brain, PrintSpeaker())
     return EXIT_OK

@@ -24,7 +24,13 @@ You need Python 3.12 or later, and Claude Code installed and signed in.
    folder = "~/path/to/helper-project"   # required
    command = "claude"                    # optional
    extra_args = []                       # optional, more arguments for the command
+
+   [character]                           # optional
+   name = "Jarvia"                       # optional, what the voice calls itself
+   address = "sir"                       # optional, how it addresses you
    ```
+
+   [docs/character.md](docs/character.md) describes the character.
 
 4. Run `.venv/bin/jarvia chat`, type a question and press Enter. To stop, press Ctrl+D or
    Ctrl+C.

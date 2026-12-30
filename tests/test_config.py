@@ -31,6 +31,27 @@ def test_optional_settings_have_defaults(config_path, tmp_path):
     assert brain.extra_args == ()
 
 
+def test_reads_the_character(config_path):
+    config_path.write_text(
+        '[brain]\nfolder = "/"\n[character]\nname = "Ada"\naddress = "captain"\n'
+    )
+
+    character = load_config(config_path).character
+
+    assert character.name == "Ada"
+    assert character.address == "captain"
+
+
+@pytest.mark.parametrize("character_section", ["", "[character]\n"])
+def test_the_character_has_defaults(config_path, character_section):
+    config_path.write_text(f'[brain]\nfolder = "/"\n{character_section}')
+
+    character = load_config(config_path).character
+
+    assert character.name == "Jarvia"
+    assert character.address == "sir"
+
+
 def test_expands_the_home_folder(config_path, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     (tmp_path / "helper").mkdir()
@@ -72,6 +93,15 @@ def test_a_missing_file_is_an_error_that_names_the_file(config_path):
         (b'[brain]\nfolder = "/"\ncommand = 3\n', "brain.command must be a text"),
         (b'[brain]\nfolder = "/"\nextra_args = "-x"\n', "brain.extra_args must be a list of texts"),
         (b'[brain]\nfolder = "/"\nextra_args = [3]\n', "brain.extra_args must be a list of texts"),
+        (b'character = "x"\n[brain]\nfolder = "/"\n', "character must be a section"),
+        (b'[brain]\nfolder = "/"\n[character]\nnmae = "x"\n', "unknown key character.nmae"),
+        (b'[brain]\nfolder = "/"\n[character]\nname = 3\n', "character.name must be a text"),
+        (b'[brain]\nfolder = "/"\n[character]\nname = ""\n', "character.name must not be empty"),
+        (b'[brain]\nfolder = "/"\n[character]\naddress = 3\n', "character.address must be a text"),
+        (
+            b'[brain]\nfolder = "/"\n[character]\naddress = " "\n',
+            "character.address must not be empty",
+        ),
     ],
 )
 def test_a_wrong_file_is_an_error_that_names_the_file_and_the_problem(

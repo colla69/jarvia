@@ -13,12 +13,8 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import IO, Self
 
-SPOKEN_STYLE = (
-    "Your answers are spoken aloud through a headset. Answer in one to three short sentences. "
-    "Use no markdown, no lists, no code and no links. If the full detail is long, say where it "
-    "is instead of reading it out. Before you do anything that changes something, say what you "
-    "are about to do and wait for a yes."
-)
+from jarvia.character import character_prompt
+
 CLOSE_TIMEOUT_SECONDS = 5
 STDERR_LINES_TO_REPORT = 10
 
@@ -33,10 +29,18 @@ class BrainUnavailable(Exception):
 class ClaudeBrain:
     """Keeps one `claude` process running in a folder and asks it one question at a time."""
 
-    def __init__(self, folder: Path, command: str = "claude", extra_args: Sequence[str] = ()):
+    def __init__(
+        self,
+        folder: Path,
+        command: str = "claude",
+        extra_args: Sequence[str] = (),
+        *,
+        system_prompt: str | None = None,
+    ):
         self._folder = folder
         self._command = command
         self._extra_args = tuple(extra_args)
+        self._system_prompt = character_prompt() if system_prompt is None else system_prompt
         self._child: subprocess.Popen[str] | None = None
         self._child_stderr: IO[str] | None = None
 
@@ -89,7 +93,7 @@ class ClaudeBrain:
             "--verbose",
             "--include-partial-messages",
             "--append-system-prompt",
-            SPOKEN_STYLE,
+            self._system_prompt,
             *self._extra_args,
         ]
 
