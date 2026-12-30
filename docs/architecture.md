@@ -5,8 +5,8 @@ Decided on 30 December 2026. It replaces the phone-based design in
 
 ## The idea
 
-Jarvia is only the voice. The thinking is done by a Claude Code session that already
-runs on the machine.
+Jarvia is only the voice. A Claude Code session does the thinking: the helper, which
+Jarvia creates on each machine and starts itself.
 
 ```
 headset  -->  ears  -->  helper session  -->  mouth  -->  headset
