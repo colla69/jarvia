@@ -75,7 +75,13 @@ def _chat(config_path: Path, create_brain: BrainFactory) -> int:
         contextlib.suppress(KeyboardInterrupt),
         contextlib.closing(create_brain(config)) as brain,
     ):
-        run_conversation(LineListener(sys.stdin), brain, PrintSpeaker())
+        run_conversation(
+            LineListener(sys.stdin),
+            brain,
+            PrintSpeaker(),
+            acknowledge_after=config.conversation.acknowledge_after_seconds,
+            acknowledgement=f"One moment, {config.character.address}.",
+        )
     return EXIT_OK
 
 
