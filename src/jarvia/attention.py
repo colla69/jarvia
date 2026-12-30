@@ -56,8 +56,9 @@ class Attention:
 def _call_patterns(names: Sequence[str]) -> list[re.Pattern[str]]:
     """Return the patterns that find the call to Jarvia, in the order to try them.
 
-    A name at the start or the end is more likely the call than one in the middle, so
-    "open the java project, Jarvia" keeps the word "java".
+    A name can also be an ordinary word of the request, such as "java". The call is most
+    likely the name after a comma at the end, then the one at the start, then the one at the
+    end. So "Java tests are failing, Jarvia" keeps the word "Java".
     """
     longest_first = sorted((name.strip() for name in names), key=len, reverse=True)
     any_name = "|".join(re.escape(name) for name in longest_first)
@@ -69,6 +70,8 @@ def _call_patterns(names: Sequence[str]) -> list[re.Pattern[str]]:
     return [
         re.compile(pattern, re.IGNORECASE)
         for pattern in (
+            rf"\A{_GAP}(?:{_GREETING}(?<!\w)(?:{any_name}){_NAME_ENDS}{_GAP})+\Z",
+            rf"{_GAP},\s*{call}{_GAP}\Z",
             rf"\A{_GAP}{_GREETING}{call}{_GAP}",
             rf"{_GAP}{call}{_GAP}\Z",
             rf"{_GAP}{call}{_GAP}",

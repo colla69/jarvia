@@ -35,7 +35,10 @@ def test_an_addressed_utterance_loses_the_name_and_what_surrounds_it(attention, 
     assert attention.meant_for_me(utterance) == "run the tests"
 
 
-@pytest.mark.parametrize("utterance", ["Jarvia", " jarvia? ", "Hey Jarvia!", "Jarvia! Jarvia!"])
+@pytest.mark.parametrize(
+    "utterance",
+    ["Jarvia", " jarvia? ", "Hey, Jarvia!", "Jarvia, Jarvia!", "Jarvia! Hey Jarvis!"],
+)
 def test_only_the_name_returns_the_empty_text(attention, utterance):
     assert attention.meant_for_me(utterance) == ""
 
@@ -55,6 +58,8 @@ def test_an_utterance_without_the_name_as_a_whole_word_is_not_for_jarvia(attenti
         ("open the java project, Jarvia", "open the java project"),
         ("Jarvia, open the Jarvia project", "open the Jarvia project"),
         ("Is that okay, Jarvia?", "Is that okay"),
+        ("Java tests are failing, Jarvia", "Java tests are failing"),
+        ("Jarvia, Java tests are failing", "Java tests are failing"),
     ],
 )
 def test_words_that_do_not_call_jarvia_stay(attention, utterance, request_text):
