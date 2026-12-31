@@ -62,6 +62,19 @@ def test_stop_during_playback_ends_say_at_once():
     assert sink.played_lengths() == [len("A long sentence.")]
 
 
+def test_stop_just_before_a_sentence_starts_ends_say_at_once():
+    engine = FakeEngine()
+    sink = FakeSink(engine, play_until_stopped=True)
+    speaker = SpokenSpeaker(engine, sink)
+    # The stop reaches the sink before the sound starts, so the sink itself misses it.
+    sink.just_before_playing = speaker.stop
+
+    thread = say_in_background(speaker, "Cut off. Never heard.")
+
+    assert seconds_until_done(thread) < STOP_LIMIT_SECONDS
+    assert sink.played_lengths() == [len("Cut off.")]
+
+
 def test_stop_during_synthesis_ends_say_at_once():
     engine = FakeEngine(hold_back="Slow to make.")
     sink = FakeSink(engine)

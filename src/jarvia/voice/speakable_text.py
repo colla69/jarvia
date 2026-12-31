@@ -25,8 +25,9 @@ SPEAKABLE_TEXT_RULES: list[tuple[re.Pattern, str | Callable[[re.Match], str]]] =
     (re.compile(r"^\s*```.*$", re.MULTILINE), ""),
     # A Markdown link keeps its text: [the docs](https://example.org)
     (re.compile(r"\[([^\]]*)\]\([^)]*\)"), r"\1"),
-    # A URL: https://example.org/page
-    (re.compile(r"\b(?:https?://|www\.)\S+"), "a link"),
+    # A URL: https://example.org/page. It ends on a letter, digit or slash, so that a full stop
+    # or a bracket after it stays.
+    (re.compile(r"\b(?:https?://|www\.)\S*[\w/]"), "a link"),
     # A path that starts at a folder: /tmp/notes.txt, ~/notes.txt, ./notes/. A path ends on a
     # letter or digit, so that the full stop of a sentence stays.
     (re.compile(r"(?<![\w/])(?:~|\.\.?)?/(?:[\w.-]+/)*[\w.-]*\w/?"), _last_part_of_path),

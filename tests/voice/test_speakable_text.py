@@ -10,6 +10,8 @@ from jarvia.voice.speakable_text import speakable_text
         ("Read [the guide](https://example.org/guide).", "Read the guide."),
         ("It is on https://example.org/a/b?c=1 now.", "It is on a link now."),
         ("See www.example.org for more.", "See a link for more."),
+        ("Go to https://example.org. Then wait.", "Go to a link. Then wait."),
+        ("(see https://example.org/a)", "(see a link)"),
         ("I saved /tmp/notes/plan.txt for you.", "I saved plan.txt for you."),
         ("Open ~/notes.txt please.", "Open notes.txt please."),
         ("Open ./build/ first.", "Open build first."),

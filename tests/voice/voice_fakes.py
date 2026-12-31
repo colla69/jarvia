@@ -1,7 +1,7 @@
 """A fake speech engine and a fake audio sink, so tests load no voice and open no device."""
 
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import numpy
 
@@ -47,6 +47,8 @@ class FakeSink:
 
     def __init__(self, engine: FakeEngine, play_until_stopped: bool = False) -> None:
         self.played_sounds: list[Sound] = []
+        # A test can set this to act in the instant before the sound starts.
+        self.just_before_playing: Callable[[], None] = lambda: None
         self.synthesized_when_played: list[list[str]] = []
         self.playing = threading.Event()
         self.stop_calls = 0
@@ -55,6 +57,7 @@ class FakeSink:
         self._stopped = threading.Event()
 
     def play(self, sound: Sound) -> None:
+        self.just_before_playing()
         self.played_sounds.append(sound)
         self.synthesized_when_played.append(list(self._engine.synthesized_texts))
         self._stopped.clear()

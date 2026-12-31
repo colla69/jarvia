@@ -74,4 +74,27 @@ class SpokenSpeaker:
                 raise sound
             if sound is _NO_MORE_SOUND or stop_request.is_set():
                 return
+            self._play_until_done_or_stopped(sound, stop_request)
+
+    def _play_until_done_or_stopped(self, sound: Sound, stop_request: threading.Event) -> None:
+        # A stop can come in the instant before the sink starts the sound, when the sink has
+        # nothing to stop yet. So the sink plays in its own thread, and after a stop this thread
+        # tells the sink again and again to stop, until the sound has ended.
+        playback_errors: list[Exception] = []
+        player = threading.Thread(
+            target=self._play_noting_errors, args=(sound, playback_errors), daemon=True
+        )
+        player.start()
+        player.join(timeout=STOP_CHECK_SECONDS)
+        while player.is_alive():
+            if stop_request.is_set():
+                self._sink.stop()
+            player.join(timeout=STOP_CHECK_SECONDS)
+        if playback_errors:
+            raise playback_errors[0]
+
+    def _play_noting_errors(self, sound: Sound, playback_errors: list[Exception]) -> None:
+        try:
             self._sink.play(sound)
+        except Exception as error:
+            playback_errors.append(error)
