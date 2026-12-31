@@ -563,6 +563,12 @@ class FakeDesk:
         self.windows = []
         self.errors = []
         self.names_and_folders = []
+        self.another_jarvia_runs = False
+        self.show_requests = 0
+
+    def show_running_jarvia(self):
+        self.show_requests += 1
+        return self.another_jarvia_runs
 
     def run_desk(self, name, helper_folder, converse):
         self.names_and_folders.append((name, helper_folder))
@@ -582,6 +588,7 @@ def desk(monkeypatch):
     fake_module = types.ModuleType("jarvia.desk.app")
     fake_module.run_desk = fake.run_desk
     fake_module.show_start_error = fake.show_start_error
+    fake_module.show_running_jarvia = fake.show_running_jarvia
     monkeypatch.setitem(sys.modules, "jarvia.desk.app", fake_module)
     return fake
 
@@ -643,3 +650,52 @@ def test_run_with_a_wrong_config_shows_the_error_and_fails(config_path, desk):
     [error] = desk.errors
     assert "not valid TOML" in error
     assert desk.windows == []
+
+
+def test_a_second_run_shows_the_first_window_and_succeeds(config_path, desk, capsys):
+    desk.another_jarvia_runs = True
+
+    def create_brain(config):
+        pytest.fail("a second Jarvia started a brain")
+
+    assert main(["run"], create_brain) == 0
+
+    assert capsys.readouterr().out == "Jarvia is already running.\n"
+    assert desk.show_requests == 1
+    assert desk.windows == []
+
+
+def test_run_starts_when_no_other_jarvia_runs(config_path, desk, capsys):
+    assert main(["run"], lambda config: FakeBrain([])) == 0
+
+    assert "already running" not in capsys.readouterr().out
+    assert len(desk.windows) == 1
+
+
+def test_show_brings_the_running_window_to_the_front(desk, capsys):
+    desk.another_jarvia_runs = True
+
+    assert main(["show"]) == 0
+
+    assert desk.show_requests == 1
+    assert capsys.readouterr() == ("", "")
+
+
+def test_show_without_a_running_jarvia_says_how_to_start_it_and_fails(desk, capsys):
+    assert main(["show"]) == 1
+
+    assert capsys.readouterr() == ("", "Jarvia is not running. Start it with: jarvia run\n")
+
+
+@pytest.mark.parametrize("another_jarvia_runs", [True, False])
+def test_notify_and_session_do_not_depend_on_a_running_jarvia(
+    config_path, tmp_path, desk, capsys, another_jarvia_runs
+):
+    desk.another_jarvia_runs = another_jarvia_runs
+
+    assert main(["notify", "The backup is done."]) == 0
+    assert main(["session", "list"]) == 0
+
+    assert capsys.readouterr().out == "No session that I started is running.\n"
+    assert NoticeInbox(tmp_path / "notices").next_notice(0) == "The backup is done."
+    assert desk.show_requests == 0

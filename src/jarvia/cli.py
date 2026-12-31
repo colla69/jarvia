@@ -50,6 +50,10 @@ EXIT_CONFIG_ERROR = 2
 EXIT_HELPER_ERROR = 2
 EXIT_SESSION_ERROR = 1
 EXIT_NOTIFY_ERROR = 1
+EXIT_NOT_RUNNING = 1
+
+ALREADY_RUNNING_LINE = "Jarvia is already running."
+NOT_RUNNING_LINE = "Jarvia is not running. Start it with: jarvia run"
 
 # The brain gets this before the owner says anything. It starts the `survey` skill.
 SURVEY_REQUEST = "This is the first start on this machine. Run the survey."
@@ -93,6 +97,8 @@ def main(argv: list[str] | None = None, create_brain: BrainFactory = create_clau
         return _chat(arguments.config or default_config_path(), create_brain)
     if arguments.subcommand == "run":
         return _run(arguments.config or default_config_path(), create_brain)
+    if arguments.subcommand == "show":
+        return _show()
     if arguments.subcommand == "notify":
         return _notify(" ".join(arguments.text), arguments.config or default_config_path())
     if arguments.subcommand == "session" and arguments.action is not None:
@@ -114,6 +120,7 @@ def _argument_parser() -> argparse.ArgumentParser:
         "run", help="run in the background, with a tray icon and a text window"
     )
     _add_config_option(run)
+    subcommands.add_parser("show", help="bring the window of the running Jarvia to the front")
     notify = subcommands.add_parser("notify", help="make the running chat say a text")
     notify.add_argument("text", nargs="+", help="what to say")
     _add_config_option(notify)
@@ -199,7 +206,11 @@ def _chat(config_path: Path, create_brain: BrainFactory) -> int:
 
 def _run(config_path: Path, create_brain: BrainFactory) -> int:
     # Qt loads only here, so `chat` still works on a machine where Qt cannot load.
-    from jarvia.desk.app import run_desk, show_start_error
+    from jarvia.desk.app import run_desk, show_running_jarvia, show_start_error
+
+    if show_running_jarvia():
+        print(ALREADY_RUNNING_LINE)
+        return EXIT_OK
 
     try:
         config = _ready_config(config_path)
@@ -214,6 +225,15 @@ def _run(config_path: Path, create_brain: BrainFactory) -> int:
         )
 
     return run_desk(config.character.name, config.brain.folder, converse)
+
+
+def _show() -> int:
+    from jarvia.desk.app import show_running_jarvia
+
+    if show_running_jarvia():
+        return EXIT_OK
+    print(NOT_RUNNING_LINE, file=sys.stderr)
+    return EXIT_NOT_RUNNING
 
 
 class _StartFailed(Exception):
