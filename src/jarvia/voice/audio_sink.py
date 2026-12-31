@@ -1,10 +1,16 @@
 """The interface of a place that plays sound, and its implementation on `sounddevice`."""
 
+import os
 import threading
 from typing import Any, Protocol
 
 from jarvia.voice.sound_library import load_sounddevice
 from jarvia.voice.speech_engine import SpokenSound
+from jarvia.voice.system_devices import (
+    PORTAUDIO_DEVICE_OF_THE_SOUND_SYSTEM,
+    environment_for_output,
+    is_system_device,
+)
 
 # The sink writes the sound in blocks this long, and looks for a stop between two blocks.
 BLOCK_SECONDS = 0.05
@@ -28,8 +34,12 @@ class SoundDeviceSink:
 
     def __init__(self, device: str = "") -> None:
         self._sounddevice = load_sounddevice()
-        # An empty name means the system default, which `sounddevice` calls None.
-        self._device = device or None
+        self._system_device = device if is_system_device(device) else ""
+        if self._system_device:
+            self._device = PORTAUDIO_DEVICE_OF_THE_SOUND_SYSTEM
+        else:
+            # An empty name means the system default, which `sounddevice` calls None.
+            self._device = device or None
         self._stop_request = threading.Event()
 
     def play(self, sound: SpokenSound) -> None:
@@ -55,6 +65,9 @@ class SoundDeviceSink:
         self._stop_request.set()
 
     def _open_stream(self, sample_rate: int) -> Any:
+        if self._system_device:
+            # Left set on purpose: the process has one output for speech.
+            os.environ.update(environment_for_output(self._system_device))
         return self._sounddevice.OutputStream(
             samplerate=sample_rate, channels=1, dtype="float32", device=self._device
         )

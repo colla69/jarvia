@@ -16,6 +16,10 @@ TEST_SENTENCE = "This is {name}. Say one sentence, and I write down what I heard
 LISTENING_LINE = "Listening …"
 MOUTH_FAILED_LINE = "The mouth does not work: {problem}"
 HEARING_FAILED_LINE = "The hearing does not work: {problem}"
+SYSTEM_DEVICE_HINT = (
+    'Put a name into ears.device or mouth.device, with the "system:" in front. '
+    "Only Jarvia moves; the system default stays."
+)
 
 
 def register(subcommands: argparse._SubParsersAction) -> None:
@@ -40,6 +44,7 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
 def _list_devices() -> int:
     # Not at the top of the file: every command module loads at each start of `jarvia`.
     from jarvia.voice.sound_library import PortAudioMissing, sound_devices
+    from jarvia.voice.system_devices import system_devices
 
     try:
         devices = sound_devices()
@@ -47,8 +52,25 @@ def _list_devices() -> int:
         print(error, file=sys.stderr)
         return EXIT_VOICE_ERROR
     lines = ["Inputs:", *_indented(devices.inputs), "Outputs:", *_indented(devices.outputs)]
+    lines += _system_device_lines(system_devices())
     print("\n".join(lines))
     return EXIT_OK
+
+
+def _system_device_lines(devices) -> list[str]:
+    """The sources and sinks of the sound system on Linux, or nothing when there are none."""
+    from jarvia.voice.system_devices import SYSTEM_DEVICE_PREFIX
+
+    lines = []
+    if devices.inputs:
+        lines += ["Inputs of the sound system:"]
+        lines += _indented([SYSTEM_DEVICE_PREFIX + name for name in devices.inputs])
+    if devices.outputs:
+        lines += ["Outputs of the sound system:"]
+        lines += _indented([SYSTEM_DEVICE_PREFIX + name for name in devices.outputs])
+    if lines:
+        lines += [SYSTEM_DEVICE_HINT]
+    return lines
 
 
 def _indented(names: list[str]) -> list[str]:

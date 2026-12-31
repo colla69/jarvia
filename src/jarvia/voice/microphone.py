@@ -1,6 +1,7 @@
 """The microphone, through `sounddevice`, which uses the PortAudio library."""
 
 import contextlib
+import os
 import queue
 from collections.abc import Iterator
 from types import ModuleType
@@ -8,6 +9,12 @@ from typing import Any
 
 from jarvia.voice.audio_source import FRAME_SAMPLES, SAMPLE_RATE, AudioSourceError, Sound
 from jarvia.voice.sound_library import PortAudioMissing, load_sounddevice
+from jarvia.voice.system_devices import (
+    PORTAUDIO_DEVICE_OF_THE_SOUND_SYSTEM,
+    environment_for_input,
+    is_system_device,
+    system_device_name,
+)
 
 # A muted microphone still gives frames of silence. Only a lost one gives none for this long.
 LONGEST_WAIT_SECONDS = 5.0
@@ -22,7 +29,11 @@ class Microphone:
     """Listens to the named input device, or to the default one of the system without a name."""
 
     def __init__(self, device: str = "", longest_wait_seconds: float = LONGEST_WAIT_SECONDS):
-        self._device = device or None
+        self._system_device = device if is_system_device(device) else ""
+        if self._system_device:
+            self._device = PORTAUDIO_DEVICE_OF_THE_SOUND_SYSTEM
+        else:
+            self._device = device or None
         self._longest_wait_seconds = longest_wait_seconds
 
     def frames(self) -> Iterator[Sound]:
@@ -30,7 +41,12 @@ class Microphone:
         waiting_frames: queue.Queue[Sound] = queue.Queue(maxsize=_MOST_WAITING_FRAMES)
         name = self._device or "of the system"
         try:
-            name = sounddevice.query_devices(self._device, "input")["name"]
+            if self._system_device:
+                # Left set on purpose: the process has one microphone.
+                os.environ.update(environment_for_input(self._system_device))
+                name = system_device_name(self._system_device)
+            else:
+                name = sounddevice.query_devices(self._device, "input")["name"]
             stream = self._open_stream(sounddevice, waiting_frames)
         except (sounddevice.PortAudioError, ValueError) as error:
             raise _cannot_be_opened(name, error) from error

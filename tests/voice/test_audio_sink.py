@@ -1,3 +1,4 @@
+import os
 import sys
 
 import numpy
@@ -89,6 +90,23 @@ def test_plays_on_the_named_output(library):
     SoundDeviceSink(device="Headset").play(a_sound(10))
 
     assert library.streams[0].settings["device"] == "Headset"
+
+
+def test_a_plain_name_sets_no_sink_of_the_sound_system(library, monkeypatch):
+    monkeypatch.delenv("PULSE_SINK", raising=False)
+
+    SoundDeviceSink(device="Headset").play(a_sound(10))
+
+    assert "PULSE_SINK" not in os.environ
+
+
+def test_a_system_name_plays_through_the_sound_system_on_that_sink(library, monkeypatch):
+    monkeypatch.delenv("PULSE_SINK", raising=False)
+
+    SoundDeviceSink(device="system:alsa_output.pci-Example_Speakers").play(a_sound(10))
+
+    assert library.streams[0].settings["device"] == "pulse"
+    assert os.environ["PULSE_SINK"] == "alsa_output.pci-Example_Speakers"
 
 
 def test_an_output_that_refuses_the_rate_of_the_voice_gets_the_sound_at_its_own_rate(library):

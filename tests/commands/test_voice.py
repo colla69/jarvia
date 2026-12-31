@@ -1,6 +1,7 @@
 from jarvia.cli import main
 from jarvia.voice.audio_source import AudioSourceError
 from jarvia.voice.sound_library import PortAudioMissing, SoundDevices
+from jarvia.voice.system_devices import SystemDevices
 from jarvia.voice.voice_parts import VoicePartFailed
 
 
@@ -48,9 +49,15 @@ def fake_voice_parts(monkeypatch, heard, *, listener_problem=None, mouth_problem
     return mouths
 
 
+def fake_system_devices(monkeypatch, inputs=(), outputs=()):
+    devices = SystemDevices(inputs=list(inputs), outputs=list(outputs))
+    monkeypatch.setattr("jarvia.voice.system_devices.system_devices", lambda: devices)
+
+
 def test_voice_devices_lists_the_inputs_and_outputs_by_name(monkeypatch, capsys):
     devices = SoundDevices(inputs=["Desk headset"], outputs=["Desk headset", "Speakers"])
     monkeypatch.setattr("jarvia.voice.sound_library.sound_devices", lambda: devices)
+    fake_system_devices(monkeypatch)
 
     assert main(["voice", "devices"]) == 0
 
@@ -59,9 +66,26 @@ def test_voice_devices_lists_the_inputs_and_outputs_by_name(monkeypatch, capsys)
     )
 
 
+def test_voice_devices_also_lists_the_devices_of_the_sound_system(monkeypatch, capsys):
+    devices = SoundDevices(inputs=["pulse"], outputs=["pulse"])
+    monkeypatch.setattr("jarvia.voice.sound_library.sound_devices", lambda: devices)
+    fake_system_devices(monkeypatch, inputs=["usb_mic"], outputs=["speakers", "bluez_headset"])
+
+    assert main(["voice", "devices"]) == 0
+
+    assert capsys.readouterr().out == (
+        "Inputs:\n  pulse\nOutputs:\n  pulse\n"
+        "Inputs of the sound system:\n  system:usb_mic\n"
+        "Outputs of the sound system:\n  system:speakers\n  system:bluez_headset\n"
+        'Put a name into ears.device or mouth.device, with the "system:" in front. '
+        "Only Jarvia moves; the system default stays.\n"
+    )
+
+
 def test_voice_devices_says_none_when_there_is_no_device(monkeypatch, capsys):
     devices = SoundDevices(inputs=[], outputs=["Speakers"])
     monkeypatch.setattr("jarvia.voice.sound_library.sound_devices", lambda: devices)
+    fake_system_devices(monkeypatch)
 
     assert main(["voice", "devices"]) == 0
 

@@ -1,3 +1,4 @@
+import os
 import sys
 from types import SimpleNamespace
 
@@ -89,6 +90,34 @@ def test_opens_the_device_from_the_settings(install):
     next(Microphone("Headset").frames())
 
     assert library.stream_options["device"] == "Headset"
+
+
+def test_a_plain_name_sets_no_source_of_the_sound_system(install, monkeypatch):
+    monkeypatch.delenv("PULSE_SOURCE", raising=False)
+    install(frames=[_frame(1)])
+
+    next(Microphone("Headset").frames())
+
+    assert "PULSE_SOURCE" not in os.environ
+
+
+def test_a_system_name_opens_the_sound_system_and_names_the_source(install, monkeypatch):
+    monkeypatch.delenv("PULSE_SOURCE", raising=False)
+    library = install(frames=[_frame(1)])
+
+    next(Microphone("system:alsa_input.usb-Example_Mic.mono-fallback").frames())
+
+    assert library.stream_options["device"] == "pulse"
+    assert os.environ["PULSE_SOURCE"] == "alsa_input.usb-Example_Mic.mono-fallback"
+
+
+def test_a_silent_system_device_is_an_error_with_its_system_name(install, monkeypatch):
+    monkeypatch.delenv("PULSE_SOURCE", raising=False)
+    install(frames=[])
+    frames = Microphone("system:usb_mic", longest_wait_seconds=0.01).frames()
+
+    with pytest.raises(AudioSourceError, match="The microphone usb_mic gives no sound"):
+        next(frames)
 
 
 def test_a_device_that_refuses_16_khz_is_recorded_at_48_khz_and_converted(install):
