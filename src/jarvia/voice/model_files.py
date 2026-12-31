@@ -42,7 +42,7 @@ def fetch_model_file(name: str, url: str, sha256: str) -> Path:
 
 
 def create_models_folder(folder: Path) -> None:
-    """Create the models folder with a `.gitignore` that keeps the models out of git."""
+    """Create the models folder, which git ignores. The helper folder must exist already."""
     # Without its parents: Jarvia takes a helper folder that exists for one that is set up.
     folder.mkdir(exist_ok=True)
     # The helper folder is a git repository, and the models are too large for it.
