@@ -23,8 +23,9 @@ def test_what_whisper_invents_on_noise_is_empty_after_any_length(invented):
 
 @pytest.mark.parametrize("invented", ["you", " You.", "Thank you.", "thank you", "Thank you!"])
 def test_a_lone_politeness_is_invented_only_after_very_short_sound(invented):
-    assert clean_heard_text(invented, sound_seconds=0.4) == ""
-    assert clean_heard_text(invented, sound_seconds=2) == invented.strip()
+    shortest_utterance_seconds = 1.4
+    assert clean_heard_text(invented, sound_seconds=shortest_utterance_seconds) == ""
+    assert clean_heard_text(invented, sound_seconds=3) == invented.strip()
 
 
 @pytest.mark.parametrize(
@@ -38,4 +39,4 @@ def test_a_lone_politeness_is_invented_only_after_very_short_sound(invented):
     ],
 )
 def test_real_speech_stays(spoken):
-    assert clean_heard_text(f"  {spoken}\n", sound_seconds=0.4) == spoken
+    assert clean_heard_text(f"  {spoken}\n", sound_seconds=1.4) == spoken

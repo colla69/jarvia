@@ -3,7 +3,9 @@
 import math
 import re
 
-VERY_SHORT_SECONDS = 1.0
+# The shortest utterance from the recorder is about 1.4 s: 0.3 s before the speech, 0.3 s of
+# speech and the pause of 0.8 s that ends it. A cough of that length must still count.
+VERY_SHORT_SECONDS = 2.0
 
 # What whisper invents, and up to which length of the sound it counts as invented.
 _INVENTED_TEXTS = (

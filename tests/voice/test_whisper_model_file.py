@@ -76,3 +76,18 @@ def test_a_broken_fetch_leaves_no_model_behind(web_folder, models_folder, monkey
         ensure_model_file("small", models_folder, print)
 
     assert [path.name for path in models_folder.iterdir()] == [".gitignore"]
+
+
+def test_an_answer_without_a_size_is_refused(web_folder, models_folder, monkeypatch):
+    class ChunkedAnswer(io.BytesIO):
+        headers = {}
+
+    monkeypatch.setattr(
+        whisper_model_file, "urlopen", lambda address, timeout: ChunkedAnswer(b"model")
+    )
+    models_folder.parent.mkdir()
+
+    with pytest.raises(TranscriberError, match="did not say how big"):
+        ensure_model_file("small", models_folder, print)
+
+    assert [path.name for path in models_folder.iterdir()] == [".gitignore"]

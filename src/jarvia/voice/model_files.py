@@ -34,14 +34,15 @@ def fetch_model_file(name: str, url: str, sha256: str) -> Path:
     if path.exists():
         return path
     try:
-        _create_models_folder(path.parent)
+        create_models_folder(path.parent)
         _download(path, url, sha256)
     except (OSError, http.client.HTTPException) as error:
         raise ModelFileError(f"The model file {name} cannot be fetched: {error}") from error
     return path
 
 
-def _create_models_folder(folder: Path) -> None:
+def create_models_folder(folder: Path) -> None:
+    """Create the models folder, which git ignores. The helper folder must exist already."""
     # Without its parents: Jarvia takes a helper folder that exists for one that is set up.
     folder.mkdir(exist_ok=True)
     # The helper folder is a git repository, and the models are too large for it.

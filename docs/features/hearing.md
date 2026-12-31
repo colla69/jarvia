@@ -64,6 +64,8 @@ On silence or noise, whisper invents text. Jarvia drops these:
 
 - text that is only in brackets or parentheses, such as `[BLANK_AUDIO]` or `(wind blowing)`
 - music notes, and words between them
-- a lone "you" or "Thank you." when the sound is one second long or shorter
+- a lone "you" or "Thank you." when the sound is two seconds long or shorter. The shortest
+  utterance from the microphone is already about 1.4 seconds, with the sound before the
+  speech and the pause after it.
 
 The list is the table in `src/jarvia/voice/heard_text.py`.
