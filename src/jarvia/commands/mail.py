@@ -110,7 +110,7 @@ def _add(arguments: argparse.Namespace) -> tuple[str, bool]:
     if not password:
         raise AccountError("No password was typed, so nothing changed.")
     _signed_in_mailbox(account, password).close()
-    store_password(account.address, password)
+    store_password(account, password)
     write_settings_text(config_path, new_settings)
     return f"Added the account {account.name} ({account.address}).", True
 
@@ -139,6 +139,7 @@ def _unread(arguments: argparse.Namespace) -> tuple[str, bool]:
         arguments.account,
         lambda mailbox: mailbox.unread_summaries(LONGEST_LIST),
         nothing_found="No unread mail.",
+        most_lines=None,
     )
 
 
@@ -148,6 +149,7 @@ def _search(arguments: argparse.Namespace) -> tuple[str, bool]:
         arguments.account,
         lambda mailbox: mailbox.matching_summaries(words, LONGEST_LIST),
         nothing_found=f"No mail holds {words}.",
+        most_lines=LONGEST_LIST,
     )
 
 
@@ -173,7 +175,13 @@ def _read(arguments: argparse.Namespace) -> tuple[str, bool]:
     ), True
 
 
-def _listed_mails(account_name: str | None, find, nothing_found: str) -> tuple[str, bool]:
+def _listed_mails(
+    account_name: str | None, find, nothing_found: str, most_lines: int | None
+) -> tuple[str, bool]:
+    """The lines of the mails that `find` gives for each account, newest first.
+
+    `most_lines` limits the mails of all accounts together. None means no limit.
+    """
     config = _mail_config()
     if not config.accounts:
         return NO_ACCOUNT_LINE, True
@@ -189,7 +197,7 @@ def _listed_mails(account_name: str | None, find, nothing_found: str) -> tuple[s
         found += [(account, summary) for summary in summaries]
     found.sort(key=lambda pair: pair[1].sent_at, reverse=True)
     now = datetime.now(UTC)
-    lines = [_mail_line(account, summary, now) for account, summary in found]
+    lines = [_mail_line(account, summary, now) for account, summary in found[:most_lines]]
     if not lines and not problems:
         lines = [nothing_found]
     return "\n".join(lines + problems), not problems
@@ -216,7 +224,7 @@ def _mail_line(account: MailAccount, summary: MailSummary, now: datetime) -> str
 
 
 def _opened_mailbox(account: MailAccount) -> Mailbox:
-    return _signed_in_mailbox(account, stored_password(account.address))
+    return _signed_in_mailbox(account, stored_password(account))
 
 
 def _signed_in_mailbox(account: MailAccount, password: str) -> Mailbox:

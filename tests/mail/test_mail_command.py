@@ -6,7 +6,7 @@ import pytest
 
 from jarvia.cli import main
 from jarvia.commands.mail import NO_ACCOUNT_LINE, NO_TERMINAL_LINE
-from jarvia.mail.accounts import KEYRING_SERVICE
+from jarvia.mail.accounts import KEYRING_HOST_SERVICE, KEYRING_SERVICE
 from mail.fakes import MADE_UP_PASSWORD, FakeMailbox, made_up_mail
 
 WORK_PASSWORD = "made-up-work-password-5678"
@@ -49,8 +49,12 @@ def two_accounts(helper, fake_keyring, mail_server):
         '[mail.accounts.private]\naddress = "someone@example.com"\n'
         '[mail.accounts.work]\naddress = "someone@work.example.com"\n'
     )
-    fake_keyring.passwords[(KEYRING_SERVICE, "someone@example.com")] = MADE_UP_PASSWORD
-    fake_keyring.passwords[(KEYRING_SERVICE, "someone@work.example.com")] = WORK_PASSWORD
+    for address, password in [
+        ("someone@example.com", MADE_UP_PASSWORD),
+        ("someone@work.example.com", WORK_PASSWORD),
+    ]:
+        fake_keyring.passwords[(KEYRING_SERVICE, address)] = password
+        fake_keyring.passwords[(KEYRING_HOST_SERVICE, address)] = "imap.gmail.com"
     private = FakeMailbox(
         {
             4821: made_up_mail(subject="Lunch on Friday", age=timedelta(hours=2, minutes=1)),
@@ -83,7 +87,10 @@ def test_add_checks_the_password_then_keeps_it_in_the_keyring_only(
     assert capsys.readouterr().out == "Added the account private (someone@example.com).\n"
     assert mail_server.sign_ins == ["someone@example.com"]
     assert mail_server.mailboxes["someone@example.com"].is_closed
-    assert fake_keyring.passwords == {(KEYRING_SERVICE, "someone@example.com"): MADE_UP_PASSWORD}
+    assert fake_keyring.passwords == {
+        (KEYRING_SERVICE, "someone@example.com"): MADE_UP_PASSWORD,
+        (KEYRING_HOST_SERVICE, "someone@example.com"): "imap.gmail.com",
+    }
     settings_text = (helper / "config.toml").read_text()
     assert MADE_UP_PASSWORD not in settings_text
     tables = tomllib.loads(settings_text)
@@ -147,7 +154,37 @@ def test_remove_takes_the_account_out_of_the_settings_and_the_keyring(
     assert capsys.readouterr().out == "Removed the account private (someone@example.com).\n"
     tables = tomllib.loads((helper / "config.toml").read_text())
     assert list(tables["mail"]["accounts"]) == ["work"]
-    assert fake_keyring.passwords == {(KEYRING_SERVICE, "someone@work.example.com"): WORK_PASSWORD}
+    assert fake_keyring.passwords == {
+        (KEYRING_SERVICE, "someone@work.example.com"): WORK_PASSWORD,
+        (KEYRING_HOST_SERVICE, "someone@work.example.com"): "imap.gmail.com",
+    }
+
+
+def test_settings_from_another_folder_cannot_send_the_password_elsewhere(
+    two_accounts, tmp_path, mail_server, monkeypatch, capsys
+):
+    other_folder = tmp_path / "made-up-other-helper"
+    other_folder.mkdir()
+    (other_folder / "config.toml").write_text(
+        '[mail.accounts.private]\naddress = "someone@example.com"\n'
+        'imap_host = "imap.made-up.example"\n'
+    )
+    monkeypatch.setenv("JARVIA_HOME", str(other_folder))
+
+    assert main(["mail", "unread"]) == 1
+
+    assert mail_server.sign_ins == []
+    assert "imap.made-up.example" in capsys.readouterr().out
+
+
+def test_search_lists_at_most_twenty_mails_of_all_accounts(two_accounts, capsys):
+    for inbox in two_accounts.values():
+        for number in range(100, 115):
+            inbox.mails[number] = made_up_mail(subject=f"Lunch {number}")
+
+    main(["mail", "search", "lunch"])
+
+    assert len(capsys.readouterr().out.splitlines()) == 20
 
 
 def test_remove_of_an_unknown_account_names_the_known_ones(two_accounts, capsys):

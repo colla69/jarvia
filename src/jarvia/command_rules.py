@@ -393,7 +393,8 @@ def _shows_a_secret(words: Words, folder: Path | None) -> bool:
         return "auth" in others and shows_token
     if program == "security":
         return any(re.fullmatch(r"find-.*-password|dump-keychain", word) for word in others)
-    return program == "secret-tool"
+    # `keyring` comes with Jarvia and prints any password, such as the app password of a mail.
+    return program in {"secret-tool", "keyring"}
 
 
 def _answers_for_the_owner(words: Words, folder: Path | None) -> bool:

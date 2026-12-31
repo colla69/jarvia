@@ -3,6 +3,7 @@ import tomllib
 import pytest
 
 from jarvia.mail.accounts import (
+    KEYRING_HOST_SERVICE,
     KEYRING_SERVICE,
     AccountError,
     forget_password,
@@ -19,20 +20,33 @@ from mail.fakes import MADE_UP_PASSWORD
 PRIVATE = MailAccount("private", "someone@example.com")
 
 
-def test_the_password_is_kept_in_the_keyring_under_the_address(fake_keyring):
-    store_password("someone@example.com", MADE_UP_PASSWORD)
+def test_the_password_is_kept_in_the_keyring_with_its_server(fake_keyring):
+    store_password(PRIVATE, MADE_UP_PASSWORD)
 
-    assert fake_keyring.passwords == {(KEYRING_SERVICE, "someone@example.com"): MADE_UP_PASSWORD}
-    assert stored_password("someone@example.com") == MADE_UP_PASSWORD
+    assert fake_keyring.passwords == {
+        (KEYRING_SERVICE, "someone@example.com"): MADE_UP_PASSWORD,
+        (KEYRING_HOST_SERVICE, "someone@example.com"): "imap.gmail.com",
+    }
+    assert stored_password(PRIVATE) == MADE_UP_PASSWORD
 
 
 def test_a_missing_password_says_how_to_add_it(fake_keyring):
     with pytest.raises(AccountError, match="jarvia mail add"):
-        stored_password("someone@example.com")
+        stored_password(PRIVATE)
+
+
+def test_the_password_is_not_handed_out_for_another_server(fake_keyring):
+    store_password(PRIVATE, MADE_UP_PASSWORD)
+    redirected = MailAccount("private", "someone@example.com", imap_host="imap.made-up.example")
+
+    with pytest.raises(AccountError, match="imap.made-up.example") as raised:
+        stored_password(redirected)
+
+    assert MADE_UP_PASSWORD not in str(raised.value)
 
 
 def test_forgetting_a_password_that_is_gone_is_fine(fake_keyring):
-    store_password("someone@example.com", MADE_UP_PASSWORD)
+    store_password(PRIVATE, MADE_UP_PASSWORD)
 
     forget_password("someone@example.com")
     forget_password("someone@example.com")
@@ -73,6 +87,16 @@ def test_removing_an_account_keeps_the_others_and_the_rest():
     tables = tomllib.loads(text)
     assert tables["mail"] == {"accounts": {"work": {"address": "work@example.com"}}}
     assert tables["character"] == {"address": "captain"}
+
+
+def test_removing_an_account_keeps_the_comments_of_the_owner():
+    text = settings_with_account("", PRIVATE)
+    text += '\n# The voice of Jarvia.\n[character]\naddress = "captain"\n'
+
+    text = settings_without_account(text, "private")
+
+    assert "# The voice of Jarvia.\n[character]" in text
+    assert "private" not in text
 
 
 def test_an_account_in_another_form_is_not_removed():

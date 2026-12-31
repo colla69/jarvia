@@ -16,40 +16,57 @@ from jarvia.settings._checks import ConfigError
 from jarvia.settings.mail import MailAccount
 
 KEYRING_SERVICE = "jarvia-mail"
+# The IMAP server that the owner checked the password with, beside the password. The helper can
+# write a settings file of its own and point Jarvia at it, so a server named only in the
+# settings could be one that collects passwords.
+KEYRING_HOST_SERVICE = "jarvia-mail-host"
 
 
 class AccountError(Exception):
     """The account cannot be added, removed or used. The message never holds a password."""
 
 
-def stored_password(address: str) -> str:
-    try:
-        password = keyring.get_password(KEYRING_SERVICE, address)
-    except keyring.errors.KeyringError as error:
-        raise AccountError(f"The keyring cannot be read: {error}") from None
-    if password is None:
+def stored_password(account: MailAccount) -> str:
+    """The password of the account, if the keyring holds it for the account's IMAP server."""
+    password = _keyring_entry(KEYRING_SERVICE, account.address)
+    stored_host = _keyring_entry(KEYRING_HOST_SERVICE, account.address)
+    if password is None or stored_host is None:
         raise AccountError(
-            f"The keyring holds no password for {address}. "
+            f"The keyring holds no password for {account.address}. "
             "Add the account again in a terminal with `jarvia mail add`."
+        )
+    if stored_host != account.imap_host:
+        raise AccountError(
+            f"The settings name the server {account.imap_host} for {account.name}, but the "
+            f"password is for {stored_host}. Add the account again in a terminal if that is right."
         )
     return password
 
 
-def store_password(address: str, password: str) -> None:
+def store_password(account: MailAccount, password: str) -> None:
     try:
-        keyring.set_password(KEYRING_SERVICE, address, password)
+        keyring.set_password(KEYRING_SERVICE, account.address, password)
+        keyring.set_password(KEYRING_HOST_SERVICE, account.address, account.imap_host)
     except keyring.errors.KeyringError as error:
         raise AccountError(f"The keyring cannot store the password: {error}") from None
 
 
 def forget_password(address: str) -> None:
+    for service in (KEYRING_SERVICE, KEYRING_HOST_SERVICE):
+        try:
+            keyring.delete_password(service, address)
+        except keyring.errors.PasswordDeleteError:
+            # The entry was gone already, which is what the owner wants.
+            continue
+        except keyring.errors.KeyringError as error:
+            raise AccountError(f"The keyring cannot remove the password: {error}") from None
+
+
+def _keyring_entry(service: str, address: str) -> str | None:
     try:
-        keyring.delete_password(KEYRING_SERVICE, address)
-    except keyring.errors.PasswordDeleteError:
-        # The password was gone already, which is what the owner wants.
-        return
+        return keyring.get_password(service, address)
     except keyring.errors.KeyringError as error:
-        raise AccountError(f"The keyring cannot remove the password: {error}") from None
+        raise AccountError(f"The keyring cannot be read: {error}") from None
 
 
 def settings_with_account(settings_text: str, account: MailAccount) -> str:
@@ -82,7 +99,12 @@ def settings_without_account(settings_text: str, name: str) -> str:
         stripped = line.strip()
         if stripped.startswith("["):
             is_in_section = stripped == header
-        if not is_in_section:
+            if is_in_section:
+                continue
+        elif stripped.startswith("#"):
+            # A comment of the owner, perhaps about the next section. `add` writes none.
+            is_in_section = False
+        if not is_in_section or not stripped:
             kept_lines.append(line)
     new_text = "".join(kept_lines)
     names = _account_names(new_text)
