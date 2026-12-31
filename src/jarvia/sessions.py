@@ -12,9 +12,9 @@ import subprocess
 from pathlib import Path
 
 from jarvia.claude_brain import environment_without_credentials
-from jarvia.guard import SESSIONS_FOLDER_NAME
 
 PROJECTS_FILE_NAME = "projects.txt"
+SESSIONS_FOLDER_NAME = "sessions"
 CLOSEST_NAMES_TO_SHOW = 5
 
 # Without a trusted folder or an answer to its first questions, `claude remote-control` ends

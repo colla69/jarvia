@@ -36,34 +36,45 @@ away from the others.
 - Jarvia creates it when it is missing, and uses it by default. The config no longer
   needs a folder.
 
-### 2. A new helper starts small
+### 2. The helper may act, and the guard stops what is dangerous
 
-Safe before capable. The template holds:
+A helper that may do almost nothing is of no use. So it may do everything, except what is
+hard to undo or could harm the owner. The template holds:
 
 | File | For |
 |---|---|
 | `CLAUDE.md` | Who the helper is, its rules, and an empty "This machine" section that the survey fills in |
 | A logbook | One dated line for each change the helper makes to the machine or to itself |
-| The allowed actions | The list of the few harmless things the helper may do by itself: volume, opening an app, a notification, listing and opening sessions |
+| The allowed actions, `allowed-actions.txt` | Empty at first. The owner lists actions here that run without a question. |
+| The blocked actions, `blocked-actions.txt` | Empty at first. The owner lists actions here that never run on this machine. |
 
-The guard is a hook that lets read-only commands and the allowed actions run, and refuses
-everything else. A brain without a keyboard cannot hold an action until the owner says
-yes. So the brain tells the owner what it wanted to do, and the owner can allow it with a
-line in the allowed actions. The guard is part of Jarvia, which hands it to the brain at
-each start through `--settings`, so a fix to it reaches every helper. It reads the allowed
-actions from the helper folder.
+The guard is a hook that looks at each action before it runs. It has three answers:
 
-The guard treats the helper's own folder like this:
-
-| Change | The guard |
+| Answer | For example |
 |---|---|
-| `CLAUDE.md`, the logbook and other notes, and a local commit | Allows it |
-| A new or changed local skill, since a skill can carry commands | Refuses it. The owner adds the skill. |
-| The allowed actions, the Claude Code settings and the git settings | Refuses it when the helper edits the file |
+| The action runs | Everything that is not in the two rows below |
+| The action needs a yes | Deleting files, installing packages, `sudo`, stopping a service or a session, `git push`, writing a file outside the helper folder |
+| The action never runs | Reading a key or a password, wiping the home folder or a disk, piping a download into a shell, changing the files that steer the helper |
 
-A new helper can look at everything, does the small everyday things by itself, and is
-refused anything else. The owner widens the list per machine. Nothing that changes the
-system is in the template: no updates, drivers, backups or security work.
+A command can have several parts, and the strictest answer counts for all of them. An
+allowed action needs no yes, but it never lifts a "never".
+
+The yes works like this:
+
+1. The guard refuses the action, remembers it in `.jarvia/` in the helper folder, and tells
+   the brain to ask.
+2. The brain says in one sentence what it will do, and asks for a yes.
+3. Jarvia writes down what the owner says before it hands it to the brain. The brain cannot
+   write there, so it cannot say yes to itself.
+4. The brain tries the same action again. The guard lets it run once, if the owner said yes
+   after the question and in the last five minutes. Any other answer means no.
+
+`.jarvia/refused.log` holds a line for each action that needed a yes or never runs. If the
+guard itself fails, the action does not run.
+
+The guard is part of Jarvia, which hands it to the brain at each start through `--settings`,
+so a fix to it reaches every helper. It protects against mistakes. It is not a wall: it reads
+the command, but it cannot see what a script does that the command starts.
 
 ### 3. The abilities are a plugin in this repository
 
@@ -151,5 +162,6 @@ logic. That the volume changes, or that a survey reads a real machine, needs the
 - Whether `--plugin-dir` gives a `claude -p` brain every skill of the plugin, as it does
   for an interactive session.
 - Whether a real `claude` obeys the guard. The tests run the hook without it.
-- A spoken yes for one action. This is later work: today the guard refuses the action, and
-  the owner can only allow it for good.
+- Whether a real `claude` asks for the yes in one clear sentence, and then repeats the action
+  unchanged. If it changes the action, the guard asks again.
+- Whether speech recognition writes a spoken yes in one of the forms that the guard knows.

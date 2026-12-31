@@ -1,34 +1,23 @@
 """Creates the private folder in which the helper session runs."""
 
 import os
-import platform
 import shutil
 import subprocess
 from importlib import resources
 from importlib.resources.abc import Traversable
 from pathlib import Path
 
-from jarvia.guard import ALLOWED_ACTIONS_NAME
+from jarvia.confirmation import create_state_folder
 
 DEFAULT_HELPER_FOLDER = "~/jarvia-helper"
+ALLOWED_ACTIONS_NAME = "allowed-actions.txt"
+BLOCKED_ACTIONS_NAME = "blocked-actions.txt"
 
 # The template holds this file without its dot. With the dot, git would apply it to the template.
 GITIGNORE_TEMPLATE_NAME = "gitignore"
 
 # The template's CLAUDE.md holds this line, and the `survey` skill replaces it with its notes.
 NOT_SURVEYED_LINE = "Not surveyed yet."
-
-# What a new helper may do in addition to the template's list, by the name of the system.
-_ALLOWED_ACTIONS_BY_SYSTEM = {
-    "Linux": (
-        "wpctl set-volume *",
-        "wpctl set-mute *",
-        "wpctl set-default *",
-        "notify-send *",
-        "gtk-launch *",
-    ),
-    "Darwin": ("osascript -e *", "open -a *"),
-}
 
 
 class HelperError(Exception):
@@ -38,10 +27,12 @@ class HelperError(Exception):
 def ensure_helper_folder(folder: Path) -> bool:
     """Create the helper folder if it does not exist, and say whether it is new.
 
-    An existing folder may be the owner's own project, so this never writes into it.
+    An existing folder may be the owner's own project, so this never writes into it. Only a
+    folder that Jarvia created before gets what a newer version of Jarvia needs.
     """
     # os.path.isdir never raises for a folder without access, but Path.is_dir can.
     if os.path.isdir(folder):
+        _add_what_an_older_helper_lacks(folder)
         return False
     try:
         folder.mkdir(parents=True)
@@ -49,7 +40,7 @@ def ensure_helper_folder(folder: Path) -> bool:
         raise _creation_error(folder, error.strerror) from error
     try:
         _write_template_files(folder)
-        _add_allowed_actions_of_this_system(folder)
+        create_state_folder(folder)
         _commit_everything(folder)
     except BaseException as error:
         # This includes Ctrl+C: the next start would take a half-made folder for a finished one.
@@ -69,6 +60,22 @@ def needs_survey(folder: Path) -> bool:
     return NOT_SURVEYED_LINE in instructions.splitlines()
 
 
+def _add_what_an_older_helper_lacks(folder: Path) -> None:
+    # Only a folder that Jarvia created has this file.
+    if not os.path.isfile(folder / ALLOWED_ACTIONS_NAME):
+        return
+    try:
+        create_state_folder(folder)
+        blocked_actions = folder / BLOCKED_ACTIONS_NAME
+        if not blocked_actions.exists():
+            template = resources.files("jarvia") / "helper_template" / BLOCKED_ACTIONS_NAME
+            blocked_actions.write_bytes(template.read_bytes())
+    except OSError as error:
+        raise HelperError(
+            f"The helper folder {folder} cannot be updated: {error.strerror}"
+        ) from error
+
+
 def _write_template_files(folder: Path) -> None:
     _copy_files(resources.files("jarvia") / "helper_template", folder)
     (folder / GITIGNORE_TEMPLATE_NAME).rename(folder / ".gitignore")
@@ -81,12 +88,6 @@ def _copy_files(source: Traversable, target: Path) -> None:
             _copy_files(entry, target / entry.name)
         else:
             (target / entry.name).write_bytes(entry.read_bytes())
-
-
-def _add_allowed_actions_of_this_system(folder: Path) -> None:
-    actions = _ALLOWED_ACTIONS_BY_SYSTEM.get(platform.system(), ())
-    with (folder / ALLOWED_ACTIONS_NAME).open("a", encoding="utf-8") as actions_file:
-        actions_file.writelines(f"{action}\n" for action in actions)
 
 
 def _commit_everything(folder: Path) -> None:

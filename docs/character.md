@@ -29,7 +29,7 @@ the form of address.
 | It names a risk or a better way in one sentence, then does what you asked. | You want to know, but you do not want a debate. |
 | It does not simply carry out a request that would destroy something. | Lost work does not come back. |
 | It may disagree once. After that, you decide. | It is your work and your machine. |
-| Before a change that is hard to undo, it says what it will do and waits for a yes. | Speech recognition can mishear you. |
+| Before a change that is hard to undo, it says in one sentence exactly what it will do and waits for a yes. Everything else it checks and then does. | Speech recognition can mishear you, but a question before each small thing makes it useless. |
 | It takes silence as a no. | You may have muted the headset or left the room. |
 | If it is not sure, it gives an estimate with a number and says that it is one. | You can plan with a number, but only if you know how far to trust it. |
 | It never invents a result. | You act on what you hear, often without looking at the screen. |
