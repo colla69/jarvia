@@ -1,0 +1,42 @@
+import pytest
+
+from jarvia.config import ConfigError, load_config
+from jarvia.settings.mouth import MouthConfig
+
+
+def test_reads_the_mouth_settings(config_path):
+    config_path.write_text('[mouth]\nvoice = "en_US-made-up"\nspeed = 0.9\ndevice = "Headset"\n')
+
+    mouth = load_config(config_path).section(MouthConfig)
+
+    assert mouth == MouthConfig(voice="en_US-made-up", speed=0.9, device="Headset")
+
+
+@pytest.mark.parametrize("mouth_section", ["", "[mouth]\n"])
+def test_the_mouth_settings_have_defaults(config_path, mouth_section):
+    config_path.write_text(mouth_section)
+
+    mouth = load_config(config_path).section(MouthConfig)
+
+    assert mouth == MouthConfig(voice="en_GB-alan-medium", speed=1.15, device="")
+
+
+@pytest.mark.parametrize(
+    ("mouth_line", "problem"),
+    [
+        ("volume = 1", "unknown key mouth.volume"),
+        ('voice = ""', "mouth.voice must not be empty"),
+        ("voice = 3", "mouth.voice must be a text"),
+        ("speed = 0", "mouth.speed must be a number above 0"),
+        ("speed = -1", "mouth.speed must be a number above 0"),
+        ('speed = "fast"', "mouth.speed must be a number above 0"),
+        ("speed = true", "mouth.speed must be a number above 0"),
+        ("speed = nan", "mouth.speed must be a number above 0"),
+        ("device = 2", "mouth.device must be a text"),
+    ],
+)
+def test_a_wrong_mouth_setting_is_an_error_that_names_the_key(config_path, mouth_line, problem):
+    config_path.write_text(f"[mouth]\n{mouth_line}\n")
+
+    with pytest.raises(ConfigError, match=problem):
+        load_config(config_path)

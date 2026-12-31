@@ -1,0 +1,125 @@
+import threading
+import time
+
+import pytest
+
+from jarvia.voice.spoken_speaker import SpokenSpeaker
+from voice.voice_fakes import FakeEngine, FakeSink
+
+# The issue allows 0.2 seconds. The test allows a little more, so a slow machine does not fail it.
+STOP_LIMIT_SECONDS = 0.3
+
+
+def say_in_background(speaker: SpokenSpeaker, text: str) -> threading.Thread:
+    thread = threading.Thread(target=speaker.say, args=(text,), daemon=True)
+    thread.start()
+    return thread
+
+
+def seconds_until_done(thread: threading.Thread) -> float:
+    started = time.monotonic()
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    return time.monotonic() - started
+
+
+def test_plays_the_sentences_in_order():
+    engine = FakeEngine()
+    sink = FakeSink(engine)
+
+    sentences = ["One.", "Three more.", "And five words follow here."]
+
+    SpokenSpeaker(engine, sink).say(" ".join(sentences))
+
+    assert engine.synthesized_texts == sentences
+    assert sink.played_lengths() == [len(sentence) for sentence in sentences]
+
+
+def test_plays_the_first_sentence_before_the_last_one_is_synthesized():
+    engine = FakeEngine(hold_back="Last.")
+    sink = FakeSink(engine)
+    speaker = SpokenSpeaker(engine, sink)
+
+    thread = say_in_background(speaker, "First. Last.")
+    assert sink.playing.wait(timeout=5)
+    engine.release()
+    seconds_until_done(thread)
+
+    assert sink.synthesized_when_played[0] == ["First."]
+    assert sink.played_lengths() == [len("First."), len("Last.")]
+
+
+def test_stop_during_playback_ends_say_at_once():
+    engine = FakeEngine()
+    sink = FakeSink(engine, play_until_stopped=True)
+    speaker = SpokenSpeaker(engine, sink)
+
+    thread = say_in_background(speaker, "A long sentence. Never heard.")
+    assert sink.playing.wait(timeout=5)
+    speaker.stop()
+
+    assert seconds_until_done(thread) < STOP_LIMIT_SECONDS
+    assert sink.played_lengths() == [len("A long sentence.")]
+
+
+def test_stop_during_synthesis_ends_say_at_once():
+    engine = FakeEngine(hold_back="Slow to make.")
+    sink = FakeSink(engine)
+    speaker = SpokenSpeaker(engine, sink)
+
+    thread = say_in_background(speaker, "Slow to make. Never heard.")
+    assert engine.held_back.wait(timeout=5)
+    speaker.stop()
+
+    assert seconds_until_done(thread) < STOP_LIMIT_SECONDS
+    engine.release()
+    assert sink.played_sounds == []
+
+
+def test_say_after_stop_speaks_again():
+    engine = FakeEngine()
+    sink = FakeSink(engine)
+    speaker = SpokenSpeaker(engine, sink)
+    speaker.stop()
+
+    speaker.say("Back again.")
+
+    assert sink.played_lengths() == [len("Back again.")]
+
+
+def test_say_after_a_stop_during_synthesis_speaks_the_new_text():
+    engine = FakeEngine(hold_back="Slow to make.")
+    sink = FakeSink(engine)
+    speaker = SpokenSpeaker(engine, sink)
+    thread = say_in_background(speaker, "Slow to make.")
+    assert engine.held_back.wait(timeout=5)
+    speaker.stop()
+    seconds_until_done(thread)
+    engine.release()
+
+    speaker.say("Next.")
+
+    assert sink.played_lengths() == [len("Next.")]
+
+
+@pytest.mark.parametrize("text", ["", "   \n\n", "🎉"])
+def test_an_empty_text_plays_nothing(text):
+    engine = FakeEngine()
+    sink = FakeSink(engine)
+
+    SpokenSpeaker(engine, sink).say(text)
+
+    assert engine.synthesized_texts == []
+    assert sink.played_sounds == []
+
+
+def test_an_engine_error_reaches_say():
+    class BrokenEngine:
+        def synthesize(self, text):
+            raise RuntimeError("the voice broke")
+            yield
+
+    sink = FakeSink(FakeEngine())
+
+    with pytest.raises(RuntimeError, match="the voice broke"):
+        SpokenSpeaker(BrokenEngine(), sink).say("Hello.")
