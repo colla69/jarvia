@@ -36,7 +36,7 @@ class SeveralSources:
         self._failing_sources: list[NoticeSource] = []
 
     def next_notice(self, timeout: float) -> str | None:
-        notice = _look_until(timeout, self._ask_each_source)
+        notice = look_until(timeout, self._ask_each_source)
         if notice is not None:
             self._add_to_log(notice)
         return notice
@@ -85,7 +85,7 @@ class NoticeInbox:
         self._logged_paths: set[Path] = set()
 
     def next_notice(self, timeout: float) -> str | None:
-        return _look_until(timeout, self._take_next_file)
+        return look_until(timeout, self._take_next_file)
 
     def _take_next_file(self) -> str | None:
         try:
@@ -137,7 +137,7 @@ def on_one_line(text: str) -> str:
     return " ".join(text.split())
 
 
-def _look_until(timeout: float, look: Callable[[], str | None]) -> str | None:
+def look_until(timeout: float, look: Callable[[], str | None]) -> str | None:
     """Look again and again until there is a notice or the time is up."""
     deadline = time.monotonic() + timeout
     while True:

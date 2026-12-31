@@ -42,6 +42,7 @@ def test_a_new_folder_holds_the_template_files(folder):
         "sessions/",
         "notices/",
         "notices.log",
+        "waits/",
         ".jarvia/",
         "install/",
         "library-index.json",
