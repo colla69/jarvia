@@ -21,9 +21,7 @@ CONVERSATION_FAILURE_NOTE = "The brain could not be started or died. Quit, and l
 logger = logging.getLogger(__name__)
 
 
-def run_desk(
-    name: str, helper_folder: Path, converse: Callable[[ConversationWindow], None]
-) -> int:
+def run_desk(name: str, helper_folder: Path, converse: Callable[[ConversationWindow], None]) -> int:
     """Run `converse` in a worker thread, with the window as its listener and speaker.
 
     Return when the owner chooses Quit, after the conversation has ended.
