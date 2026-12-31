@@ -280,9 +280,7 @@ def test_a_transcriber_that_stops_leaves_the_mouth_speaking(window, ears):
     assert mouth.spoken == ["It is done."]
 
 
-def test_a_mouth_that_fails_leaves_the_text_in_the_window_and_the_listener_going(
-    window, ears
-):
+def test_a_mouth_that_fails_leaves_the_text_in_the_window_and_the_listener_going(window, ears):
     class FailingMouth(FakeMouth):
         def say(self, text):
             raise OSError("the output is gone")
