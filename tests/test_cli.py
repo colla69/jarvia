@@ -59,6 +59,43 @@ def test_chat_prints_the_answers_in_order_and_closes_the_brain(
     assert received_folders == [tmp_path]
 
 
+class TerminalStream(io.StringIO):
+    def isatty(self) -> bool:
+        return True
+
+
+class FakeChatScreen:
+    created_with_names: list[str] = []
+
+    def __init__(self, name: str) -> None:
+        FakeChatScreen.created_with_names.append(name)
+        self.said: list[str] = []
+
+    def next_utterance(self) -> str | None:
+        return None
+
+    def say(self, text: str) -> None:
+        self.said.append(text)
+
+
+@pytest.mark.parametrize(
+    ("stdin_is_a_terminal", "stdout_is_a_terminal", "uses_the_screen"),
+    [(True, True, True), (True, False, False), (False, True, False), (False, False, False)],
+)
+def test_chat_uses_the_chat_screen_only_in_a_terminal(
+    config_path, monkeypatch, stdin_is_a_terminal, stdout_is_a_terminal, uses_the_screen
+):
+    config_path.write_text(config_path.read_text() + '[character]\nname = "Friday"\n')
+    monkeypatch.setattr("sys.stdin", TerminalStream() if stdin_is_a_terminal else io.StringIO())
+    monkeypatch.setattr("sys.stdout", TerminalStream() if stdout_is_a_terminal else io.StringIO())
+    monkeypatch.setattr("jarvia.cli.ChatScreen", FakeChatScreen)
+    monkeypatch.setattr(FakeChatScreen, "created_with_names", [])
+
+    assert main(["chat"], lambda config: FakeBrain([])) == 0
+
+    assert FakeChatScreen.created_with_names == (["Friday"] if uses_the_screen else [])
+
+
 def test_chat_passes_the_settings_to_the_claude_command(
     config_path, tmp_path, fake_claude, monkeypatch, capsys
 ):
