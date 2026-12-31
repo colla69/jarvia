@@ -537,7 +537,12 @@ def _changes_the_start_at_login(words: Words) -> bool:
     return _arguments(words)[:2] in (["service", "install"], ["service", "uninstall"])
 
 
+def _changes_a_setting(words: Words) -> bool:
+    return words[0] in {"jarvia", "jarvia.cli"} and _arguments(words)[:2] == ["settings", "set"]
+
+
 _CONFIRM_CHECKS: tuple[Callable[[Words], bool], ...] = (
+    _changes_a_setting,
     _changes_the_start_at_login,
     _is_risky_program,
     _changes_packages,

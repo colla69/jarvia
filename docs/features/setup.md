@@ -1,0 +1,28 @@
+# Change a setting by voice
+
+Say what you want, such as "call me boss from now on" or "watch the repository ada/website".
+Jarvia names the setting and the new value and asks for a yes. After the yes, Jarvia writes the
+setting into `config.toml` in the helper folder. Restart Jarvia to use it.
+
+The helper session still must not edit `config.toml` itself. It can only run the command
+`jarvia settings`, which you can use in a terminal too:
+
+| Command | What it does | The guard |
+|---|---|---|
+| `jarvia settings list` | Prints every setting with its value | lets it run |
+| `jarvia settings get character.address` | Prints one value | lets it run |
+| `jarvia settings set character.address boss` | Changes one setting | asks for your yes |
+
+## What `set` does with the value
+
+- If the value is valid TOML, such as `90`, `true`, `'["ada/website"]'` or `'"42"'`, `set` takes it
+  as that. Otherwise the value is a plain text.
+- `set` checks the whole changed file first. If Jarvia could not use it, `set` prints the reason,
+  exits with 1 and leaves the file as it was.
+- Your comments and the order of the file stay. If the setting is in the file with a `#` in front,
+  `set` removes the `#` and changes that line.
+
+## What only you can change
+
+`set` refuses `brain.command` and everything in the section `[update]`, because these decide what
+code runs. Change them in the file by hand.
