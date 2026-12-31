@@ -14,10 +14,25 @@ from jarvia.announcer import Announcer
 from jarvia.character import character_prompt
 from jarvia.chat_screen import ChatScreen
 from jarvia.claude_brain import ClaudeBrain
-from jarvia.config import EXAMPLE_CONFIG, Config, ConfigError, default_config_path, load_config
+from jarvia.config import (
+    EXAMPLE_CONFIG,
+    Config,
+    ConfigError,
+    WatchConfig,
+    default_config_path,
+    load_config,
+)
 from jarvia.conversation import run_conversation
+from jarvia.github_watch import GitHubWatch
 from jarvia.guard import settings_with_guard
 from jarvia.helper import HelperError, ensure_helper_folder, needs_survey
+from jarvia.notices import (
+    INBOX_FOLDER_NAME,
+    NOTICE_LOG_NAME,
+    NoticeInbox,
+    SeveralSources,
+    write_notice,
+)
 from jarvia.ports import Brain, Listener, NoticeSource, Speaker
 from jarvia.sessions import (
     SessionAlreadyRunning,
@@ -32,6 +47,7 @@ EXIT_OK = 0
 EXIT_CONFIG_ERROR = 2
 EXIT_HELPER_ERROR = 2
 EXIT_SESSION_ERROR = 1
+EXIT_NOTIFY_ERROR = 1
 
 # The brain gets this before the owner says anything. It starts the `survey` skill.
 SURVEY_REQUEST = "This is the first start on this machine. Run the survey."
@@ -64,6 +80,8 @@ def main(argv: list[str] | None = None, create_brain: BrainFactory = create_clau
     arguments = parser.parse_args(argv)
     if arguments.subcommand == "chat":
         return _chat(arguments.config or default_config_path(), create_brain)
+    if arguments.subcommand == "notify":
+        return _notify(" ".join(arguments.text), arguments.config or default_config_path())
     if arguments.subcommand == "session" and arguments.action is not None:
         return _session(arguments.action, arguments.name, default_config_path())
     parser.print_help()
@@ -79,6 +97,9 @@ def _argument_parser() -> argparse.ArgumentParser:
     subcommands = parser.add_subparsers(dest="subcommand", title="commands")
     chat = subcommands.add_parser("chat", help="type questions and read the answers")
     _add_config_option(chat)
+    notify = subcommands.add_parser("notify", help="make the running chat say a text")
+    notify.add_argument("text", nargs="+", help="what to say")
+    _add_config_option(notify)
     session = subcommands.add_parser(
         "session", help="open, list or stop a Claude Code session with Remote Control"
     )
@@ -104,6 +125,19 @@ def _add_config_option(parser: argparse.ArgumentParser) -> None:
         metavar="PATH",
         help="the config file to use instead of the default one",
     )
+
+
+def _notify(text: str, config_path: Path) -> int:
+    try:
+        folder = load_config(config_path).brain.folder
+        if not folder.is_dir():
+            print(f"There is no helper folder {folder}. Run `jarvia chat` first.", file=sys.stderr)
+            return EXIT_NOTIFY_ERROR
+        write_notice(folder / INBOX_FOLDER_NAME, text)
+    except (ConfigError, OSError) as error:
+        print(error, file=sys.stderr)
+        return EXIT_NOTIFY_ERROR
+    return EXIT_OK
 
 
 def _session(action: str, name_words: list[str], config_path: Path) -> int:
@@ -155,7 +189,7 @@ def _chat(config_path: Path, create_brain: BrainFactory) -> int:
     with (
         contextlib.suppress(KeyboardInterrupt),
         contextlib.closing(create_brain(config)) as brain,
-        _announcing_notices_of(brain, speaker, speaking),
+        _announcing_notices(config, brain, speaker, speaking),
     ):
         run_conversation(
             listener,
@@ -178,19 +212,36 @@ def _chat_listener_and_speaker(name: str) -> tuple[Listener, Speaker]:
 
 
 @contextlib.contextmanager
-def _announcing_notices_of(
-    brain: Brain, speaker: Speaker, speaking: threading.Lock
+def _announcing_notices(
+    config: Config, brain: Brain, speaker: Speaker, speaking: threading.Lock
 ) -> Iterator[None]:
-    """Speak the brain's notices during the `with` block, if it is a brain that has any."""
-    if not isinstance(brain, NoticeSource):
-        yield
+    """Speak the notices of the brain, the inbox and GitHub during the `with` block."""
+    folder = config.brain.folder
+    with _watching_github(config.watch) as github_sources:
+        sources = [NoticeInbox(folder / INBOX_FOLDER_NAME), *github_sources]
+        if isinstance(brain, NoticeSource):
+            sources.append(brain)
+        joined_source = SeveralSources(sources, folder / NOTICE_LOG_NAME)
+        announcer = Announcer(joined_source, speaker, speaking)
+        announcer.start()
+        try:
+            yield
+        finally:
+            announcer.stop()
+
+
+@contextlib.contextmanager
+def _watching_github(config: WatchConfig) -> Iterator[list[NoticeSource]]:
+    """Watch during the `with` block. Without a repository there is nothing to watch."""
+    if not config.repositories:
+        yield []
         return
-    announcer = Announcer(brain, speaker, speaking)
-    announcer.start()
+    watch = GitHubWatch(config.repositories, config.labels, config.every_seconds)
+    watch.start()
     try:
-        yield
+        yield [watch]
     finally:
-        announcer.stop()
+        watch.stop()
 
 
 if __name__ == "__main__":

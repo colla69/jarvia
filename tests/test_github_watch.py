@@ -1,0 +1,239 @@
+import json
+import logging
+import threading
+
+import pytest
+
+from fakes import FakeClock
+from jarvia.github_watch import GhError, GitHubWatch, run_gh
+
+EVERY_SECONDS = 60
+CANNOT_REACH = "I cannot reach GitHub."
+
+
+class FakeGitHub:
+    """Answers `gh issue list` and `gh pr list` from `issues` and `pull_requests`."""
+
+    def __init__(self) -> None:
+        self.issues: dict[str, dict[int, tuple[str, list[str]]]] = {}
+        self.pull_requests: dict[str, dict[int, tuple[str, list[str]]]] = {}
+        self.problem: Exception | None = None
+        self.calls: list[list[str]] = []
+
+    def run_gh(self, arguments: list[str]) -> str:
+        self.calls.append(arguments)
+        if self.problem is not None:
+            raise self.problem
+        repository = arguments[arguments.index("--repo") + 1]
+        items = {"issue": self.issues, "pr": self.pull_requests}[arguments[0]]
+        return json.dumps(
+            [
+                {"number": number, "title": title, "labels": [{"name": name} for name in labels]}
+                for number, (title, labels) in items.get(repository, {}).items()
+            ]
+        )
+
+
+@pytest.fixture
+def github():
+    return FakeGitHub()
+
+
+@pytest.fixture
+def clock():
+    return FakeClock()
+
+
+@pytest.fixture
+def next_round(github, clock):
+    """Run the next round of a watch on two repositories and return its notices."""
+    watch = GitHubWatch(
+        ["ada/engine", "ada/loom"],
+        ["on-dev", "needs-input"],
+        EVERY_SECONDS,
+        run_gh=github.run_gh,
+        clock=clock,
+    )
+
+    def run():
+        watch.look_if_due()
+        clock.now += EVERY_SECONDS
+        notices = []
+        while (notice := watch.next_notice(0)) is not None:
+            notices.append(notice)
+        return notices
+
+    return run
+
+
+def test_the_first_round_says_nothing(github, next_round):
+    github.issues["ada/engine"] = {1: ("Add gears", ["on-dev"])}
+
+    assert next_round() == []
+    assert next_round() == []
+
+
+def test_a_new_label_gives_one_notice(github, next_round):
+    github.issues["ada/engine"] = {1: ("Add gears", ["bug"])}
+    next_round()
+
+    github.issues["ada/engine"] = {1: ("Add gears", ["bug", "on-dev"])}
+
+    assert next_round() == ["engine: issue 1, Add gears, is now on-dev."]
+    assert next_round() == []
+
+
+def test_a_pull_request_is_called_one(github, next_round):
+    next_round()
+
+    github.pull_requests["ada/loom"] = {2: ("Weave", ["on-dev"])}
+
+    assert next_round() == ["loom: pull request 2, Weave, is now on-dev."]
+
+
+def test_needs_input_asks_for_the_owner(github, next_round):
+    next_round()
+
+    github.issues["ada/engine"] = {1: ("Add gears", ["needs-input"])}
+    github.pull_requests["ada/engine"] = {2: ("Weave", ["needs-input"])}
+
+    assert next_round() == [
+        "engine: issue 1, Add gears, needs you.",
+        "engine: pull request 2, Weave, needs you.",
+    ]
+
+
+def test_a_label_that_nobody_watches_gives_nothing(github, next_round):
+    next_round()
+
+    github.issues["ada/engine"] = {1: ("Add gears", ["bug"])}
+
+    assert next_round() == []
+
+
+def test_a_label_that_comes_back_gives_a_notice_again(github, next_round):
+    github.issues["ada/engine"] = {1: ("Add gears", ["on-dev"])}
+    next_round()
+    github.issues["ada/engine"] = {1: ("Add gears", [])}
+    assert next_round() == []
+
+    github.issues["ada/engine"] = {1: ("Add gears", ["on-dev"])}
+
+    assert next_round() == ["engine: issue 1, Add gears, is now on-dev."]
+
+
+def test_a_long_title_is_cut_and_put_on_one_line(github, next_round):
+    next_round()
+
+    github.issues["ada/engine"] = {1: ("a\nb" + "x" * 100, ["on-dev"])}
+
+    assert next_round() == [f"engine: issue 1, a b{'x' * 77}, is now on-dev."]
+
+
+def test_it_asks_for_all_issues_and_the_open_pull_requests(github, next_round):
+    next_round()
+
+    issue_call, pull_request_call = github.calls[:2]
+    assert issue_call[:4] == ["issue", "list", "--repo", "ada/engine"]
+    assert issue_call[issue_call.index("--state") + 1] == "all"
+    assert pull_request_call[:4] == ["pr", "list", "--repo", "ada/engine"]
+    assert pull_request_call[pull_request_call.index("--state") + 1] == "open"
+    for call in [issue_call, pull_request_call]:
+        assert call[call.index("--json") + 1] == "number,title,labels"
+        # Without a limit, `gh` leaves out all but the newest 30.
+        assert "--limit" in call
+
+
+def test_it_waits_between_two_rounds(github, clock):
+    watch = GitHubWatch(["ada/engine"], ["on-dev"], 60, run_gh=github.run_gh, clock=clock)
+
+    calls_after_each_look = []
+    for now in [0, 59, 60, 61]:
+        clock.now = now
+        watch.look_if_due()
+        calls_after_each_look.append(len(github.calls))
+
+    assert calls_after_each_look == [2, 2, 4, 4]
+
+
+@pytest.mark.parametrize(
+    "problem", [FileNotFoundError(2, "No such file", "gh"), GhError("made-up problem")]
+)
+def test_a_failing_gh_gives_one_notice_until_it_works_again(github, next_round, caplog, problem):
+    next_round()
+    github.problem = problem
+
+    assert next_round() == [CANNOT_REACH]
+    assert next_round() == []
+    assert [record.levelno for record in caplog.records] == [logging.ERROR]
+
+    github.problem = None
+    github.issues["ada/engine"] = {1: ("Add gears", ["on-dev"])}
+    assert next_round() == ["engine: issue 1, Add gears, is now on-dev."]
+
+    github.problem = problem
+    assert next_round() == [CANNOT_REACH]
+
+
+def test_after_a_failing_start_the_first_round_that_works_says_nothing(github, next_round):
+    github.issues["ada/engine"] = {1: ("Add gears", ["on-dev"])}
+    github.problem = GhError("made-up problem")
+    assert next_round() == [CANNOT_REACH]
+
+    github.problem = None
+
+    assert next_round() == []
+
+
+@pytest.mark.parametrize("output", ["not JSON", '[{"number": 1}]'])
+def test_an_answer_of_an_unknown_shape_counts_as_a_failure(output):
+    watch = GitHubWatch(["ada/engine"], ["on-dev"], 60, run_gh=lambda arguments: output)
+
+    watch.look_if_due()
+
+    assert watch.next_notice(0) == CANNOT_REACH
+
+
+def test_the_thread_looks_again_and_again_until_it_is_stopped(github):
+    rounds = 0
+
+    def run_gh_with_a_new_label_each_time(arguments):
+        nonlocal rounds
+        rounds += 1
+        github.issues["ada/engine"] = {rounds: ("Add gears", ["on-dev"])}
+        return github.run_gh(arguments)
+
+    watch = GitHubWatch(["ada/engine"], ["on-dev"], 0.001, run_gh=run_gh_with_a_new_label_each_time)
+    watch.start()
+
+    assert "is now on-dev." in watch.next_notice(5)
+    assert "is now on-dev." in watch.next_notice(5)
+
+    watch.stop()
+    assert "github-watch" not in [thread.name for thread in threading.enumerate()]
+
+
+@pytest.fixture
+def fake_gh(tmp_path, monkeypatch):
+    """Write a shell script that `run_gh` finds in place of the real `gh`."""
+
+    def write(script):
+        command = tmp_path / "gh"
+        command.write_text(f"#!/bin/sh\n{script}\n")
+        command.chmod(0o755)
+
+    monkeypatch.setenv("PATH", str(tmp_path))
+    return write
+
+
+def test_run_gh_returns_the_output(fake_gh):
+    fake_gh('echo "$1 $2"')
+
+    assert run_gh(["issue", "list"]) == "issue list\n"
+
+
+def test_run_gh_reports_what_gh_said_when_it_failed(fake_gh):
+    fake_gh('echo "made-up problem" >&2; exit 4')
+
+    with pytest.raises(GhError, match="gh issue list --repo ada/engine failed: made-up problem"):
+        run_gh(["issue", "list", "--repo", "ada/engine", "--state", "all"])
