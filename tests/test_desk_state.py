@@ -63,9 +63,17 @@ def test_opening_the_window_during_an_answer_shows_the_answer():
     assert status.state == DeskState.SPEAKING
 
 
-def test_a_failed_brain_wins_until_the_owner_sends_again():
+def test_a_failed_brain_wins_over_an_unread_line():
     status = DeskStatus()
     status.jarvia_said(window_is_visible=False)
+
+    status.brain_failed()
+
+    assert status.state == DeskState.FAILED
+
+
+def test_a_failed_brain_stays_until_the_owner_sends_again():
+    status = DeskStatus()
 
     status.brain_failed()
 
