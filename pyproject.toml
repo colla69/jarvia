@@ -12,12 +12,13 @@ requires-python = ">=3.12"
 dependencies = [
     "keyring>=25",
     "mobi>=0.3",
-    "numpy>=2.1",
+    "numpy>=2.6",
+    "onnxruntime>=1.32",
     "piper-tts>=1.9",
     "prompt_toolkit>=3.0.40",
     "pypdf[crypto]>=5",
     "PySide6-Essentials>=6.8",
-    "sounddevice>=0.5",
+    "sounddevice>=0.5.6",
     "striprtf>=0.0.26",
     "tomlkit>=0.13",
 ]
