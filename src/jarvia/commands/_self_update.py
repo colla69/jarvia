@@ -12,6 +12,7 @@ from jarvia.update.builder import Builder, run_command
 from jarvia.update.layout import Layout, installed_layout, running_version
 from jarvia.update.switch import switch_to
 from jarvia.update.watcher import NewVersion, OwnerActivity, UpdateWatcher
+from jarvia.voice.engine_build import wheels_folder
 
 SECONDS_PER_MINUTE = 60
 
@@ -30,7 +31,7 @@ def updating_by_itself(
     if not config.automatic or running_name is None or not layout.is_installed():
         yield
         return
-    builder = Builder(layout, config.repository, config.branch, run_command)
+    builder = Builder(layout, config.repository, config.branch, wheels_folder(), run_command)
     watcher = UpdateWatcher(
         lambda: _build_newest_version(layout, builder, running_name),
         lambda new_version: _switch_and_restart(layout, new_version),
