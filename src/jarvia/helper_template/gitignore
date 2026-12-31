@@ -2,6 +2,7 @@ sessions/
 notices/
 notices.log
 .jarvia/
+install/
 library-index.json
 library-index.json.new
 mail-drafts/

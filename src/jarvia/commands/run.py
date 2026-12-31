@@ -1,6 +1,7 @@
 """`jarvia run`: the conversation in the background, with a tray icon and a text window."""
 
 import argparse
+import logging
 import sys
 from typing import Protocol
 
@@ -11,8 +12,12 @@ from jarvia.commands._options import add_config_option
 from jarvia.helper import helper_folder
 from jarvia.ports import Listener, Speaker
 from jarvia.settings.character import CharacterConfig
+from jarvia.update.layout import installed_layout, running_version
+from jarvia.update.switch import mark_healthy, report_rollback
 
 ALREADY_RUNNING_LINE = "Jarvia is already running."
+
+logger = logging.getLogger(__name__)
 
 
 class DeskWindow(Listener, Speaker, Protocol):
@@ -58,4 +63,19 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         helper_folder(),
         converse_in,
         start_note=start.old_settings_note,
+        on_ready=_report_healthy_start,
     )
+
+
+def _report_healthy_start() -> None:
+    """Tell the launcher that this version starts. Outside the installed copy, do nothing."""
+    layout = installed_layout()
+    version = running_version(layout)
+    if version is None:
+        return
+    try:
+        mark_healthy(layout, version)
+        report_rollback(layout, helper_folder())
+    except OSError:
+        # Jarvia itself works, and it must go on.
+        logger.exception("start_not_reported")

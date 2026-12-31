@@ -38,10 +38,16 @@ def test_a_new_folder_holds_the_template_files(folder):
         ".jarvia",
         "routines",
     }
-    assert (folder / ".gitignore").read_text() == (
-        "sessions/\nnotices/\nnotices.log\n.jarvia/\nlibrary-index.json\nlibrary-index.json.new\n"
-        "mail-drafts/\n"
-    )
+    assert (folder / ".gitignore").read_text().splitlines() == [
+        "sessions/",
+        "notices/",
+        "notices.log",
+        ".jarvia/",
+        "install/",
+        "library-index.json",
+        "library-index.json.new",
+        "mail-drafts/",
+    ]
     template = resources.files("jarvia") / "helper_template"
     for name in ["CLAUDE.md", "logbook.md", "projects.txt", "routines/README.md"]:
         assert (folder / name).read_text() == (template / name).read_text()
@@ -120,7 +126,21 @@ def test_an_older_helper_gets_only_what_it_lacks(folder):
     assert (folder / ".jarvia").is_dir()
     assert not (folder / "routines" / "README.md").exists()
     assert (folder / "allowed-actions.txt").read_text() == "notify-send *\n"
-    assert (folder / ".gitignore").read_text() == "sessions/\n"
+    assert (folder / ".gitignore").read_text() == "sessions/\ninstall/\n"
+
+
+@pytest.mark.parametrize(
+    ("old_text", "new_text"),
+    [("mine", "mine\ninstall/\n"), ("install/\nmine\n", "install/\nmine\n"), ("", "install/\n")],
+)
+def test_an_older_helper_ignores_the_installed_copy_once(folder, old_text, new_text):
+    ensure_helper_folder(folder)
+    (folder / ".gitignore").write_text(old_text)
+
+    ensure_helper_folder(folder)
+    ensure_helper_folder(folder)
+
+    assert (folder / ".gitignore").read_text() == new_text
 
 
 def test_the_blocked_actions_of_the_owner_stay(folder):
@@ -156,6 +176,7 @@ def test_the_template_has_the_content_a_new_helper_needs():
         "When the guard asks for a yes, say exactly what you will do and wait.",
         "When it says never, tell the owner and do not look for another way.",
         "Never change `config.toml`, `allowed-actions.txt` or anything under `.claude/`.",
+        "Never touch `install/`. It is the installed Jarvia, and Jarvia updates it itself.",
         "Write one line in `logbook.md` for each change you make",
     ]:
         assert rule in instructions
