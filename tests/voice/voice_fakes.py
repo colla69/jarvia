@@ -5,14 +5,16 @@ from collections.abc import Callable, Iterator
 
 import numpy
 
-from jarvia.voice.speech_engine import Sound
+from jarvia.voice.speech_engine import SpokenSound
 
 FAKE_SAMPLE_RATE = 16000
 
 
-def sound_of(text: str) -> Sound:
+def sound_of(text: str) -> SpokenSound:
     """A made-up sound that remembers its text in its length, so a test can tell sounds apart."""
-    return Sound(samples=numpy.zeros(len(text), dtype=numpy.float32), sample_rate=FAKE_SAMPLE_RATE)
+    return SpokenSound(
+        samples=numpy.zeros(len(text), dtype=numpy.float32), sample_rate=FAKE_SAMPLE_RATE
+    )
 
 
 class FakeEngine:
@@ -28,7 +30,7 @@ class FakeEngine:
         self.held_back = threading.Event()
         self._released = threading.Event()
 
-    def synthesize(self, text: str) -> Iterator[Sound]:
+    def synthesize(self, text: str) -> Iterator[SpokenSound]:
         if text == self.hold_back:
             self.held_back.set()
             self._released.wait(timeout=5)
@@ -46,7 +48,7 @@ class FakeSink:
     """
 
     def __init__(self, engine: FakeEngine, play_until_stopped: bool = False) -> None:
-        self.played_sounds: list[Sound] = []
+        self.played_sounds: list[SpokenSound] = []
         # A test can set this to act in the instant before the sound starts.
         self.just_before_playing: Callable[[], None] = lambda: None
         self.synthesized_when_played: list[list[str]] = []
@@ -56,7 +58,7 @@ class FakeSink:
         self._play_until_stopped = play_until_stopped
         self._stopped = threading.Event()
 
-    def play(self, sound: Sound) -> None:
+    def play(self, sound: SpokenSound) -> None:
         self.just_before_playing()
         self.played_sounds.append(sound)
         self.synthesized_when_played.append(list(self._engine.synthesized_texts))

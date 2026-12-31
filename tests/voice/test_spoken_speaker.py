@@ -136,3 +136,19 @@ def test_an_engine_error_reaches_say():
 
     with pytest.raises(RuntimeError, match="the voice broke"):
         SpokenSpeaker(BrokenEngine(), sink).say("Hello.")
+
+
+def test_a_sink_error_reaches_say_and_ends_the_synthesis():
+    class BrokenSink(FakeSink):
+        def play(self, sound):
+            raise RuntimeError("the speaker broke")
+
+    engine = FakeEngine(hold_back="Two.")
+    speaker = SpokenSpeaker(engine, BrokenSink(engine))
+
+    with pytest.raises(RuntimeError, match="the speaker broke"):
+        speaker.say("One. Two. Three.")
+    engine.release()
+    time.sleep(STOP_LIMIT_SECONDS)
+
+    assert "Three." not in engine.synthesized_texts

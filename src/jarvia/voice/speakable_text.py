@@ -31,8 +31,13 @@ SPEAKABLE_TEXT_RULES: list[tuple[re.Pattern, str | Callable[[re.Match], str]]] =
     # A path that starts at a folder: /tmp/notes.txt, ~/notes.txt, ./notes/. A path ends on a
     # letter or digit, so that the full stop of a sentence stays.
     (re.compile(r"(?<![\w/])(?:~|\.\.?)?/(?:[\w.-]+/)*[\w.-]*\w/?"), _last_part_of_path),
-    # A path with at least two slashes: src/jarvia/cli.py. "and/or" stays.
-    (re.compile(r"(?<![\w/])[\w.-]+/(?:[\w.-]+/)+[\w.-]*\w/?"), _last_part_of_path),
+    # A path with at least two slashes that ends on a file extension or a slash:
+    # src/jarvia/cli.py, src/jarvia/. Without that sign it is no path: "and/or", "yes/no/maybe"
+    # and the date 31/12/2026 stay.
+    (
+        re.compile(r"(?<![\w/])[\w.-]+/(?:[\w.-]+/)+(?:[\w.-]*\.[A-Za-z]\w*)?(?![\w/])"),
+        _last_part_of_path,
+    ),
     # Code in backticks is spoken as its words: `split_into_sentences`
     (re.compile(r"`([^`]*)`"), _words_of_code),
     # Bold: **word** or __word__
@@ -43,8 +48,9 @@ SPEAKABLE_TEXT_RULES: list[tuple[re.Pattern, str | Callable[[re.Match], str]]] =
     (re.compile(r"^\s*#{1,6}\s+", re.MULTILINE), ""),
     # A list item or a quote: - item, * item, 1. item, > quote
     (re.compile(r"^\s*(?:[-*+]|\d+\.|>)\s+", re.MULTILINE), ""),
-    # An emoji, and the joiners and variation marks that build one
-    (re.compile("[\U0001f000-\U0001faff☀-➿⬀-⯿️‍]"), ""),
+    # An emoji, such as the watch and the hourglass from U+2300 to U+23FF, and the variation
+    # mark U+FE0F and the joiner U+200D that build one
+    (re.compile("[\U0001f000-\U0001faff⌀-⏿☀-➿⬀-⯿️‍]"), ""),
     # The spaces that removed marks leave
     (re.compile(r"[ \t]+"), " "),
     (re.compile(r"\s*\n\s*"), "\n"),

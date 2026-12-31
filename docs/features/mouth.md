@@ -17,13 +17,16 @@ The mouth is not yet connected to `jarvia run`. That comes in a later change.
 The default voice is `en_GB-alan-medium`. Its two files lie in the folder `models` inside the
 helper folder (`~/jarvia-helper`, or the folder that `JARVIA_HOME` names).
 
-Jarvia does not fetch the voice yet. Fetch it once with:
+Jarvia does not fetch the voice yet. When the voice is missing, Jarvia says the command that
+fetches it, with the Python of Jarvia's own venv and the full path of the folder. For the
+default helper folder, run from the Jarvia checkout, the command looks like this:
 
 ```sh
-python -m piper_tts.download_voices en_GB-alan-medium --download-dir ~/jarvia-helper/models
+.venv/bin/python -m piper_tts.download_voices en_GB-alan-medium --download-dir ~/jarvia-helper/models
 ```
 
-When the voice is missing, Jarvia says this same command.
+Before it says the command, Jarvia creates the folder `models` with a `.gitignore`, so the
+voice, about 60 MB, stays out of the git history of the helper folder.
 
 ## Settings
 

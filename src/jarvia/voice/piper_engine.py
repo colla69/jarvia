@@ -1,22 +1,25 @@
 """The speech engine on Piper, which runs on this machine."""
 
+import contextlib
+import shlex
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
-from jarvia.voice.speech_engine import Sound
+from jarvia.voice.model_files import create_models_folder, models_folder
+from jarvia.voice.speech_engine import SpokenSound
 
 DEFAULT_VOICE = "en_GB-alan-medium"
 DEFAULT_SPEED = 1.15
-MODELS_FOLDER_NAME = "models"
 
 
 class VoiceMissing(Exception):
     """The files of the voice are not in the models folder. The message says how to get them."""
 
 
-def voice_model_path(helper_folder: Path, voice: str) -> Path:
+def voice_model_path(voice: str) -> Path:
     """Where the voice file lies: `models/<voice>.onnx` in the helper folder."""
-    return helper_folder / MODELS_FOLDER_NAME / f"{voice}.onnx"
+    return models_folder() / f"{voice}.onnx"
 
 
 class PiperEngine:
@@ -26,7 +29,9 @@ class PiperEngine:
     """
 
     def __init__(self, model_path: Path, speed: float = DEFAULT_SPEED) -> None:
-        if not model_path.is_file():
+        # Piper needs the voice and its settings, which lie beside it as `<voice>.onnx.json`.
+        settings_path = model_path.with_name(f"{model_path.name}.json")
+        if not model_path.is_file() or not settings_path.is_file():
             raise VoiceMissing(_how_to_fetch(model_path))
         # The import waits until here, so that the rest of Jarvia starts without Piper.
         from piper_tts import PiperVoice, SynthesisConfig
@@ -35,14 +40,27 @@ class PiperEngine:
         # Piper counts the length of each sound, so a faster speed is a shorter length.
         self._synthesis_config = SynthesisConfig(length_scale=1.0 / speed)
 
-    def synthesize(self, text: str) -> Iterator[Sound]:
+    def synthesize(self, text: str) -> Iterator[SpokenSound]:
         for chunk in self._voice.synthesize(text, syn_config=self._synthesis_config):
-            yield Sound(samples=chunk.audio_float_array, sample_rate=chunk.sample_rate)
+            yield SpokenSound(samples=chunk.audio_float_array, sample_rate=chunk.sample_rate)
 
 
 def _how_to_fetch(model_path: Path) -> str:
+    # The folder gets its `.gitignore` now, because the command below does not write one, and
+    # the helper folder is a git repository. A helper folder that is not set up yet stays as it
+    # is: the message still names the command.
+    with contextlib.suppress(OSError):
+        create_models_folder(model_path.parent)
     voice = model_path.stem
-    return (
-        f"The voice {voice} is not in {model_path.parent}. Fetch it with: "
-        f"python -m piper_tts.download_voices {voice} --download-dir {model_path.parent}"
+    # The Python of Jarvia's own venv, which has `piper_tts`. The quotes keep a space in a path.
+    command = shlex.join(
+        [
+            sys.executable,
+            "-m",
+            "piper_tts.download_voices",
+            voice,
+            "--download-dir",
+            str(model_path.parent),
+        ]
     )
+    return f"The voice {voice} is not in {model_path.parent}. Fetch it with: {command}"

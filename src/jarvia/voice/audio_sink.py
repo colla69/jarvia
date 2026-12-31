@@ -1,12 +1,17 @@
 """The interface of a place that plays sound, and its implementation on `sounddevice`."""
 
+import threading
 from typing import Protocol
 
-from jarvia.voice.speech_engine import Sound
+from jarvia.voice.sound_library import load_sounddevice
+from jarvia.voice.speech_engine import SpokenSound
+
+# The sink writes the sound in blocks this long, and looks for a stop between two blocks.
+BLOCK_SECONDS = 0.05
 
 
 class AudioSink(Protocol):
-    def play(self, sound: Sound) -> None:
+    def play(self, sound: SpokenSound) -> None:
         """Play the sound and return when it has ended or `stop` was called."""
         ...
 
@@ -16,20 +21,30 @@ class AudioSink(Protocol):
 
 
 class SoundDeviceSink:
-    """Plays on the system's default output, or on the output that `device` names."""
+    """Plays on the system's default output, or on the output that `device` names.
+
+    Raises `PortAudioMissing` when the PortAudio library is not there.
+    """
 
     def __init__(self, device: str = "") -> None:
-        # The import waits until here: on Linux, `sounddevice` needs the PortAudio library, and
-        # no test should need it.
-        import sounddevice
-
-        self._sounddevice = sounddevice
+        self._sounddevice = load_sounddevice()
         # An empty name means the system default, which `sounddevice` calls None.
         self._device = device or None
+        self._stop_request = threading.Event()
 
-    def play(self, sound: Sound) -> None:
-        self._sounddevice.play(sound.samples, samplerate=sound.sample_rate, device=self._device)
-        self._sounddevice.wait()
+    def play(self, sound: SpokenSound) -> None:
+        # Only this thread touches the stream. `stop` from another thread only sets the event,
+        # because neither `sounddevice` nor PortAudio guards a stream that two threads use.
+        self._stop_request.clear()
+        block_samples = max(1, int(sound.sample_rate * BLOCK_SECONDS))
+        with self._sounddevice.OutputStream(
+            samplerate=sound.sample_rate, channels=1, dtype="float32", device=self._device
+        ) as stream:
+            for start in range(0, len(sound.samples), block_samples):
+                if self._stop_request.is_set():
+                    stream.abort()
+                    return
+                stream.write(sound.samples[start : start + block_samples].reshape(-1, 1))
 
     def stop(self) -> None:
-        self._sounddevice.stop()
+        self._stop_request.set()

@@ -9,7 +9,7 @@ from numpy.typing import NDArray
 
 
 @dataclass(frozen=True)
-class Sound:
+class SpokenSound:
     """A piece of mono sound: samples between -1 and 1, and how many of them make one second."""
 
     samples: NDArray[numpy.float32]
@@ -17,6 +17,6 @@ class Sound:
 
 
 class SpeechEngine(Protocol):
-    def synthesize(self, text: str) -> Iterator[Sound]:
+    def synthesize(self, text: str) -> Iterator[SpokenSound]:
         """Yield the spoken text as pieces of sound, in order, as each piece is ready."""
         ...

@@ -6,7 +6,7 @@ import threading
 from jarvia.sentences import split_into_sentences
 from jarvia.voice.audio_sink import AudioSink
 from jarvia.voice.speakable_text import speakable_text
-from jarvia.voice.speech_engine import Sound, SpeechEngine
+from jarvia.voice.speech_engine import SpeechEngine, SpokenSound
 
 # How often `say` looks whether `stop` was called while it waits for the next sound.
 STOP_CHECK_SECONDS = 0.05
@@ -35,13 +35,17 @@ class SpokenSpeaker:
         sentences = list(split_into_sentences([speakable_text(text)]))
         if not sentences:
             return
-        sounds: queue.Queue[Sound | Exception | None] = queue.Queue()
+        sounds: queue.Queue[SpokenSound | Exception | None] = queue.Queue()
         threading.Thread(
             target=self._synthesize_sentences,
             args=(sentences, sounds, stop_request),
             daemon=True,
         ).start()
-        self._play_sounds(sounds, stop_request)
+        try:
+            self._play_sounds(sounds, stop_request)
+        finally:
+            # When the sink fails, `say` ends early. This frees the engine for the next text.
+            stop_request.set()
 
     def stop(self) -> None:
         """End the text being spoken. `say` then returns within 0.2 seconds."""
@@ -76,7 +80,9 @@ class SpokenSpeaker:
                 return
             self._play_until_done_or_stopped(sound, stop_request)
 
-    def _play_until_done_or_stopped(self, sound: Sound, stop_request: threading.Event) -> None:
+    def _play_until_done_or_stopped(
+        self, sound: SpokenSound, stop_request: threading.Event
+    ) -> None:
         # A stop can come in the instant before the sink starts the sound, when the sink has
         # nothing to stop yet. So the sink plays in its own thread, and after a stop this thread
         # tells the sink again and again to stop, until the sound has ended.
@@ -93,7 +99,7 @@ class SpokenSpeaker:
         if playback_errors:
             raise playback_errors[0]
 
-    def _play_noting_errors(self, sound: Sound, playback_errors: list[Exception]) -> None:
+    def _play_noting_errors(self, sound: SpokenSound, playback_errors: list[Exception]) -> None:
         try:
             self._sink.play(sound)
         except Exception as error:
