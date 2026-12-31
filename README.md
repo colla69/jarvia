@@ -35,6 +35,18 @@ You:
 A line that Jarvia says while you type appears above your line, and your text stays. With
 piped input or output, Jarvia prints only the answers, one per line.
 
+### Run it in the background
+
+Run `.venv/bin/jarvia run`. Jarvia puts an icon in the system tray: a circle with the letter
+J, in one colour for each state, and a tooltip that names the state. A left click opens or
+hides a small text window, where you type and read as in the chat. Closing the window or
+pressing Escape only hides it. When Jarvia says something while the window is hidden, you
+get a desktop notification, and the icon shows that there is something unread.
+
+The menu of the icon has `Open`, `What did I miss?`, `Open the helper folder` and `Quit`.
+Only `Quit` ends Jarvia. On a desktop without a system tray, the window stays open, and
+closing it or pressing Escape ends Jarvia.
+
 On the first start, Jarvia creates its helper folder, `~/jarvia-helper`, and starts Claude
 Code there. The folder is a private git repository without a remote.
 

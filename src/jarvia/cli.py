@@ -65,6 +65,12 @@ class ClosableBrain(Brain, Protocol):
 BrainFactory = Callable[[Config], ClosableBrain]
 
 
+class DeskWindow(Listener, Speaker, Protocol):
+    """The window of `jarvia run`, as the conversation sees it."""
+
+    def report_brain_failure(self) -> None: ...
+
+
 def create_claude_brain(config: Config) -> ClaudeBrain:
     return ClaudeBrain(
         config.brain.folder,
@@ -85,6 +91,8 @@ def main(argv: list[str] | None = None, create_brain: BrainFactory = create_clau
     arguments = parser.parse_args(argv)
     if arguments.subcommand == "chat":
         return _chat(arguments.config or default_config_path(), create_brain)
+    if arguments.subcommand == "run":
+        return _run(arguments.config or default_config_path(), create_brain)
     if arguments.subcommand == "notify":
         return _notify(" ".join(arguments.text), arguments.config or default_config_path())
     if arguments.subcommand == "session" and arguments.action is not None:
@@ -102,6 +110,10 @@ def _argument_parser() -> argparse.ArgumentParser:
     subcommands = parser.add_subparsers(dest="subcommand", title="commands")
     chat = subcommands.add_parser("chat", help="type questions and read the answers")
     _add_config_option(chat)
+    run = subcommands.add_parser(
+        "run", help="run in the background, with a tray icon and a text window"
+    )
+    _add_config_option(run)
     notify = subcommands.add_parser("notify", help="make the running chat say a text")
     notify.add_argument("text", nargs="+", help="what to say")
     _add_config_option(notify)
@@ -173,32 +185,86 @@ def _running_sessions_line(names: list[str]) -> str:
 
 def _chat(config_path: Path, create_brain: BrainFactory) -> int:
     try:
+        config = _ready_config(config_path)
+    except _StartFailed as failure:
+        print(failure.message, end="", file=sys.stderr)
+        return failure.exit_code
+
+    listener, speaker = _chat_listener_and_speaker(config.character.name)
+    # Ctrl+C is a normal way to end the chat, so it is not an error.
+    with contextlib.suppress(KeyboardInterrupt):
+        _converse(config, create_brain, listener, speaker)
+    return EXIT_OK
+
+
+def _run(config_path: Path, create_brain: BrainFactory) -> int:
+    # Qt loads only here, so `chat` still works on a machine where Qt cannot load.
+    from jarvia.desk.app import run_desk, show_start_error
+
+    try:
+        config = _ready_config(config_path)
+    except _StartFailed as failure:
+        print(failure.message, end="", file=sys.stderr)
+        show_start_error(failure.message)
+        return failure.exit_code
+
+    def converse(window: DeskWindow) -> None:
+        _converse(
+            config, create_brain, window, window, on_brain_failure=window.report_brain_failure
+        )
+
+    return run_desk(config.character.name, config.brain.folder, converse)
+
+
+class _StartFailed(Exception):
+    def __init__(self, message: str, exit_code: int) -> None:
+        super().__init__(message)
+        self.message = message
+        self.exit_code = exit_code
+
+
+def _ready_config(config_path: Path) -> Config:
+    """Load the config and make sure that the helper folder exists.
+
+    Raise `_StartFailed` with the lines to show the owner, each ending in a line break.
+    """
+    try:
         config = load_config(config_path)
     except ConfigError as error:
-        print(error, file=sys.stderr)
-        print(f"Write your settings to {config_path}, for example:", file=sys.stderr)
-        print(EXAMPLE_CONFIG, end="", file=sys.stderr)
-        return EXIT_CONFIG_ERROR
+        raise _StartFailed(
+            f"{error}\nWrite your settings to {config_path}, for example:\n{EXAMPLE_CONFIG}",
+            EXIT_CONFIG_ERROR,
+        ) from error
 
     try:
         folder_is_new = ensure_helper_folder(config.brain.folder)
     except HelperError as error:
-        print(error, file=sys.stderr)
-        return EXIT_HELPER_ERROR
+        raise _StartFailed(f"{error}\n", EXIT_HELPER_ERROR) from error
     if folder_is_new:
         print(f"Created the helper folder {config.brain.folder}.", file=sys.stderr)
+    return config
 
-    listener, speaker = _chat_listener_and_speaker(config.character.name)
+
+def _converse(
+    config: Config,
+    create_brain: BrainFactory,
+    listener: Listener,
+    speaker: Speaker,
+    *,
+    on_brain_failure: Callable[[], None] | None = None,
+) -> None:
+    """The conversation of `chat` and of `run`, with the brain, the notices and the guard.
+
+    `on_brain_failure` is called each time the brain raises an error.
+    """
     speaking = threading.Lock()
-    # Ctrl+C is a normal way to end the chat, so it is not an error.
     with (
-        contextlib.suppress(KeyboardInterrupt),
         contextlib.closing(create_brain(config)) as brain,
         _announcing_notices(config, brain, speaker, speaking),
     ):
         run_conversation(
             listener,
-            brain,
+            brain if on_brain_failure is None else _FailureReportingBrain(brain, on_brain_failure),
             speaker,
             acknowledge_after=config.conversation.acknowledge_after_seconds,
             acknowledgement=f"One moment, {config.character.address}.",
@@ -206,7 +272,21 @@ def _chat(config_path: Path, create_brain: BrainFactory) -> int:
             opening=SURVEY_REQUEST if needs_survey(config.brain.folder) else None,
             record_utterance=_utterance_recorder(config.brain.folder),
         )
-    return EXIT_OK
+
+
+class _FailureReportingBrain:
+    """Passes each question on, and reports an error of the brain before raising it again."""
+
+    def __init__(self, brain: Brain, report_failure: Callable[[], None]) -> None:
+        self._brain = brain
+        self._report_failure = report_failure
+
+    def ask(self, text: str) -> Iterator[str]:
+        try:
+            yield from self._brain.ask(text)
+        except Exception:
+            self._report_failure()
+            raise
 
 
 def _utterance_recorder(helper_folder: Path) -> Callable[[str], None]:

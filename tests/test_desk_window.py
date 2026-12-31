@@ -1,0 +1,232 @@
+import threading
+import time
+
+import pytest
+
+# Also skip when Qt is installed but cannot load, for example without libEGL on Linux.
+QtWidgets = pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
+
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+
+from jarvia.desk.state import DeskState  # noqa: E402
+from jarvia.desk.window import ConversationWindow  # noqa: E402
+
+WAIT_SECONDS = 2
+
+
+@pytest.fixture(scope="module")
+def application():
+    return QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+
+
+@pytest.fixture
+def window(application):
+    created = ConversationWindow("Friday")
+    yield created
+    created.end_conversation()
+    created.deleteLater()
+
+
+def type_and_press_enter(window, text):
+    line = window.findChild(QtWidgets.QLineEdit)
+    line.setText(text)
+    QTest.keyClick(line, Qt.Key.Key_Return)
+
+
+def wait_until(condition):
+    deadline = time.monotonic() + WAIT_SECONDS
+    while not condition():
+        assert time.monotonic() < deadline, "the window did not change in time"
+        QtWidgets.QApplication.processEvents()
+        time.sleep(0.01)
+
+
+def test_a_sent_line_reaches_the_conversation(window):
+    window.show()
+
+    type_and_press_enter(window, "How is the build?")
+
+    assert window.next_utterance() == "How is the build?"
+    assert window.shown_text.startswith("You: How is the build?")
+
+
+def test_an_empty_line_sends_nothing(window):
+    window.show()
+
+    type_and_press_enter(window, "   ")
+    window.end_conversation()
+
+    assert window.next_utterance() is None
+    assert window.shown_text == ""
+
+
+def test_the_input_line_is_empty_after_enter(window):
+    window.show()
+
+    type_and_press_enter(window, "Hello")
+
+    assert window.findChild(QtWidgets.QLineEdit).text() == ""
+
+
+def test_say_from_another_thread_adds_a_line_with_the_name(window):
+    window.show()
+
+    speaker = threading.Thread(target=window.say, args=("It is done.",))
+    speaker.start()
+    speaker.join()
+
+    wait_until(lambda: "Friday: It is done." in window.shown_text)
+
+
+def test_the_blocks_stand_apart_with_an_empty_line(window):
+    window.show()
+    type_and_press_enter(window, "How is the build?")
+    window.next_utterance()
+
+    window.say("It is done.")
+    window.say("Tests pass.")
+    wait_until(lambda: "Tests pass." in window.shown_text)
+    type_and_press_enter(window, "Thanks")
+
+    assert window.shown_text.splitlines()[:6] == [
+        "You: How is the build?",
+        "",
+        "Friday: It is done.",
+        "Friday: Tests pass.",
+        "",
+        "You: Thanks",
+    ]
+
+
+def test_the_view_says_that_jarvia_thinks_until_the_answer_starts(window):
+    window.show()
+
+    type_and_press_enter(window, "How is the build?")
+    window.next_utterance()
+
+    assert window.state == DeskState.THINKING
+    assert window.shown_text.splitlines()[-1] == "Friday is thinking …"
+
+    window.say("It is done.")
+    wait_until(lambda: "It is done." in window.shown_text)
+
+    assert "thinking" not in window.shown_text
+    assert window.state == DeskState.SPEAKING
+
+
+def test_a_line_sent_during_an_answer_makes_jarvia_think_once_it_is_taken(window):
+    window.show()
+    type_and_press_enter(window, "How is the build?")
+    window.next_utterance()
+    window.say("It is done.")
+
+    type_and_press_enter(window, "What did I miss?")
+
+    assert window.state == DeskState.SPEAKING
+
+    assert window.next_utterance() == "What did I miss?"
+
+    assert window.state == DeskState.THINKING
+    assert window.shown_text.splitlines()[-1] == "Friday is thinking …"
+
+    window.say("Nothing.")
+
+    assert window.state == DeskState.SPEAKING
+
+
+def test_closing_the_window_hides_it_and_does_not_quit(window):
+    quit_requests = []
+    window.quit_requested.connect(lambda: quit_requests.append(True))
+    window.show()
+
+    window.close()
+
+    assert not window.isVisible()
+    assert quit_requests == []
+
+
+def test_without_a_tray_closing_the_window_quits(application):
+    window = ConversationWindow("Friday", closing_quits=True)
+    quit_requests = []
+    window.quit_requested.connect(lambda: quit_requests.append(True))
+    window.show()
+
+    window.close()
+
+    assert quit_requests == [True]
+
+
+def test_without_a_tray_escape_quits(application):
+    window = ConversationWindow("Friday", closing_quits=True)
+    quit_requests = []
+    window.quit_requested.connect(lambda: quit_requests.append(True))
+    window.show()
+
+    QTest.keyClick(window, Qt.Key.Key_Escape)
+
+    assert quit_requests == [True]
+
+
+def test_escape_hides_the_window(window):
+    window.show()
+
+    QTest.keyClick(window, Qt.Key.Key_Escape)
+
+    assert not window.isVisible()
+
+
+def test_a_line_said_while_hidden_gives_a_notification_until_the_window_opens(window):
+    notifications = []
+    window.said_while_hidden.connect(notifications.append)
+
+    window.say("The deploy has finished.")
+    wait_until(lambda: notifications)
+
+    assert notifications == ["The deploy has finished."]
+    assert window.state == DeskState.UNREAD
+
+    window.show()
+
+    assert window.state == DeskState.IDLE
+
+
+def test_a_line_said_in_the_open_window_gives_no_notification(window):
+    notifications = []
+    window.said_while_hidden.connect(notifications.append)
+    window.show()
+
+    window.say("The deploy has finished.")
+    wait_until(lambda: "deploy" in window.shown_text)
+
+    assert notifications == []
+
+
+def test_a_brain_failure_shows_the_failed_state(window):
+    window.report_brain_failure()
+
+    wait_until(lambda: window.state == DeskState.FAILED)
+
+
+def test_after_a_failed_conversation_the_window_takes_no_more_lines(window):
+    window.show()
+    window.report_conversation_failure("The brain could not be started.")
+    wait_until(lambda: "could not be started" in window.shown_text)
+
+    window.send("Hello?")
+    window.end_conversation()
+
+    assert window.next_utterance() is None
+    assert window.state == DeskState.FAILED
+    assert "You: Hello?" not in window.shown_text
+
+
+def test_quit_makes_next_utterance_return_none(window):
+    answers = []
+    listener = threading.Thread(target=lambda: answers.append(window.next_utterance()))
+    listener.start()
+
+    window.end_conversation()
+    listener.join(WAIT_SECONDS)
+
+    assert answers == [None]
