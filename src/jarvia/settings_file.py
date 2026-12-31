@@ -18,9 +18,10 @@ from jarvia.settings._checks import ConfigError
 from jarvia.settings._example import example_config
 
 BY_HAND_ONLY = "This setting is changed by hand only."
-# These decide what code runs, so a voice must never change them.
+# These decide what code runs, so a voice must never change them. `brain.extra_args` can also
+# switch the guard off, with a second `--settings`.
 _SECTIONS_CHANGED_BY_HAND = frozenset({"update"})
-_KEYS_CHANGED_BY_HAND = frozenset({"brain.command"})
+_KEYS_CHANGED_BY_HAND = frozenset({"brain.command", "brain.extra_args"})
 
 _COMMENT_SIGN = re.compile(r"^#[ \t]*")
 

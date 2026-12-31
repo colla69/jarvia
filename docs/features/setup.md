@@ -28,5 +28,6 @@ The helper session still must not edit `config.toml` itself. It can only run the
 
 ## What only you can change
 
-`set` refuses `brain.command` and everything in the section `[update]`, because these decide what
-code runs. Change them in the file by hand.
+`set` refuses `brain.command`, `brain.extra_args` and everything in the section `[update]`, because
+these decide what code runs. `brain.extra_args` can also switch the guard off. Change them in the
+file by hand. This includes the model, which you choose with `--model` in `brain.extra_args`.

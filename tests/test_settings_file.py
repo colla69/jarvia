@@ -54,7 +54,7 @@ def test_a_commented_out_setting_of_the_template_changes_in_place(path):
 
 
 @pytest.mark.parametrize(
-    "key", [key for key in EVERY_KEY if key != "brain.command" and not key.startswith("update.")]
+    "key", [key for key in EVERY_KEY if key.partition(".")[0] not in {"brain", "update"}]
 )
 def test_every_commented_out_setting_that_is_not_refused_can_be_set(path, key):
     path.write_text(commented_example_config())
@@ -123,6 +123,16 @@ def test_a_changed_list_keeps_the_comments_inside(path, new_entries, new_lines):
         assert new_line in text
 
 
+def test_a_list_can_grow_if_its_last_entry_has_a_comment_and_no_comma(path):
+    path.write_text('[watch]\nrepositories = [\n  "ada/website" # work\n]\n')
+
+    change_setting(path, "watch.repositories", '["ada/website", "ada/engine"]')
+
+    text = path.read_text()
+    assert tomllib.loads(text)["watch"] == {"repositories": ["ada/website", "ada/engine"]}
+    assert "# work" in text
+
+
 @pytest.mark.parametrize("content", [None, "", "[brain]\n", "[brain]", "[character]"])
 def test_a_missing_section_or_file_is_added(path, content):
     if content is not None:
@@ -163,6 +173,7 @@ def test_a_value_is_toml_if_it_parses_and_text_otherwise(path, key, value_text, 
         ("made_up.size", "3", "unknown key made_up.size"),
         ("address", "boss", "unknown key address"),
         ("brain.command", "sh", BY_HAND_ONLY),
+        ("brain.extra_args", '["--settings", "{}"]', BY_HAND_ONLY),
         ("update.channel", "dev", BY_HAND_ONLY),
         ("update.made-up", "1", BY_HAND_ONLY),
     ],
