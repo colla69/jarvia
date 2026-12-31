@@ -97,8 +97,9 @@ class GitHubWatch:
         run_gh: Callable[[list[str]], str] = run_gh,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        self._repositories = tuple(repositories)
-        self._labels = tuple(dict.fromkeys(labels))
+        self._repositories = tuple(dict.fromkeys(repositories))
+        # GitHub ignores the case of a label, so all comparisons do too.
+        self._labels = tuple(dict.fromkeys(label.casefold() for label in labels))
         self._every_seconds = every_seconds
         self._run_gh = run_gh
         self._clock = clock
@@ -147,7 +148,7 @@ class GitHubWatch:
             for kind, gh_command, state in _LISTS:
                 output = self._run_gh(_list_arguments(gh_command, repository, state))
                 for entry in json.loads(output):
-                    labels = frozenset(label["name"] for label in entry["labels"])
+                    labels = frozenset(label["name"].casefold() for label in entry["labels"])
                     yield _Item(repository, kind, entry["number"], entry["title"], labels)
 
     def _report_failure(self, error: Exception) -> None:

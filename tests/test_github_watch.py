@@ -103,6 +103,30 @@ def test_needs_input_asks_for_the_owner(github, next_round):
     ]
 
 
+def test_upper_and_lower_case_in_a_label_make_no_difference(github, next_round):
+    next_round()
+
+    github.issues["ada/engine"] = {1: ("Add gears", ["Needs-Input", "On-Dev"])}
+
+    assert next_round() == [
+        "engine: issue 1, Add gears, is now on-dev.",
+        "engine: issue 1, Add gears, needs you.",
+    ]
+
+
+def test_settings_that_are_listed_twice_give_one_notice(github, clock):
+    watch = GitHubWatch(
+        ["ada/engine", "ada/engine"], ["done", "Done"], 60, run_gh=github.run_gh, clock=clock
+    )
+    watch.look_if_due()
+    github.issues["ada/engine"] = {1: ("Add gears", ["done"])}
+    clock.now = 60
+    watch.look_if_due()
+
+    assert watch.next_notice(0) == "engine: issue 1, Add gears, is now done."
+    assert watch.next_notice(0) is None
+
+
 def test_a_label_that_nobody_watches_gives_nothing(github, next_round):
     next_round()
 
