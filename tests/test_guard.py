@@ -239,6 +239,8 @@ def test_what_never_runs(caught, near_but_free, judge_bash):
         ("chmod -R 700 made-up", "chmod +x script.sh"),
         ("chown made-up /made-up", "chown made-up notes.txt"),
         ("jarvia session stop made-up", "jarvia session list"),
+        ("jarvia service install", "jarvia service status"),
+        ("python3 -m jarvia service uninstall", "python3 -m jarvia service status"),
         ("echo $(date)", "echo $HOME"),
         ("echo `date`", "echo 'date'"),
         ("$tool x", "echo $tool"),

@@ -493,7 +493,14 @@ def _stops_a_session(words: Words) -> bool:
     return words[0] in {"jarvia", "jarvia.cli"} and _arguments(words)[:2] == ["session", "stop"]
 
 
+def _changes_the_start_at_login(words: Words) -> bool:
+    if words[0] not in {"jarvia", "jarvia.cli"}:
+        return False
+    return _arguments(words)[:2] in (["service", "install"], ["service", "uninstall"])
+
+
 _CONFIRM_CHECKS: tuple[Callable[[Words], bool], ...] = (
+    _changes_the_start_at_login,
     _is_risky_program,
     _changes_packages,
     _changes_services,

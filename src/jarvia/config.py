@@ -15,6 +15,9 @@ from jarvia.patience import DEFAULT_ACKNOWLEDGE_AFTER_SECONDS
 # Asking GitHub more often would use up the owner's rate limit.
 SHORTEST_WATCH_INTERVAL_SECONDS = 30
 
+# How `jarvia` ends when it cannot use the config. The service at login does not restart then.
+EXIT_CONFIG_ERROR = 2
+
 EXAMPLE_CONFIG = f"""\
 [brain]
 folder = "{DEFAULT_HELPER_FOLDER}"  # optional
@@ -68,8 +71,12 @@ class Config:
 
 
 def default_config_path() -> Path:
-    settings_folder = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
-    return Path(settings_folder) / "jarvia" / "config.toml"
+    return user_settings_folder() / "jarvia" / "config.toml"
+
+
+def user_settings_folder() -> Path:
+    """The folder that holds the settings of all programs of this user."""
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
 
 
 def load_config(path: Path) -> Config:

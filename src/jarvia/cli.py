@@ -12,11 +12,13 @@ from typing import Protocol
 from jarvia import __version__
 from jarvia.abilities import plugin_folder
 from jarvia.announcer import Announcer
+from jarvia.autostart import AutostartError, AutostartStatus, system_autostart
 from jarvia.character import character_prompt
 from jarvia.chat_screen import ChatScreen
 from jarvia.claude_brain import ClaudeBrain
 from jarvia.config import (
     EXAMPLE_CONFIG,
+    EXIT_CONFIG_ERROR,
     Config,
     ConfigError,
     WatchConfig,
@@ -46,11 +48,11 @@ from jarvia.sessions import (
 from jarvia.text_io import LineListener, PrintSpeaker
 
 EXIT_OK = 0
-EXIT_CONFIG_ERROR = 2
 EXIT_HELPER_ERROR = 2
 EXIT_SESSION_ERROR = 1
 EXIT_NOTIFY_ERROR = 1
 EXIT_NOT_RUNNING = 1
+EXIT_SERVICE_ERROR = 1
 
 ALREADY_RUNNING_LINE = "Jarvia is already running."
 NOT_RUNNING_LINE = "Jarvia is not running. Start it with: jarvia run"
@@ -103,6 +105,8 @@ def main(argv: list[str] | None = None, create_brain: BrainFactory = create_clau
         return _notify(" ".join(arguments.text), arguments.config or default_config_path())
     if arguments.subcommand == "session" and arguments.action is not None:
         return _session(arguments.action, arguments.name, default_config_path())
+    if arguments.subcommand == "service" and arguments.action is not None:
+        return _service(arguments.action)
     parser.print_help()
     return EXIT_OK
 
@@ -139,6 +143,11 @@ def _argument_parser() -> argparse.ArgumentParser:
         action_parser.add_argument("name", nargs="+", help="the name of the project")
     listing = actions.add_parser("list", help="name the sessions that Jarvia started")
     listing.set_defaults(name=[])
+    service = subcommands.add_parser("service", help="start Jarvia when you log in, or stop that")
+    service_actions = service.add_subparsers(dest="action", title="actions")
+    service_actions.add_parser("install", help="start Jarvia now and at each login")
+    service_actions.add_parser("uninstall", help="stop Jarvia and no longer start it at login")
+    service_actions.add_parser("status", help="say whether Jarvia starts at login and runs")
     return parser
 
 
@@ -188,6 +197,31 @@ def _running_sessions_line(names: list[str]) -> str:
     if not names:
         return "No session that I started is running."
     return f"Running sessions that I started: {', '.join(names)}."
+
+
+def _service(action: str) -> int:
+    try:
+        autostart = system_autostart()
+        if action == "install":
+            autostart.install()
+            line = "Jarvia now starts when you log in."
+        elif action == "uninstall":
+            autostart.uninstall()
+            line = "Jarvia no longer starts by itself."
+        else:
+            line = _service_status_line(autostart.status())
+    except (AutostartError, OSError) as error:
+        print(error, file=sys.stderr)
+        return EXIT_SERVICE_ERROR
+    print(line)
+    return EXIT_OK
+
+
+def _service_status_line(status: AutostartStatus) -> str:
+    starts = "starts" if status.is_installed else "does not start"
+    runs = "is running" if status.is_running else "is not running"
+    joining_word = "and" if status.is_installed == status.is_running else "but"
+    return f"Jarvia {starts} when you log in, {joining_word} the service {runs}."
 
 
 def _chat(config_path: Path, create_brain: BrainFactory) -> int:
