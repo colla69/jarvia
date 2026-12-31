@@ -29,8 +29,12 @@ class OpenBook:
         self._sentences: list[str] = []
         self._chapter_starts: list[int] = []
         self._paragraph_starts: list[int] = []
-        for number, chapter in enumerate(book.chapters(), start=1):
-            self._add_chapter(chapter, chapter.title or f"Chapter {number}")
+        chapters = book.chapters()
+        has_titles = any(chapter.title for chapter in chapters)
+        for number, chapter in enumerate(chapters, start=1):
+            # Beside real titles, a made-up "Chapter 1" for a licence page would hide the real one.
+            name_without_title = "Untitled part" if has_titles else f"Chapter {number}"
+            self._add_chapter(chapter, chapter.title or name_without_title)
         if not self._sentences:
             raise UnreadableBook("the book holds no text")
 
@@ -46,7 +50,7 @@ class OpenBook:
         return self._sentences[position]
 
     def heading_at(self, position: int) -> str:
-        return self._headings[self.chapter_at(position)]
+        return self.heading_of(self.chapter_at(position))
 
     def chapter_at(self, position: int) -> int:
         return bisect_right(self._chapter_starts, position) - 1
@@ -74,14 +78,17 @@ class OpenBook:
             current_paragraph += 1
         return self._paragraph_starts[max(current_paragraph - 1, 0)]
 
-    def percent_of_chapter_before(self, position: int) -> int:
-        chapter = self.chapter_at(position)
+    def heading_of(self, chapter: int) -> str:
+        return self._headings[chapter]
+
+    def percent_before(self, position: int, chapter: int) -> int:
+        """How much of the chapter comes before the position, which can be the chapter's end."""
         start = self.start_of(chapter)
         return 100 * (position - start) // (self._end_of(chapter) - start)
 
-    def minutes_left_in_chapter(self, position: int) -> float:
-        sentences = self._sentences[position : self._end_of(self.chapter_at(position))]
-        return minutes_to_read(" ".join(sentences))
+    def minutes_after(self, position: int, chapter: int) -> float:
+        """The time from the position to the end of the chapter."""
+        return minutes_to_read(" ".join(self._sentences[position : self._end_of(chapter)]))
 
     def place_of(self, position: int) -> Place:
         chapter = self.chapter_at(position)

@@ -93,9 +93,10 @@ class Bookmarks:
             return
         except OSError as error:
             logger.error("bookmarks_not_read: %s", error)
+            self._set_file_aside()
         except (ValueError, KeyError, TypeError, AttributeError) as error:
             logger.error("bookmarks_broken: %s: %r", self._path, error)
-            self._set_broken_file_aside()
+            self._set_file_aside()
 
     def _take_from(self, content: dict) -> None:
         if content["version"] != _VERSION:
@@ -115,7 +116,7 @@ class Bookmarks:
         self._bookmark_by_book = bookmark_by_book
         self._marks = marks
 
-    def _set_broken_file_aside(self) -> None:
+    def _set_file_aside(self) -> None:
         """The next write would replace the file, and the owner may still want to repair it."""
         try:
             os.replace(self._path, self._path.with_name(self._path.name + ".broken"))

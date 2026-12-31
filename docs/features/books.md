@@ -68,7 +68,7 @@ matter, and you can add "please".
 | `back`, `go back`, `again`, `repeat that` | Repeats the last sentence |
 | `back 2 sentences`, `go back two sentences`, `two sentences back` | Goes back that far. Words work up to twenty |
 | `back a paragraph`, `last paragraph again` | Goes to the start of the paragraph before |
-| `skip`, `next sentence`, `skip 3 sentences` | Jumps ahead |
+| `skip`, `next sentence`, `skip 3 sentences` | Goes to the next sentence at once, or that many ahead |
 | `next chapter`, `previous chapter`, `chapter 3` | Goes to the start of that chapter |
 | `start of the chapter`, `restart the chapter` | Goes to the start of this chapter |
 | `start over`, `from the beginning` | Goes to the start of the book, after a yes |
@@ -95,8 +95,8 @@ Jarvia looks for new books when it starts. A book that you add later is found at
 
 The places are in `bookmarks.json` in the helper folder. Jarvia writes the file after every
 tenth sentence and at every pause and stop. After a break of more than one hour, the reading
-starts two sentences earlier. If the file is damaged, Jarvia renames it to
-`bookmarks.json.broken` and starts a new one.
+starts two sentences earlier. If the file is damaged or Jarvia cannot read it, Jarvia renames
+it to `bookmarks.json.broken` and starts a new one.
 
 ## Try it
 

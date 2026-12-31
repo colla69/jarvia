@@ -193,10 +193,10 @@ class ReaderReflex:
         self._say("Stopped.")
 
     def _back(self, count: int = 1) -> None:
-        self._reader.move_by_sentences(-count)
+        self._reader.go_back(count)
 
     def _skip(self, count: int = 1) -> None:
-        self._reader.move_by_sentences(count)
+        self._reader.skip(count)
 
     def _back_a_paragraph(self) -> None:
         self._reader.move_to_paragraph_before()

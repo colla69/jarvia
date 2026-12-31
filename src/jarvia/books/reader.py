@@ -74,7 +74,10 @@ class Reader:
         self._lock = threading.RLock()
         self._state = _State.STOPPED
         self._text: OpenBook | None = None
+        # The next sentence to say.
         self._position = 0
+        # The sentence that was said last, or None after a heading or a move.
+        self._said_position: int | None = None
         self._texts_before_sentence: list[str] = []
         self._holds = 0
         self._not_before = 0.0
@@ -122,22 +125,25 @@ class Reader:
     @property
     def heading(self) -> str:
         with self._lock:
-            return self._open_text().heading_at(self._position)
+            return self._open_text().heading_of(self.chapter)
 
     @property
     def percent_of_chapter(self) -> int:
         with self._lock:
-            return self._open_text().percent_of_chapter_before(self._position)
+            return self._open_text().percent_before(self._position, self.chapter)
 
     @property
     def minutes_left_in_chapter(self) -> float:
         with self._lock:
-            return self._open_text().minutes_left_in_chapter(self._position)
+            return self._open_text().minutes_after(self._position, self.chapter)
 
     @property
     def chapter(self) -> int:
+        """The chapter that the owner hears. The next one begins with its heading."""
         with self._lock:
-            return self._open_text().chapter_at(self._position)
+            has_just_said_sentence = self._said_position is not None
+            position = self._said_position if has_just_said_sentence else self._position
+            return self._open_text().chapter_at(position)
 
     @property
     def chapter_count(self) -> int:
@@ -191,10 +197,21 @@ class Reader:
             self._save()
         self._changed.set()
 
-    def move_by_sentences(self, count: int) -> None:
-        """Go on `count` sentences later, or earlier if it is negative."""
+    def go_back(self, sentences: int) -> None:
+        """Go back this many sentences. One repeats the sentence that was said last."""
         with self._lock:
-            self._read_from(self._position + count)
+            self._read_from(self._position - sentences)
+
+    def skip(self, sentences: int) -> None:
+        """Go this many sentences ahead of the one that was said last.
+
+        One goes on with the next sentence at once, without the rest of the wait.
+        """
+        with self._lock:
+            if sentences > 1:
+                self._move_to(self._position + sentences - 1)
+            # Otherwise the place stays. A move to it would say the heading of a chapter twice.
+            self._read_now()
 
     def move_to_paragraph_before(self) -> None:
         with self._lock:
@@ -311,14 +328,17 @@ class Reader:
 
     def _next_text(self) -> str:
         if self._texts_before_sentence:
+            self._said_position = None
             return self._texts_before_sentence.pop(0)
         if self.is_at_the_end:
             self.stop()
             return LAST_WORDS
-        sentence = self._open_text().sentence(self._position)
+        said_position = self._position
+        sentence = self._open_text().sentence(said_position)
         # The place moves on before the sentence is spoken, so "again" in the middle of a
         # sentence repeats that one.
-        self._move_to(self._position + 1)
+        self._move_to(said_position + 1)
+        self._said_position = said_position
         self._sentences_since_save += 1
         if self._sentences_since_save >= SENTENCES_BETWEEN_SAVES:
             self._save()
@@ -343,6 +363,7 @@ class Reader:
     def _move_to(self, position: int) -> None:
         text = self._open_text()
         self._position = min(max(position, 0), text.end)
+        self._said_position = None
         self._texts_before_sentence = self._heading_to_say()
         self._has_unsaved_place = True
 
