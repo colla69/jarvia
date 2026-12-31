@@ -268,6 +268,21 @@ def test_the_waiting_lines_appear_with_a_wait_and_are_gone_without_one(applicati
     window.deleteLater()
 
 
+def test_a_waiting_line_shows_a_session_name_as_plain_text(application):
+    window = ConversationWindow("Friday", waiting_lines=lambda: ["Waiting for <b>alpha</b>"])
+    window.show()
+
+    label = next(
+        label
+        for label in window.findChildren(QtWidgets.QLabel)
+        if label.text() == "Waiting for <b>alpha</b>"
+    )
+
+    assert label.textFormat() == Qt.TextFormat.PlainText
+    window.end_conversation()
+    window.deleteLater()
+
+
 def test_without_waiting_lines_the_window_shows_none(window):
     window.show()
 

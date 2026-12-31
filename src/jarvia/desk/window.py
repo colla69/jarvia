@@ -72,6 +72,8 @@ class ConversationWindow(QWidget):
         self._input.returnPressed.connect(self._send_typed_line)
         self._waiting_lines = waiting_lines
         self._waiting_label = QLabel()
+        # A session name could look like HTML, and must show as it is.
+        self._waiting_label.setTextFormat(Qt.TextFormat.PlainText)
         self._waiting_label.setVisible(False)
         layout = QVBoxLayout(self)
         layout.addWidget(self._view)
