@@ -10,13 +10,16 @@ import numpy
 
 from jarvia.settings.hearing import HearingConfig
 from jarvia.voice.heard_text import clean_heard_text
-from jarvia.voice.transcriber import SAMPLES_PER_SECOND
+from jarvia.voice.transcriber import SAMPLES_PER_SECOND, TranscriberError
 from jarvia.voice.whisper_model_file import ensure_model_file
 from jarvia.voice.whisper_processor import ensure_processor_runs_whisper
 
 logger = logging.getLogger(__name__)
 
 MODELS_FOLDER_NAME = "models"
+
+# GGML_LOG_LEVEL_ERROR in whisper.cpp
+_ENGINE_ERROR_LEVEL = 4
 
 Hear = Callable[[numpy.ndarray], str]
 LoadModel = Callable[[Path, str, str], Hear]
@@ -25,19 +28,38 @@ LoadModel = Callable[[Path, str, str], Hear]
 def load_whisper(model_file: Path, language: str, initial_prompt: str) -> Hear:
     """Load the model and return the function that turns sound into raw text."""
     # Not at the top of the file: no code of the engine may run before the processor is checked.
+    from _pywhispercpp import whisper_log_set
     from pywhispercpp.model import Model
 
-    model = Model(
-        str(model_file),
-        language=language,
-        initial_prompt=initial_prompt,
-        # whisper.cpp would write its progress and its log into the chat screen.
-        print_progress=False,
-        redirect_whispercpp_logs_to=None,
-    )
+    problems: list[str] = []
+
+    def keep_problem(level: int, line: str) -> None:
+        if level == _ENGINE_ERROR_LEVEL:
+            problems.append(line.strip())
+
+    # Without this, whisper.cpp writes its log into the chat screen at each transcription.
+    whisper_log_set(keep_problem)
+    try:
+        model = Model(
+            str(model_file),
+            language=language,
+            initial_prompt=initial_prompt,
+            print_progress=False,
+            redirect_whispercpp_logs_to=None,
+        )
+    except RuntimeError as error:
+        raise TranscriberError(
+            f"The speech model {model_file} cannot be loaded: {error}. "
+            "Delete the file, and Jarvia fetches it again."
+        ) from error
 
     def hear(sound: numpy.ndarray) -> str:
-        return " ".join(segment.text for segment in model.transcribe(sound))
+        problems.clear()
+        segments = model.transcribe(sound)
+        # `pywhispercpp` drops the error code, so a failure would look like silence.
+        if problems and not segments:
+            raise TranscriberError(f"whisper could not transcribe the sound: {problems[-1]}")
+        return " ".join(segment.text for segment in segments)
 
     return hear
 

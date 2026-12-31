@@ -42,8 +42,8 @@ python -m pip install --force-reinstall --no-deps --no-binary pywhispercpp pywhi
 ```
 
 To use a graphics card, put `GGML_VULKAN=1` before the command. If you built the package before
-without it, add `--no-cache-dir`, or `pip` takes the old build again. Jarvia accepts a package that was
-built on the machine, with or without AVX2.
+without it, add `--no-cache-dir`, or `pip` takes the old build again. Jarvia accepts a package that
+was built on the machine, with or without AVX2.
 
 `jarvia update` installs each new version into a new environment, with the ready-made package again.
 To make `pip` always build this package, add this to `~/.config/pip/pip.conf`:
@@ -55,7 +55,8 @@ no-binary = pywhispercpp
 
 **Whisper is slow.** On an old processor without a graphics card, `small` needed minutes for seven
 seconds of sound. Choose a smaller model there, such as `base`. Jarvia logs at the level INFO how
-long each transcription took, without the words. Loading the model is not part of that time.
+long each transcription took, without the words. Loading the model is not part of that time. Python
+shows these lines only where logging is set to INFO, and `jarvia run` does not do that yet.
 
 ## What is left out
 

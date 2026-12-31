@@ -131,26 +131,78 @@ def test_the_time_of_each_transcription_is_logged_without_the_words(model_file, 
     assert "a private sentence" not in caplog.text
 
 
-def test_the_real_engine_gets_the_settings_and_joins_its_segments(model_file, monkeypatch):
-    class Segment:
-        def __init__(self, text):
-            self.text = text
+class FakeEngine:
+    """Stands in for the `pywhispercpp` package, which reports its problems only as log lines."""
 
-    class FakeModel:
-        def __init__(self, model, **settings):
-            assert model == str(model_file)
-            assert settings["language"] == "de"
-            assert settings["initial_prompt"] == "Jarvia"
-            # Both would write into the chat screen.
-            assert settings["print_progress"] is False
-            assert settings["redirect_whispercpp_logs_to"] is None
+    def __init__(self):
+        self.settings = None
+        self.texts = []
+        self.log_lines = []
+        self.load_error = None
+        self._log = None
 
-        def transcribe(self, sound):
-            return [Segment("Guten Tag."), Segment("Wie geht es?")]
+    def whisper_log_set(self, log):
+        self._log = log
 
+    def Model(self, model, **settings):
+        if self.load_error:
+            raise self.load_error
+        self.settings = {"model": model, **settings}
+        # whisper.cpp does not know "auto" as a name, but then detects the language.
+        self._log(4, "whisper_lang_id: unknown language 'auto'\n")
+        return self
+
+    def transcribe(self, sound):
+        for level, line in self.log_lines:
+            self._log(level, line)
+        return [SimpleNamespace(text=text) for text in self.texts]
+
+
+@pytest.fixture
+def engine(monkeypatch):
+    fake_engine = FakeEngine()
+    monkeypatch.setitem(sys.modules, "_pywhispercpp", fake_engine)
     monkeypatch.setitem(sys.modules, "pywhispercpp", SimpleNamespace())
-    monkeypatch.setitem(sys.modules, "pywhispercpp.model", SimpleNamespace(Model=FakeModel))
+    monkeypatch.setitem(sys.modules, "pywhispercpp.model", fake_engine)
+    return fake_engine
+
+
+def test_the_engine_gets_the_settings_and_its_segments_are_joined(engine, model_file):
+    engine.texts = ["Guten Tag.", "Wie geht es?"]
 
     hear = whisper_transcriber.load_whisper(model_file, "de", "Jarvia")
 
     assert hear(ONE_SECOND) == "Guten Tag. Wie geht es?"
+    assert engine.settings == {
+        "model": str(model_file),
+        "language": "de",
+        "initial_prompt": "Jarvia",
+        # Both would write into the chat screen.
+        "print_progress": False,
+        "redirect_whispercpp_logs_to": None,
+    }
+
+
+def test_a_failed_transcription_is_not_taken_for_silence(engine, model_file):
+    engine.log_lines = [(4, "whisper_full_with_state: failed to encode\n")]
+    hear = whisper_transcriber.load_whisper(model_file, "auto", "")
+
+    with pytest.raises(TranscriberError, match="failed to encode"):
+        hear(ONE_SECOND)
+
+    engine.log_lines = []
+    assert hear(ONE_SECOND) == ""
+
+
+def test_the_other_log_lines_of_the_engine_are_no_failure(engine, model_file):
+    engine.log_lines = [(2, "auto-detected language: it\n"), (3, "a made-up warning\n")]
+    hear = whisper_transcriber.load_whisper(model_file, "auto", "")
+
+    assert hear(ONE_SECOND) == ""
+
+
+def test_a_model_file_that_cannot_be_loaded_is_named(engine, model_file):
+    engine.load_error = RuntimeError("whisper.cpp failed to load the model")
+
+    with pytest.raises(TranscriberError, match="ggml-small.bin cannot be loaded.*Delete"):
+        whisper_transcriber.load_whisper(model_file, "en", "")
