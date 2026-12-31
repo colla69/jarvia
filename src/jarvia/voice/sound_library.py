@@ -10,7 +10,7 @@ class PortAudioMissing(Exception):
 def load_sounddevice() -> ModuleType:
     """Import `sounddevice`, or raise `PortAudioMissing`.
 
-        sounddevice = load_sounddevice()
+    sounddevice = load_sounddevice()
     """
     # Not at the top of a file: on Linux this import fails without the PortAudio library, and
     # every part of Jarvia that needs no sound must work there too.
