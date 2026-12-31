@@ -18,11 +18,19 @@ from jarvia.conversation import run_conversation
 from jarvia.guard import settings_with_guard
 from jarvia.helper import HelperError, ensure_helper_folder
 from jarvia.ports import Brain, NoticeSource, Speaker
+from jarvia.sessions import (
+    SessionAlreadyRunning,
+    SessionError,
+    open_session,
+    running_sessions,
+    stop_session,
+)
 from jarvia.text_io import LineListener, PrintSpeaker
 
 EXIT_OK = 0
 EXIT_CONFIG_ERROR = 2
 EXIT_HELPER_ERROR = 2
+EXIT_SESSION_ERROR = 1
 
 
 class ClosableBrain(Brain, Protocol):
@@ -52,6 +60,8 @@ def main(argv: list[str] | None = None, create_brain: BrainFactory = create_clau
     arguments = parser.parse_args(argv)
     if arguments.subcommand == "chat":
         return _chat(arguments.config or default_config_path(), create_brain)
+    if arguments.subcommand == "session" and arguments.action is not None:
+        return _session(arguments.action, arguments.name, arguments.config or default_config_path())
     parser.print_help()
     return EXIT_OK
 
@@ -64,13 +74,57 @@ def _argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"jarvia {__version__}")
     subcommands = parser.add_subparsers(dest="subcommand", title="commands")
     chat = subcommands.add_parser("chat", help="type questions and read the answers")
-    chat.add_argument(
+    _add_config_option(chat)
+    session = subcommands.add_parser(
+        "session", help="open, list or stop a Claude Code session with Remote Control"
+    )
+    actions = session.add_subparsers(dest="action", title="actions")
+    for action, help_text in [
+        ("open", "open a session in the project with this name"),
+        ("stop", "stop the session in the project with this name"),
+    ]:
+        action_parser = actions.add_parser(action, help=help_text)
+        action_parser.add_argument("name", nargs="+", help="the name of the project")
+        _add_config_option(action_parser)
+    listing = actions.add_parser("list", help="name the sessions that Jarvia started")
+    listing.set_defaults(name=[])
+    _add_config_option(listing)
+    return parser
+
+
+def _add_config_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
         "--config",
         type=Path,
         metavar="PATH",
         help="the config file to use instead of the default one",
     )
-    return parser
+
+
+def _session(action: str, name_words: list[str], config_path: Path) -> int:
+    """Run one session action and print the line for the brain to say."""
+    name = " ".join(name_words)
+    try:
+        brain = load_config(config_path).brain
+        if action == "open":
+            line = f"Opened a session in {open_session(name, brain.folder, brain.command)}."
+        elif action == "stop":
+            line = f"Stopped the session in {stop_session(name, brain.folder)}."
+        else:
+            line = _running_sessions_line(running_sessions(brain.folder))
+    except SessionAlreadyRunning as error:
+        line = f"A session in {error} is already running."
+    except (ConfigError, SessionError, OSError) as error:
+        print(error, file=sys.stderr)
+        return EXIT_SESSION_ERROR
+    print(line)
+    return EXIT_OK
+
+
+def _running_sessions_line(names: list[str]) -> str:
+    if not names:
+        return "No session that I started is running."
+    return f"Running sessions that I started: {', '.join(names)}."
 
 
 def _chat(config_path: Path, create_brain: BrainFactory) -> int:

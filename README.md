@@ -38,10 +38,21 @@ Jarvia brings new abilities to every helper folder.
 | Ability | Say, for example |
 |---|---|
 | Name the running sessions and message them | "Which sessions are running?" |
+| Open, list and stop a session with Remote Control in one of your projects | "Open a session in the tax project." |
 | Give a short status | "What's up?" |
 | Run a routine, a named list of steps in `routines/` of the helper folder | "What routines do you know?" |
 
 A folder that existed before has no `routines/` until you ask for the first routine.
+
+To open sessions, list the folders that hold your projects in `projects.txt` in the helper
+folder, one per line, for example `~/code`. A project is a folder directly inside one of
+them. Jarvia starts `claude remote-control --name <project>` in that folder, so you can
+also reach the session from the Claude app. The session runs on after Jarvia ends, and asks
+you before each action in the usual way. Its output goes to `sessions/<project>.log` in the
+helper folder. You can also run `jarvia session open <project>`, `jarvia session list` and
+`jarvia session stop <project>` yourself. Remote Control asks once whether to turn it on,
+and whether you trust a folder. Answer both by running `claude remote-control` once in the
+project folder yourself.
 
 ### Settings
 

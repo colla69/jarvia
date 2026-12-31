@@ -290,10 +290,15 @@ class _OutputReader:
         self._arrivals.put(_TurnEnd(result_message))
 
 
-def _child_environment() -> dict[str, str]:
-    environment = {
+def environment_without_credentials() -> dict[str, str]:
+    """The environment of Jarvia without the variables that would replace the owner's login."""
+    return {
         name: value for name, value in os.environ.items() if name not in _CREDENTIAL_VARIABLES
     }
+
+
+def _child_environment() -> dict[str, str]:
+    environment = environment_without_credentials()
     environment["PATH"] = _path_with_own_commands_first(environment.get("PATH", os.defpath))
     return environment
 

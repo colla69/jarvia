@@ -1,5 +1,7 @@
 import io
 import json
+import os
+import signal
 import threading
 
 import pytest
@@ -258,3 +260,79 @@ def test_chat_with_a_wrong_config_shows_an_example(config_path, capsys):
     assert "not valid TOML" in problem
     assert str(config_path) in hint
     assert example == EXAMPLE_CONFIG
+
+
+@pytest.fixture
+def session_config(config_path, tmp_path, fake_claude, monkeypatch):
+    """A helper folder with one made-up project, and a fake `claude` that stays alive."""
+    helper = tmp_path / "helper"
+    (tmp_path / "work" / "makeMyTaxes").mkdir(parents=True)
+    helper.mkdir()
+    (helper / "projects.txt").write_text(f"{tmp_path / 'work'}\n")
+    config_path.write_text(f'[brain]\nfolder = "{helper}"\ncommand = "{fake_claude}"\n')
+    monkeypatch.setenv("FAKE_CLAUDE_IGNORES_CLOSED_STDIN", "1")
+    yield helper
+    for pid_file in (helper / "sessions").glob("*.pid"):
+        pid = int(pid_file.read_text())
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+
+
+def test_session_open_prints_the_line_to_say(session_config, capsys):
+    assert main(["session", "open", "make", "my", "taxes"]) == 0
+
+    assert capsys.readouterr().out == "Opened a session in makeMyTaxes.\n"
+    assert (session_config / "sessions" / "makeMyTaxes.pid").exists()
+
+
+def test_session_open_of_a_running_session_says_so_and_succeeds(session_config, capsys):
+    main(["session", "open", "makeMyTaxes"])
+    capsys.readouterr()
+
+    assert main(["session", "open", "makeMyTaxes"]) == 0
+
+    assert capsys.readouterr().out == "A session in makeMyTaxes is already running.\n"
+
+
+def test_session_list_names_the_running_sessions(session_config, capsys):
+    assert main(["session", "list"]) == 0
+    assert capsys.readouterr().out == "No session that I started is running.\n"
+
+    main(["session", "open", "makeMyTaxes"])
+    capsys.readouterr()
+
+    assert main(["session", "list"]) == 0
+    assert capsys.readouterr().out == "Running sessions that I started: makeMyTaxes.\n"
+
+
+def test_session_stop_prints_the_line_to_say(session_config, capsys):
+    main(["session", "open", "makeMyTaxes"])
+    pid = int((session_config / "sessions" / "makeMyTaxes.pid").read_text())
+    capsys.readouterr()
+
+    assert main(["session", "stop", "makeMyTaxes"]) == 0
+
+    assert capsys.readouterr().out == "Stopped the session in makeMyTaxes.\n"
+    os.waitpid(pid, 0)
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [["session", "open", "unknown"], ["session", "stop", "makeMyTaxes"]],
+)
+def test_a_session_error_prints_one_line_to_stderr_and_fails(session_config, arguments, capsys):
+    assert main(arguments) == 1
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err.count("\n") == 1
+
+
+def test_session_open_without_project_folders_says_where_to_add_them(session_config, capsys):
+    (session_config / "projects.txt").unlink()
+
+    assert main(["session", "open", "makeMyTaxes"]) == 1
+
+    assert capsys.readouterr().err == (
+        "I do not know your project folders yet. Add them to projects.txt in the helper folder.\n"
+    )
