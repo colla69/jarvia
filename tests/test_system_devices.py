@@ -10,11 +10,11 @@ from jarvia.voice.system_devices import (
 )
 
 SOURCES = (
-    "51\talsa_output.pci-Example_Speakers.analog-stereo.monitor\tPipeWire\ts32le 2ch 48000Hz\tIDLE\n"
+    "51\talsa_output.pci-Example_Speakers.monitor\tPipeWire\ts32le 2ch 48000Hz\tIDLE\n"
     "52\talsa_input.usb-Example_Mic.mono-fallback\tPipeWire\ts16le 1ch 48000Hz\tSUSPENDED\n"
     "60\tbluez_input.00_00_00_00_00_01.0\tPipeWire\tfloat32le 1ch 16000Hz\tIDLE\n"
 )
-SINKS = "51\talsa_output.pci-Example_Speakers.analog-stereo\tPipeWire\ts32le 2ch 48000Hz\tIDLE\n"
+SINKS = "51\talsa_output.pci-Example_Speakers\tPipeWire\ts32le 2ch 48000Hz\tIDLE\n"
 
 
 def fake_pactl(outputs, returncode=0):
@@ -35,7 +35,7 @@ def test_lists_the_sources_without_monitors_and_the_sinks(monkeypatch):
 
     assert system_devices(run) == SystemDevices(
         inputs=["alsa_input.usb-Example_Mic.mono-fallback", "bluez_input.00_00_00_00_00_01.0"],
-        outputs=["alsa_output.pci-Example_Speakers.analog-stereo"],
+        outputs=["alsa_output.pci-Example_Speakers"],
     )
     assert run.calls == [["pactl", "list", "sources", "short"], ["pactl", "list", "sinks", "short"]]
 
