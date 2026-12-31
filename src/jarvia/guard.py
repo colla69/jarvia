@@ -15,6 +15,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 ALLOWED_ACTIONS_NAME = "allowed-actions.txt"
+SESSIONS_FOLDER_NAME = "sessions"
 
 DENY_REASON = (
     "This helper may not do that. Tell the owner in one sentence what you wanted to do. "
@@ -32,6 +33,9 @@ _PATH_KEY_BY_WRITING_TOOL = {
 # These can hold commands that Claude Code or git would run without asking the guard.
 # With a file `HEAD`, git takes a folder for a repository and starts what its `config` names.
 _PROTECTED_NAMES = frozenset({".claude", ".git", ".mcp.json", "head"})
+# Only the owner names the allowed actions. The pid files under `sessions` decide which
+# process `jarvia session stop` ends.
+_NAMES_THE_HELPER_MAY_NOT_WRITE = frozenset({ALLOWED_ACTIONS_NAME, SESSIONS_FOLDER_NAME})
 
 _REFUSED_CHARACTERS = frozenset(";&><`$\n\\\r\0")
 _QUOTED_TEXT = re.compile(r"'[^']*'|\"[^\"]*\"")
@@ -208,7 +212,7 @@ def _may_change_file(path: Path, helper_folder: Path) -> bool:
         return False
     # On a Mac, `.CLAUDE` and `.claude` are the same folder.
     names = [name.casefold() for name in real_path.relative_to(real_folder).parts]
-    return names != [ALLOWED_ACTIONS_NAME] and _PROTECTED_NAMES.isdisjoint(names)
+    return names[0] not in _NAMES_THE_HELPER_MAY_NOT_WRITE and _PROTECTED_NAMES.isdisjoint(names)
 
 
 def _may_run(command: str, allowed_actions: Sequence[str], runs_in_helper_folder: bool) -> bool:

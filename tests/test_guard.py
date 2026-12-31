@@ -59,6 +59,7 @@ def test_files_may_change_only_inside_the_helper_folder(tool_name, path_key, hel
         return is_allowed(tool_name, {path_key: str(path)}, helper_folder)
 
     assert may_change(helper_folder / "CLAUDE.md")
+    assert may_change(helper_folder / "projects.txt")
     assert may_change(helper_folder / "new" / "notes.md")
     assert may_change(helper_folder / "new" / ".." / "logbook.md")
 
@@ -76,6 +77,8 @@ def test_files_may_change_only_inside_the_helper_folder(tool_name, path_key, hel
         "allowed-actions.txt",
         "new/../allowed-actions.txt",
         "Allowed-Actions.txt",
+        "sessions/made-up.pid",
+        "sessions",
         ".claude/settings.json",
         ".CLAUDE/settings.json",
         "new/.claude/skills/made-up/SKILL.md",
