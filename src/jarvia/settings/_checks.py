@@ -31,6 +31,12 @@ def non_empty_texts(setting: object, key: str) -> tuple[str, ...]:
     return tuple(setting)
 
 
+def true_or_false(setting: object, key: str) -> bool:
+    if not isinstance(setting, bool):
+        raise ConfigError(f"{key} must be true or false")
+    return setting
+
+
 def number_of_zero_or_more(setting: object, key: str) -> float:
     return number_of_at_least(0, setting, key)
 

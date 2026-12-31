@@ -1,5 +1,6 @@
 """Loads `sounddevice`, which the microphone and the speakers share."""
 
+from dataclasses import dataclass
 from types import ModuleType
 
 
@@ -22,3 +23,24 @@ def load_sounddevice() -> ModuleType:
             "or portaudio on some systems."
         ) from error
     return sounddevice
+
+
+@dataclass(frozen=True)
+class SoundDevices:
+    """The names of the devices that record sound, and of those that play it."""
+
+    inputs: list[str]
+    outputs: list[str]
+
+
+def sound_devices() -> SoundDevices:
+    """Ask the system for its sound devices, or raise `PortAudioMissing`.
+
+    devices = sound_devices()
+    devices.inputs  # ["Built-in Microphone", "Headset"]
+    """
+    devices = load_sounddevice().query_devices()
+    return SoundDevices(
+        inputs=[device["name"] for device in devices if device["max_input_channels"] > 0],
+        outputs=[device["name"] for device in devices if device["max_output_channels"] > 0],
+    )
