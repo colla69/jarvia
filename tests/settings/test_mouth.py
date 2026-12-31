@@ -30,7 +30,7 @@ def test_the_mouth_settings_have_defaults(config_path, mouth_section):
         ('voice = "/some/project/my-voice"', "mouth.voice must be a name, not a path"),
         ('voice = "../my-voice"', "mouth.voice must be a name, not a path"),
         (r"voice = 'folder\my-voice'", "mouth.voice must be a name, not a path"),
-        ("speed = 0","mouth.speed must be a number above 0"),
+        ("speed = 0", "mouth.speed must be a number above 0"),
         ("speed = -1", "mouth.speed must be a number above 0"),
         ('speed = "fast"', "mouth.speed must be a number above 0"),
         ("speed = true", "mouth.speed must be a number above 0"),
