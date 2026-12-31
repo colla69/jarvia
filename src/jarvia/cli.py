@@ -61,7 +61,7 @@ def main(argv: list[str] | None = None, create_brain: BrainFactory = create_clau
     if arguments.subcommand == "chat":
         return _chat(arguments.config or default_config_path(), create_brain)
     if arguments.subcommand == "session" and arguments.action is not None:
-        return _session(arguments.action, arguments.name, arguments.config or default_config_path())
+        return _session(arguments.action, arguments.name, default_config_path())
     parser.print_help()
     return EXIT_OK
 
@@ -78,6 +78,9 @@ def _argument_parser() -> argparse.ArgumentParser:
     session = subcommands.add_parser(
         "session", help="open, list or stop a Claude Code session with Remote Control"
     )
+    # The session actions take no --config. The helper may write files in its own folder,
+    # so a config that it chose could name any program as the command, or a pid file that
+    # points at any process.
     actions = session.add_subparsers(dest="action", title="actions")
     for action, help_text in [
         ("open", "open a session in the project with this name"),
@@ -85,10 +88,8 @@ def _argument_parser() -> argparse.ArgumentParser:
     ]:
         action_parser = actions.add_parser(action, help=help_text)
         action_parser.add_argument("name", nargs="+", help="the name of the project")
-        _add_config_option(action_parser)
     listing = actions.add_parser("list", help="name the sessions that Jarvia started")
     listing.set_defaults(name=[])
-    _add_config_option(listing)
     return parser
 
 

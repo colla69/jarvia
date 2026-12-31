@@ -336,3 +336,18 @@ def test_session_open_without_project_folders_says_where_to_add_them(session_con
     assert capsys.readouterr().err == (
         "I do not know your project folders yet. Add them to projects.txt in the helper folder.\n"
     )
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["session", "open", "makeMyTaxes", "--config", "other.toml"],
+        ["session", "stop", "makeMyTaxes", "--config", "other.toml"],
+        ["session", "list", "--config", "other.toml"],
+    ],
+)
+def test_session_actions_refuse_another_config(session_config, arguments):
+    with pytest.raises(SystemExit) as refusal:
+        main(arguments)
+
+    assert refusal.value.code == 2
