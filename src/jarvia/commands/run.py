@@ -3,17 +3,22 @@
 import argparse
 import logging
 import sys
+import threading
 from typing import Protocol
 
 from jarvia.commands import EXIT_OK
 from jarvia.commands._conversation import StartFailed, converse, ready_start
 from jarvia.commands._dependencies import Dependencies
 from jarvia.commands._options import add_config_option
+from jarvia.commands._self_update import updating_by_itself
 from jarvia.helper import helper_folder
+from jarvia.notices import INBOX_FOLDER_NAME
 from jarvia.ports import Listener, Speaker
 from jarvia.settings.character import CharacterConfig
+from jarvia.settings.update import UpdateConfig
 from jarvia.update.layout import installed_layout, running_version
 from jarvia.update.switch import mark_healthy, report_rollback
+from jarvia.update.watcher import ActivityListener, OwnerActivity, SystemClock, report_news
 
 ALREADY_RUNNING_LINE = "Jarvia is already running."
 
@@ -50,13 +55,17 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
     config = start.config
 
     def converse_in(window: DeskWindow) -> None:
-        converse(
-            config,
-            dependencies.create_brain,
-            window,
-            window,
-            on_brain_failure=window.report_brain_failure,
-        )
+        activity = OwnerActivity(SystemClock())
+        speaking = threading.Lock()
+        with updating_by_itself(config.section(UpdateConfig), window, speaking, activity):
+            converse(
+                config,
+                dependencies.create_brain,
+                ActivityListener(window, activity),
+                window,
+                on_brain_failure=window.report_brain_failure,
+                speaking=speaking,
+            )
 
     return run_desk(
         config.section(CharacterConfig).name,
@@ -76,6 +85,7 @@ def _report_healthy_start() -> None:
     try:
         mark_healthy(layout, version)
         report_rollback(layout, helper_folder())
+        report_news(layout.news, version, helper_folder() / INBOX_FOLDER_NAME)
     except OSError:
         # Jarvia itself works, and it must go on.
         logger.exception("start_not_reported")

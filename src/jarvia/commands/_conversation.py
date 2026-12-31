@@ -100,14 +100,17 @@ def converse(
     speaker: Speaker,
     *,
     on_brain_failure: Callable[[], None] | None = None,
+    speaking: "threading.Lock | None" = None,
 ) -> None:
     """The conversation of `chat` and of `run`, with the brain, notices, books and the guard.
 
     `on_brain_failure` is called each time the brain raises an error.
+
+    Whoever else speaks through `speaker` holds `speaking` while it does.
     """
     folder = helper_folder()
     library_folder = config.section(LibraryConfig).folder
-    speaking = threading.Lock()
+    speaking = threading.Lock() if speaking is None else speaking
     with (
         contextlib.closing(create_brain(config)) as brain,
         reading_books(library_folder, folder, speaker, speaking) as reading,

@@ -12,12 +12,13 @@ from collections.abc import Callable
 from pathlib import Path
 
 from jarvia.helper import environment_without_git_settings
-from jarvia.update import UpdateError
+from jarvia.update import BuildFailed, UpdateError
 from jarvia.update.layout import VERSION_NAME_LENGTH, Layout
 
 RunCommand = Callable[[list[str]], subprocess.CompletedProcess[str]]
 
 LONGEST_COMMAND_SECONDS = 15 * 60
+# The owner hears no more of the new subject lines than this.
 MOST_SUBJECT_LINES = 3
 
 # Where the fetched branch is kept in `source/`, whatever the branch is called.
@@ -77,14 +78,13 @@ class Builder:
         return name
 
     def new_subject_lines(self, old_name: str, new_name: str) -> list[str]:
-        """The first lines of the newest commits that the old version lacks, the newest first."""
+        """The first lines of all commits that the old version lacks, the newest first."""
         log = self._run(
             [
                 *self._git("log"),
                 # The title of a merge says only which branch it was.
                 "--no-merges",
                 "--format=%s",
-                f"--max-count={MOST_SUBJECT_LINES}",
                 f"{old_name}..{new_name}",
             ]
         )
@@ -142,8 +142,8 @@ class Builder:
         completed = self._run([str(folder / "venv" / "bin" / "jarvia"), "selfcheck"])
         if completed.returncode != 0:
             self._layout.add_failed(name)
-            raise UpdateError(
-                f"The new version {name} did not pass its self-check: {_problem(completed)}"
+            raise BuildFailed(
+                f"The new version {name} did not pass its self-check: {_problem(completed)}", name
             )
 
     def _git(self, subcommand: str) -> list[str]:

@@ -57,6 +57,11 @@ class Layout:
         return self.data_folder / "rolled-back"
 
     @property
+    def news(self) -> Path:
+        """What changed. The running Jarvia writes it before it restarts into a new version."""
+        return self.data_folder / "news"
+
+    @property
     def _failed(self) -> Path:
         return self.versions / "failed.txt"
 
