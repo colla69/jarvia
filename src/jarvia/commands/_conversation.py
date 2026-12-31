@@ -2,9 +2,9 @@
 
 import contextlib
 import logging
-import sys
 import threading
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 from jarvia.abilities import plugin_folder
@@ -12,14 +12,22 @@ from jarvia.announcer import Announcer
 from jarvia.character import character_prompt
 from jarvia.claude_brain import ClaudeBrain
 from jarvia.commands._dependencies import BrainFactory
-from jarvia.config import EXAMPLE_CONFIG, EXIT_CONFIG_ERROR, Config, ConfigError, load_config
+from jarvia.commands._start import load_settings
+from jarvia.config import (
+    EXIT_CONFIG_ERROR,
+    Config,
+    ConfigError,
+    default_config_path,
+    old_settings_note,
+)
 from jarvia.confirmation import record_utterance
 from jarvia.conversation import run_conversation
 from jarvia.github_watch import GitHubWatch
 from jarvia.guard import settings_with_guard
-from jarvia.helper import HelperError, ensure_helper_folder, needs_survey
+from jarvia.helper import HelperError, helper_folder, needs_survey
 from jarvia.notices import INBOX_FOLDER_NAME, NOTICE_LOG_NAME, NoticeInbox, SeveralSources
 from jarvia.ports import Brain, Listener, NoticeSource, Speaker
+from jarvia.settings._example import example_config
 from jarvia.settings.brain import BrainConfig
 from jarvia.settings.character import CharacterConfig
 from jarvia.settings.conversation import ConversationConfig
@@ -36,12 +44,13 @@ logger = logging.getLogger(__name__)
 def create_claude_brain(config: Config) -> ClaudeBrain:
     brain = config.section(BrainConfig)
     character = config.section(CharacterConfig)
+    folder = helper_folder()
     return ClaudeBrain(
-        brain.folder,
+        folder,
         brain.command,
         (
             "--settings",
-            settings_with_guard(brain.folder),
+            settings_with_guard(folder),
             "--plugin-dir",
             str(plugin_folder()),
             *brain.extra_args,
@@ -57,27 +66,29 @@ class StartFailed(Exception):
         self.exit_code = exit_code
 
 
-def ready_config(config_path: Path) -> Config:
-    """Load the config and make sure that the helper folder exists.
+@dataclass(frozen=True)
+class ReadyStart:
+    config: Config
+    # A sentence about the settings file of an older Jarvia, if there is one.
+    old_settings_note: str | None
+
+
+def ready_start(chosen_config_path: Path | None) -> ReadyStart:
+    """Make sure that the helper folder exists, and load the settings.
 
     Raise `StartFailed` with the lines to show the owner, each ending in a line break.
     """
     try:
-        config = load_config(config_path)
-    except ConfigError as error:
-        raise StartFailed(
-            f"{error}\nWrite your settings to {config_path}, for example:\n{EXAMPLE_CONFIG}",
-            EXIT_CONFIG_ERROR,
-        ) from error
-
-    helper_folder = config.section(BrainConfig).folder
-    try:
-        folder_is_new = ensure_helper_folder(helper_folder)
+        config_path = chosen_config_path or default_config_path()
+        config = load_settings(config_path)
     except HelperError as error:
         raise StartFailed(f"{error}\n", EXIT_HELPER_ERROR) from error
-    if folder_is_new:
-        print(f"Created the helper folder {helper_folder}.", file=sys.stderr)
-    return config
+    except ConfigError as error:
+        raise StartFailed(
+            f"{error}\nWrite your settings to {config_path}, for example:\n{example_config()}",
+            EXIT_CONFIG_ERROR,
+        ) from error
+    return ReadyStart(config, old_settings_note(config_path))
 
 
 def converse(
@@ -92,7 +103,7 @@ def converse(
 
     `on_brain_failure` is called each time the brain raises an error.
     """
-    helper_folder = config.section(BrainConfig).folder
+    folder = helper_folder()
     speaking = threading.Lock()
     with (
         contextlib.closing(create_brain(config)) as brain,
@@ -105,8 +116,8 @@ def converse(
             acknowledge_after=config.section(ConversationConfig).acknowledge_after_seconds,
             acknowledgement=f"One moment, {config.section(CharacterConfig).address}.",
             speaking=speaking,
-            opening=SURVEY_REQUEST if needs_survey(helper_folder) else None,
-            record_utterance=_utterance_recorder(helper_folder),
+            opening=SURVEY_REQUEST if needs_survey(folder) else None,
+            record_utterance=_utterance_recorder(folder),
         )
 
 
@@ -125,10 +136,10 @@ class _FailureReportingBrain:
             raise
 
 
-def _utterance_recorder(helper_folder: Path) -> Callable[[str], None]:
+def _utterance_recorder(folder: Path) -> Callable[[str], None]:
     def record(utterance: str) -> None:
         try:
-            record_utterance(helper_folder, utterance)
+            record_utterance(folder, utterance)
         except OSError:
             # The conversation goes on. Without the record, the guard finds no yes and refuses.
             logger.exception("utterance_not_recorded")
@@ -141,7 +152,7 @@ def _announcing_notices(
     config: Config, brain: Brain, speaker: Speaker, speaking: threading.Lock
 ) -> Iterator[None]:
     """Speak the notices of the brain, the inbox and GitHub during the `with` block."""
-    folder = config.section(BrainConfig).folder
+    folder = helper_folder()
     with _watching_github(config.section(WatchConfig)) as github_sources:
         sources = [NoticeInbox(folder / INBOX_FOLDER_NAME), *github_sources]
         if isinstance(brain, NoticeSource):

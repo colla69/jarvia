@@ -8,12 +8,13 @@ import plistlib
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 from jarvia.config import EXIT_CONFIG_ERROR, user_settings_folder
+from jarvia.helper import HELPER_FOLDER_VARIABLE
 
 UNIT_NAME = "jarvia.service"
 AGENT_LABEL = "io.github.jarvia"
@@ -56,18 +57,28 @@ def run_system_command(command: list[str]) -> subprocess.CompletedProcess[str]:
 
 def system_autostart(run_command: RunCommand = run_system_command) -> Autostart:
     """The way to start at login on this system. Raise `UnsupportedSystem` if there is none."""
-    # A service gets a short PATH, on macOS always. With the PATH of the terminal that installs
-    # it, Jarvia finds `claude` and `gh` as `jarvia run` in that terminal does.
-    search_path = os.environ.get("PATH", os.defpath)
+    environment = _environment_of_the_service()
     if sys.platform == "linux":
         unit_path = user_settings_folder() / "systemd" / "user" / UNIT_NAME
-        return SystemdAutostart(unit_path, sys.executable, search_path, run_command)
+        return SystemdAutostart(unit_path, sys.executable, environment, run_command)
     if sys.platform == "darwin":
         plist_path = Path.home() / "Library" / "LaunchAgents" / f"{AGENT_LABEL}.plist"
         return LaunchAgentAutostart(
-            plist_path, sys.executable, search_path, os.getuid(), run_command
+            plist_path, sys.executable, environment, os.getuid(), run_command
         )
     raise UnsupportedSystem()
+
+
+def _environment_of_the_service() -> dict[str, str]:
+    """The variables that make the service behave as `jarvia run` in the terminal of the install.
+
+    A service gets a short PATH, on macOS always, and would not find `claude` and `gh`.
+    """
+    environment = {"PATH": os.environ.get("PATH", os.defpath)}
+    chosen_helper_folder = os.environ.get(HELPER_FOLDER_VARIABLE)
+    if chosen_helper_folder:
+        environment[HELPER_FOLDER_VARIABLE] = chosen_helper_folder
+    return environment
 
 
 # RestartPreventExitStatus: a wrong config shows its error in a dialog. A restart would show it
@@ -82,7 +93,7 @@ After=graphical-session.target
 
 [Service]
 ExecStart={program} {arguments}
-Environment={search_path}
+Environment={environment}
 Restart=on-failure
 RestartSec=5
 RestartPreventExitStatus={config_error}
@@ -95,11 +106,15 @@ WantedBy=graphical-session.target
 
 class SystemdAutostart:
     def __init__(
-        self, unit_path: Path, python: str, search_path: str, run_command: RunCommand
+        self,
+        unit_path: Path,
+        python: str,
+        environment: Mapping[str, str],
+        run_command: RunCommand,
     ) -> None:
         self._unit_path = unit_path
         self._python = python
-        self._search_path = search_path
+        self._environment = environment
         self._run_command = run_command
 
     def install(self) -> None:
@@ -136,7 +151,9 @@ class SystemdAutostart:
         return _UNIT_TEMPLATE.format(
             program=_quoted_for_systemd(self._python),
             arguments=" ".join(JARVIA_ARGUMENTS),
-            search_path=_quoted_for_systemd(f"PATH={self._search_path}"),
+            environment=" ".join(
+                _quoted_for_systemd(f"{name}={text}") for name, text in self._environment.items()
+            ),
             config_error=EXIT_CONFIG_ERROR,
         )
 
@@ -158,14 +175,14 @@ class LaunchAgentAutostart:
         self,
         plist_path: Path,
         python: str,
-        search_path: str,
+        environment: Mapping[str, str],
         user_id: int,
         run_command: RunCommand,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._plist_path = plist_path
         self._python = python
-        self._search_path = search_path
+        self._environment = environment
         self._domain = f"gui/{user_id}"
         self._target = f"{self._domain}/{AGENT_LABEL}"
         self._run_command = run_command
@@ -192,7 +209,7 @@ class LaunchAgentAutostart:
         return {
             "Label": AGENT_LABEL,
             "ProgramArguments": [self._python, *JARVIA_ARGUMENTS],
-            "EnvironmentVariables": {"PATH": self._search_path},
+            "EnvironmentVariables": dict(self._environment),
             "RunAtLoad": True,
             "KeepAlive": {"Crashed": True},
         }

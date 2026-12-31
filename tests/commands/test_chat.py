@@ -8,31 +8,23 @@ from fakes import FakeBrain, FakeNoticeSource
 from jarvia.abilities import plugin_folder
 from jarvia.character import character_prompt
 from jarvia.cli import main
-from jarvia.config import EXAMPLE_CONFIG
 from jarvia.guard import settings_with_guard
+from jarvia.settings._example import example_config
 from jarvia.settings.brain import BrainConfig
 from jarvia.settings.character import CharacterConfig
 
 SURVEY_REQUEST = "This is the first start on this machine. Run the survey."
 
 
-def test_chat_prints_the_answers_in_order_and_closes_the_brain(
-    config_path, tmp_path, monkeypatch, capsys
-):
+def test_chat_prints_the_answers_in_order_and_closes_the_brain(config_path, monkeypatch, capsys):
     monkeypatch.setattr("sys.stdin", io.StringIO("How is the build?\nThanks\n"))
     brain = FakeBrain([["It is done. Tests", " pass."], ["You are welcome."]])
-    received_folders = []
 
-    def create_brain(config):
-        received_folders.append(config.section(BrainConfig).folder)
-        return brain
-
-    assert main(["chat"], create_brain) == 0
+    assert main(["chat"], lambda config: brain) == 0
 
     assert capsys.readouterr().out == "It is done.\nTests pass.\nYou are welcome.\n"
     assert brain.questions == ["How is the build?", "Thanks"]
     assert brain.is_closed
-    assert received_folders == [tmp_path]
 
 
 def test_chat_records_what_the_owner_says_for_the_guard(config_path, tmp_path, monkeypatch):
@@ -100,9 +92,7 @@ def test_chat_passes_the_settings_to_the_claude_command(
     report_path = tmp_path / "report.jsonl"
     monkeypatch.setenv("FAKE_CLAUDE_REPORT", str(report_path))
     monkeypatch.setattr("sys.stdin", io.StringIO("How is the build?\n"))
-    config_path.write_text(
-        f'[brain]\nfolder = "{tmp_path}"\ncommand = "{fake_claude}"\nextra_args = ["--made-up"]\n'
-    )
+    config_path.write_text(f'[brain]\ncommand = "{fake_claude}"\nextra_args = ["--made-up"]\n')
 
     assert main(["chat"]) == 0
 
@@ -116,9 +106,7 @@ def test_chat_passes_the_settings_to_the_claude_command(
 
 def test_chat_hands_the_character_to_the_brain_factory(config_path, tmp_path, monkeypatch):
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
-    config_path.write_text(
-        f'[brain]\nfolder = "{tmp_path}"\n[character]\nname = "Ada"\naddress = "captain"\n'
-    )
+    config_path.write_text('[brain]\n[character]\nname = "Ada"\naddress = "captain"\n')
     received_characters = []
 
     def create_brain(config):
@@ -137,8 +125,7 @@ def test_chat_gives_the_character_to_the_claude_command(
     monkeypatch.setenv("FAKE_CLAUDE_REPORT", str(report_path))
     monkeypatch.setattr("sys.stdin", io.StringIO("How is the build?\n"))
     config_path.write_text(
-        f'[brain]\nfolder = "{tmp_path}"\ncommand = "{fake_claude}"\n'
-        '[character]\nname = "Ada"\naddress = "captain"\n'
+        f'[brain]\ncommand = "{fake_claude}"\n[character]\nname = "Ada"\naddress = "captain"\n'
     )
 
     assert main(["chat"]) == 0
@@ -166,7 +153,7 @@ def test_chat_acknowledges_a_slow_answer_with_the_address_of_the_owner(
     monkeypatch.setattr("sys.stdin", io.StringIO("How is the build?\n"))
     monkeypatch.setattr("sys.stdout", output)
     config_path.write_text(
-        f'[brain]\nfolder = "{tmp_path}"\n[character]\naddress = "captain"\n'
+        '[brain]\n[character]\naddress = "captain"\n'
         "[conversation]\nacknowledge_after_seconds = 0.02\n"
     )
 
@@ -178,7 +165,7 @@ def test_chat_acknowledges_a_slow_answer_with_the_address_of_the_owner(
 def test_chat_reads_the_config_file_named_on_the_command_line(config_path, tmp_path, monkeypatch):
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     other_path = tmp_path / "other.toml"
-    other_path.write_text(f'[brain]\nfolder = "{tmp_path}"\ncommand = "other"\n')
+    other_path.write_text('[brain]\ncommand = "other"\n')
     received_commands = []
 
     def create_brain(config):
@@ -270,8 +257,7 @@ def test_chat_speaks_the_notices_of_all_sources_and_logs_them(
     config_path, tmp_path, monkeypatch, created_watches
 ):
     config_path.write_text(
-        f'[brain]\nfolder = "{tmp_path}"\n'
-        '[watch]\nrepositories = ["ada/engine"]\nlabels = ["done"]\nevery_seconds = 45\n'
+        '[brain]\n[watch]\nrepositories = ["ada/engine"]\nlabels = ["done"]\nevery_seconds = 45\n'
     )
     assert main(["notify", "hello"]) == 0
     notices = ["hello", "The build is done.", "engine: issue 1, Add gears, needs you."]
@@ -294,20 +280,14 @@ def test_chat_without_repositories_does_not_watch_github(config_path, monkeypatc
     assert created_watches == []
 
 
-def test_chat_without_a_config_starts_the_brain_in_a_new_helper_folder(
-    config_path, tmp_path, monkeypatch, capsys
-):
-    config_path.unlink()
-    folder = tmp_path / "made-up-helper"
-    monkeypatch.setattr("jarvia.settings.brain.DEFAULT_HELPER_FOLDER", str(folder))
+def test_the_first_chat_starts_the_brain_in_a_new_helper_folder(made_up_home, monkeypatch, capsys):
+    folder = made_up_home / "jarvia-helper"
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
-    received_folders = []
     brain = FakeBrain([["A new machine."]])
 
     def create_brain(config):
-        helper_folder = config.section(BrainConfig).folder
-        assert (helper_folder / "CLAUDE.md").is_file()
-        received_folders.append(helper_folder)
+        assert (folder / "CLAUDE.md").is_file()
+        assert (folder / "config.toml").is_file()
         return brain
 
     assert main(["chat"], create_brain) == 0
@@ -315,7 +295,6 @@ def test_chat_without_a_config_starts_the_brain_in_a_new_helper_folder(
     output = capsys.readouterr()
     assert output.out == "A new machine.\n"
     assert output.err == f"Created the helper folder {folder}.\n"
-    assert received_folders == [folder]
     assert brain.questions == [SURVEY_REQUEST]
 
 
@@ -350,7 +329,7 @@ def test_chat_stops_when_it_cannot_create_the_helper_folder(
     config_path, tmp_path, monkeypatch, capsys
 ):
     folder = tmp_path / "made-up-helper"
-    config_path.write_text(f'[brain]\nfolder = "{folder}"\n')
+    monkeypatch.setenv("JARVIA_HOME", str(folder))
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
 
     def create_brain(config):
@@ -376,4 +355,40 @@ def test_chat_with_a_wrong_config_shows_an_example(config_path, capsys):
     problem, hint, example = output.err.split("\n", 2)
     assert "not valid TOML" in problem
     assert str(config_path) in hint
-    assert example == EXAMPLE_CONFIG
+    assert example == example_config()
+
+
+@pytest.mark.parametrize("options", [[], ["--config", "other.toml"]])
+def test_chat_with_a_wrong_helper_folder_names_the_variable(monkeypatch, capsys, options):
+    monkeypatch.setenv("JARVIA_HOME", "made-up/helper")
+
+    def create_brain(config):
+        pytest.fail("the brain was created without its folder")
+
+    assert main(["chat", *options], create_brain) == 2
+
+    assert capsys.readouterr() == (
+        "",
+        'JARVIA_HOME must start with "/" or "~/": "made-up/helper"\n',
+    )
+
+
+def test_chat_says_once_that_the_settings_are_in_the_old_place(
+    config_path, old_config_path, monkeypatch, capsys
+):
+    monkeypatch.setattr("sys.stdin", io.StringIO("Hello\n"))
+    received_addresses = []
+
+    def create_brain(config):
+        received_addresses.append(config.section(CharacterConfig).address)
+        return FakeBrain([["One."]])
+
+    assert main(["chat"], create_brain) == 0
+
+    assert capsys.readouterr().err == (
+        f"Your settings are still in {old_config_path}. Move them to {config_path}; "
+        "the old file is not read any more.\n"
+    )
+    assert received_addresses == ["sir"]
+    assert old_config_path.read_text() == '[character]\naddress = "captain"\n'
+    assert config_path.read_text() == "[brain]\n"

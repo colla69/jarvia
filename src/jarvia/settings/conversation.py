@@ -6,7 +6,11 @@ from jarvia.patience import DEFAULT_ACKNOWLEDGE_AFTER_SECONDS
 from jarvia.settings._checks import number_of_zero_or_more, reject_unknown_keys
 
 SECTION = "conversation"
-EXAMPLE = ""
+EXAMPLE = f"""\
+[conversation]
+# When an answer takes longer than this many seconds, Jarvia says "One moment".
+acknowledge_after_seconds = {DEFAULT_ACKNOWLEDGE_AFTER_SECONDS}
+"""
 
 
 @dataclass(frozen=True)

@@ -5,12 +5,11 @@ import sys
 from typing import Protocol
 
 from jarvia.commands import EXIT_OK
-from jarvia.commands._conversation import StartFailed, converse, ready_config
+from jarvia.commands._conversation import StartFailed, converse, ready_start
 from jarvia.commands._dependencies import Dependencies
 from jarvia.commands._options import add_config_option
-from jarvia.config import default_config_path
+from jarvia.helper import helper_folder
 from jarvia.ports import Listener, Speaker
-from jarvia.settings.brain import BrainConfig
 from jarvia.settings.character import CharacterConfig
 
 ALREADY_RUNNING_LINE = "Jarvia is already running."
@@ -38,11 +37,12 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         return EXIT_OK
 
     try:
-        config = ready_config(arguments.config or default_config_path())
+        start = ready_start(arguments.config)
     except StartFailed as failure:
         print(failure.message, end="", file=sys.stderr)
         show_start_error(failure.message)
         return failure.exit_code
+    config = start.config
 
     def converse_in(window: DeskWindow) -> None:
         converse(
@@ -54,5 +54,8 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         )
 
     return run_desk(
-        config.section(CharacterConfig).name, config.section(BrainConfig).folder, converse_in
+        config.section(CharacterConfig).name,
+        helper_folder(),
+        converse_in,
+        start_note=start.old_settings_note,
     )

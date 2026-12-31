@@ -19,7 +19,7 @@ headset  -->  ears  -->  helper session  -->  mouth  -->  headset
 | Ears | Record the microphone, notice when the owner stops talking, turn speech into text | This repository |
 | Mouth | Speak a short answer; the full text stays on screen | This repository |
 | Bridge | Start the normal `claude` command, send it text, read its answer | This repository |
-| Helper session | Pick the project, open and message sessions, word the answer | A private helper folder that Jarvia creates on each machine. See [plan.md](plan.md) |
+| Helper session | Pick the project, open and message sessions, word the answer | A private helper folder that Jarvia creates on each machine. It also holds the settings. See [plan.md](plan.md) |
 
 ## Decisions
 

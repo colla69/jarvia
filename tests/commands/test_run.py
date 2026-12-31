@@ -86,3 +86,15 @@ def test_run_starts_when_no_other_jarvia_runs(config_path, desk, capsys):
 
     assert "already running" not in capsys.readouterr().out
     assert len(desk.windows) == 1
+    assert desk.start_notes == [None]
+
+
+def test_run_says_in_the_window_that_the_settings_are_in_the_old_place(
+    config_path, old_config_path, desk
+):
+    assert main(["run"], lambda config: FakeBrain([])) == 0
+
+    assert desk.start_notes == [
+        f"Your settings are still in {old_config_path}. Move them to {config_path}; "
+        "the old file is not read any more."
+    ]

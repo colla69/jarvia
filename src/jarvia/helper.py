@@ -8,8 +8,11 @@ from importlib.resources.abc import Traversable
 from pathlib import Path
 
 from jarvia.confirmation import create_state_folder
+from jarvia.settings._example import commented_example_config
 
+HELPER_FOLDER_VARIABLE = "JARVIA_HOME"
 DEFAULT_HELPER_FOLDER = "~/jarvia-helper"
+CONFIG_NAME = "config.toml"
 ALLOWED_ACTIONS_NAME = "allowed-actions.txt"
 BLOCKED_ACTIONS_NAME = "blocked-actions.txt"
 
@@ -21,7 +24,18 @@ NOT_SURVEYED_LINE = "Not surveyed yet."
 
 
 class HelperError(Exception):
-    """The helper folder cannot be created. The message names the folder and the problem."""
+    """The helper folder cannot be used. The message names the problem and where it is."""
+
+
+def helper_folder() -> Path:
+    """The folder that holds everything of Jarvia. It does not have to exist yet."""
+    setting = os.environ.get(HELPER_FOLDER_VARIABLE) or DEFAULT_HELPER_FOLDER
+    # os.path.expanduser never raises for an unknown "~user", but Path.expanduser does.
+    folder = os.path.expanduser(setting)
+    # A relative path would mean another folder wherever the owner runs `jarvia`.
+    if not os.path.isabs(folder):
+        raise HelperError(f'{HELPER_FOLDER_VARIABLE} must start with "/" or "~/": "{folder}"')
+    return Path(folder)
 
 
 def ensure_helper_folder(folder: Path) -> bool:
@@ -79,6 +93,9 @@ def _add_what_an_older_helper_lacks(folder: Path) -> None:
 def _write_template_files(folder: Path) -> None:
     _copy_files(resources.files("jarvia") / "helper_template", folder)
     (folder / GITIGNORE_TEMPLATE_NAME).rename(folder / ".gitignore")
+    # The template holds only the introduction, so a new setting cannot be missing here.
+    with (folder / CONFIG_NAME).open("a", encoding="utf-8") as config_file:
+        config_file.write(commented_example_config())
 
 
 def _copy_files(source: Traversable, target: Path) -> None:

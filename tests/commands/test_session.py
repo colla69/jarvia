@@ -7,13 +7,14 @@ from jarvia.cli import main
 
 
 @pytest.fixture
-def session_config(config_path, tmp_path, fake_claude, monkeypatch):
+def session_config(tmp_path, fake_claude, monkeypatch):
     """A helper folder with one made-up project, and a fake `claude` that stays alive."""
     helper = tmp_path / "helper"
     (tmp_path / "work" / "makeMyTaxes").mkdir(parents=True)
     helper.mkdir()
     (helper / "projects.txt").write_text(f"{tmp_path / 'work'}\n")
-    config_path.write_text(f'[brain]\nfolder = "{helper}"\ncommand = "{fake_claude}"\n')
+    monkeypatch.setenv("JARVIA_HOME", str(helper))
+    (helper / "config.toml").write_text(f'[brain]\ncommand = "{fake_claude}"\n')
     monkeypatch.setenv("FAKE_CLAUDE_IGNORES_CLOSED_STDIN", "1")
     monkeypatch.setattr("jarvia.sessions.STARTUP_WAIT_SECONDS", 0.1)
     yield helper
@@ -31,12 +32,12 @@ def test_session_open_prints_the_line_to_say(session_config, capsys):
 
 
 def test_session_open_fails_when_the_session_ends_at_once(
-    session_config, config_path, tmp_path, monkeypatch, capsys
+    session_config, tmp_path, monkeypatch, capsys
 ):
     command = tmp_path / "ending-claude"
     command.write_text("#!/bin/sh\necho 'Made-up trust problem' >&2\nexit 1\n")
     command.chmod(0o755)
-    config_path.write_text(f'[brain]\nfolder = "{session_config}"\ncommand = "{command}"\n')
+    (session_config / "config.toml").write_text(f'[brain]\ncommand = "{command}"\n')
     monkeypatch.setattr("jarvia.sessions.STARTUP_WAIT_SECONDS", 5)
 
     assert main(["session", "open", "makeMyTaxes"]) == 1

@@ -5,9 +5,7 @@ from jarvia.settings.attention import AttentionConfig
 
 
 def test_reads_the_attention(config_path):
-    config_path.write_text(
-        '[brain]\nfolder = "/"\n[attention]\nnames = ["ada", "eda"]\nwindow_seconds = 7.5\n'
-    )
+    config_path.write_text('[attention]\nnames = ["ada", "eda"]\nwindow_seconds = 7.5\n')
 
     attention = load_config(config_path).section(AttentionConfig)
 
@@ -17,7 +15,7 @@ def test_reads_the_attention(config_path):
 
 @pytest.mark.parametrize("attention_section", ["", "[attention]\n"])
 def test_the_attention_has_defaults(config_path, attention_section):
-    config_path.write_text(f'[brain]\nfolder = "/"\n{attention_section}')
+    config_path.write_text(f"{attention_section}")
 
     attention = load_config(config_path).section(AttentionConfig)
 
@@ -26,7 +24,7 @@ def test_the_attention_has_defaults(config_path, attention_section):
 
 
 def test_the_attention_window_can_be_zero(config_path):
-    config_path.write_text('[brain]\nfolder = "/"\n[attention]\nwindow_seconds = 0\n')
+    config_path.write_text("[attention]\nwindow_seconds = 0\n")
 
     assert load_config(config_path).section(AttentionConfig).window_seconds == 0
 
@@ -48,14 +46,14 @@ def test_the_attention_window_can_be_zero(config_path):
 def test_a_wrong_attention_setting_is_an_error_that_names_the_key(
     config_path, attention_line, problem
 ):
-    config_path.write_text(f'[brain]\nfolder = "/"\n[attention]\n{attention_line}\n')
+    config_path.write_text(f"[attention]\n{attention_line}\n")
 
     with pytest.raises(ConfigError, match=problem):
         load_config(config_path)
 
 
 def test_an_attention_that_is_not_a_section_is_an_error_that_names_the_file(config_path):
-    config_path.write_text('attention = "x"\n[brain]\nfolder = "/"\n')
+    config_path.write_text('attention = "x"\n')
 
     with pytest.raises(ConfigError) as error_info:
         load_config(config_path)

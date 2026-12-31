@@ -1,12 +1,19 @@
 """The `[attention]` section: the names that Jarvia listens to, and for how long."""
 
+import json
 from dataclasses import dataclass
 
 from jarvia.attention import DEFAULT_NAMES, DEFAULT_WINDOW_SECONDS
 from jarvia.settings._checks import non_empty_texts, number_of_zero_or_more, reject_unknown_keys
 
 SECTION = "attention"
-EXAMPLE = ""
+EXAMPLE = f"""\
+[attention]
+# The names that the later voice mode listens to, with those that speech recognition mishears.
+names = {json.dumps(DEFAULT_NAMES)}
+# The seconds in which the later voice mode takes a follow-up without the name.
+window_seconds = {DEFAULT_WINDOW_SECONDS}
+"""
 
 
 @dataclass(frozen=True)

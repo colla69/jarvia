@@ -73,6 +73,21 @@ def test_a_service_error_prints_one_line_to_stderr_and_fails(monkeypatch, capsys
     assert capsys.readouterr() == ("", "Made-up problem\n")
 
 
+def test_a_wrong_helper_folder_stops_only_the_install(monkeypatch, capsys):
+    autostart = FakeAutostart()
+    monkeypatch.setattr("jarvia.commands.service.system_autostart", lambda: autostart)
+    monkeypatch.setenv("JARVIA_HOME", "made-up/helper")
+
+    assert main(["service", "install"]) == 1
+    assert capsys.readouterr() == (
+        "",
+        'JARVIA_HOME must start with "/" or "~/": "made-up/helper"\n',
+    )
+    assert main(["service", "uninstall"]) == 0
+
+    assert autostart.actions == ["uninstall"]
+
+
 def test_service_on_another_system_says_so_and_fails(monkeypatch, capsys):
     monkeypatch.setattr("sys.platform", "win32")
 

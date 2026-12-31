@@ -10,9 +10,11 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 from jarvia.confirmation import STATE_FOLDER_NAME
-from jarvia.helper import ALLOWED_ACTIONS_NAME, BLOCKED_ACTIONS_NAME
+from jarvia.helper import ALLOWED_ACTIONS_NAME, BLOCKED_ACTIONS_NAME, CONFIG_NAME
 
-ACTION_FILE_NAMES = (ALLOWED_ACTIONS_NAME, BLOCKED_ACTIONS_NAME)
+_ACTION_FILE_NAMES = (ALLOWED_ACTIONS_NAME, BLOCKED_ACTIONS_NAME)
+# Only the owner changes these files. The helper may read them.
+_OWNER_FILE_NAMES = (*_ACTION_FILE_NAMES, CONFIG_NAME)
 
 _NOT_IN_A_NAME_BEFORE = r"(?<![\w.-])"
 _NOT_IN_A_NAME_AFTER = r"(?![\w-])"
@@ -40,9 +42,9 @@ _SECRET = re.compile(
 _STATE_FOLDER = re.compile(
     _NOT_IN_A_NAME_BEFORE + re.escape(STATE_FOLDER_NAME) + _NOT_IN_A_NAME_AFTER
 )
-_ACTION_FILE = re.compile("|".join(map(re.escape, ACTION_FILE_NAMES)))
+_ACTION_FILE = re.compile("|".join(map(re.escape, _ACTION_FILE_NAMES)))
 _CLAUDE_FOLDER = re.compile(rf"{_NOT_IN_A_NAME_BEFORE}\.claude(?=/|$|[^\w.-])")
-_CONFIG_FILE = re.compile(rf"\.config/jarvia{_NOT_IN_A_NAME_AFTER}|jarvia/config\.toml")
+_SETTINGS_FILE = re.compile(_NOT_IN_A_NAME_BEFORE + re.escape(CONFIG_NAME) + _NOT_IN_A_NAME_AFTER)
 
 # What the shell could make of a pattern such as `.ss*`.
 _HIDDEN_NAMES = (".ssh", ".gnupg", ".aws", ".env", ".netrc", ".claude", STATE_FOLDER_NAME)
@@ -54,42 +56,41 @@ _END_OF_THE_TEXT_BEFORE_A_PATH = re.compile(r".*[\s'\"=:,(<>]", re.DOTALL)
 @dataclass(frozen=True)
 class ProtectedPaths:
     helper_folder: Path
-    config_path: Path
 
     def is_named_in(self, text: str, folder: Path | None) -> bool:
         """Say whether the text names a secret or a file that steers the helper.
 
         `folder` is where a relative path starts. None means that nobody knows.
         """
-        return self.is_named_beside_action_files(text, folder) or names_action_file(text)
+        return self.is_named_beside_owner_files(text, folder) or self.names_owner_file(text, folder)
 
-    def is_named_beside_action_files(self, text: str, folder: Path | None) -> bool:
-        """The same without the two files of actions, which the helper may read."""
+    def is_named_beside_owner_files(self, text: str, folder: Path | None) -> bool:
+        """The same without the actions and the settings, which the helper may read."""
         lower_text = text.casefold()
         return (
             _SECRET.search(lower_text) is not None
             or _STATE_FOLDER.search(lower_text) is not None
-            or _CONFIG_FILE.search(lower_text) is not None
-            or str(self.config_path).casefold() in lower_text
             or self._names_claude_folder(text, folder)
+        )
+
+    def names_owner_file(self, text: str, folder: Path | None) -> bool:
+        """Say whether the text names a file of actions or the settings file of the helper."""
+        return _ACTION_FILE.search(text.casefold()) is not None or self._names_settings_file(
+            text, folder
         )
 
     def may_be_matched_by(self, pattern: str, folder: Path | None) -> bool:
         """Say whether the shell could turn the pattern into the name of a hidden protected file."""
         return any(
-            self.is_named_beside_action_files(path, folder)
+            self.is_named_beside_owner_files(path, folder)
             for path in _possible_paths(pattern, _HIDDEN_NAMES)
         )
 
     def holds(self, path: Path) -> bool:
         """Say whether this path, with its links followed, is protected."""
         real_path = path.resolve()
-        action_files = {(self.helper_folder / name).resolve() for name in ACTION_FILE_NAMES}
-        return (
-            real_path in action_files
-            or real_path == self.config_path.resolve()
-            or self.is_named_in(str(real_path), None)
-        )
+        owner_files = {(self.helper_folder / name).resolve() for name in _OWNER_FILE_NAMES}
+        return real_path in owner_files or self.is_named_in(str(real_path), None)
 
     def is_in_helper_folder(self, path: Path | None) -> bool:
         if path is None:
@@ -101,21 +102,36 @@ class ProtectedPaths:
     def _names_claude_folder(self, text: str, folder: Path | None) -> bool:
         """Other projects have a `.claude` folder too, and only the helper's own is protected."""
         for name in _CLAUDE_FOLDER.finditer(text.casefold()):
-            before = text[: name.start()]
-            if not before.startswith(("/", "~", "$")):
-                before = _END_OF_THE_TEXT_BEFORE_A_PATH.sub("", before)
-            path = resolved_path(f"{before}.claude", folder)
+            path = _path_that_ends_with(name, text, folder)
             if path is None or self.is_in_helper_folder(path):
                 return True
         return f"{self.helper_folder}/.claude".casefold() in text.casefold()
 
+    def _names_settings_file(self, text: str, folder: Path | None) -> bool:
+        """Many programs have a `config.toml`, and only the one of the helper is protected."""
+        settings_path = str((self.helper_folder / CONFIG_NAME).resolve()).casefold()
+        for name in _SETTINGS_FILE.finditer(text.casefold()):
+            path = _path_that_ends_with(name, text, folder)
+            if path is None:
+                return True
+            # The shell could turn a pattern such as `~/jarv*/config.toml` into the settings file.
+            pattern = _REPLACED_BY_THE_SHELL.sub("*", str(path)).casefold()
+            if str(path).casefold() == settings_path or fnmatchcase(settings_path, pattern):
+                return True
+        return f"{self.helper_folder}/{CONFIG_NAME}".casefold() in text.casefold()
 
-def names_action_file(text: str) -> bool:
-    return _ACTION_FILE.search(text.casefold()) is not None
+
+def may_match_owner_file(pattern: str) -> bool:
+    """Say whether the shell could turn the pattern into the name of a file of the owner."""
+    return bool(_possible_paths(pattern, _OWNER_FILE_NAMES))
 
 
-def may_match_action_file(pattern: str) -> bool:
-    return any(names_action_file(path) for path in _possible_paths(pattern, ACTION_FILE_NAMES))
+def _path_that_ends_with(name: re.Match[str], text: str, folder: Path | None) -> Path | None:
+    """The full path of a name that was found in the text, or None if only the shell knows it."""
+    before = text[: name.start()]
+    if not before.startswith(("/", "~", "$")):
+        before = _END_OF_THE_TEXT_BEFORE_A_PATH.sub("", before)
+    return resolved_path(before + name[0], folder)
 
 
 def resolved_path(text: str, folder: Path | None) -> Path | None:

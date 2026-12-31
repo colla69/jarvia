@@ -1,5 +1,6 @@
 """The `[watch]` section: the GitHub repositories that Jarvia watches."""
 
+import json
 import re
 from dataclasses import dataclass
 
@@ -12,7 +13,15 @@ from jarvia.settings._checks import (
 )
 
 SECTION = "watch"
-EXAMPLE = ""
+EXAMPLE = f"""\
+[watch]
+# The GitHub repositories to watch, such as ["owner/name"]. Without one, Jarvia watches nothing.
+repositories = []
+# Jarvia says when an issue or a pull request gets one of these labels.
+labels = {json.dumps(DEFAULT_LABELS)}
+# The seconds between two looks at GitHub, 30 or more.
+every_seconds = {DEFAULT_EVERY_SECONDS}
+"""
 
 # Asking GitHub more often would use up the owner's rate limit.
 SHORTEST_WATCH_INTERVAL_SECONDS = 30

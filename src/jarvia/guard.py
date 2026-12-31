@@ -14,9 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from jarvia.command_rules import Answer, Rules, judge_command
-from jarvia.config import default_config_path
 from jarvia.confirmation import Confirmations
-from jarvia.protected_paths import ProtectedPaths, names_action_file, resolved_path
+from jarvia.protected_paths import ProtectedPaths, resolved_path
 
 CONFIRM_REASON = (
     "This needs a yes from the owner. Say in one sentence exactly what you will do, and ask "
@@ -87,7 +86,7 @@ def _decide_hook_input(hook_input: bytes, helper_folder: Path) -> Decision:
     return decide(
         tool_call["tool_name"],
         tool_call["tool_input"],
-        Rules.read(ProtectedPaths(helper_folder, default_config_path())),
+        Rules.read(ProtectedPaths(helper_folder)),
         None if working_folder is None else Path(working_folder),
         Confirmations(helper_folder),
     )
@@ -168,8 +167,8 @@ def _named_paths(tool_name: str, tool_input: dict) -> Iterator[str]:
 def _is_protected(
     tool_name: str, path_text: str, paths: ProtectedPaths, folder: Path | None
 ) -> bool:
-    if tool_name == "Read" and names_action_file(path_text):
-        return paths.is_named_beside_action_files(path_text, folder)
+    if tool_name == "Read" and paths.names_owner_file(path_text, folder):
+        return paths.is_named_beside_owner_files(path_text, folder)
     if paths.is_named_in(path_text, folder) or paths.may_be_matched_by(path_text, folder):
         return True
     path = resolved_path(path_text, folder)

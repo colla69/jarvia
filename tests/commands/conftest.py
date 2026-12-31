@@ -8,11 +8,19 @@ from fakes import FakeListener, FakeSpeaker
 
 @pytest.fixture
 def config_path(tmp_path, monkeypatch):
-    """The default config file of this test. It names a folder that exists."""
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    path = tmp_path / "jarvia" / "config.toml"
-    path.parent.mkdir()
-    path.write_text(f'[brain]\nfolder = "{tmp_path}"\n')
+    """The config file in the helper folder of this test, which is `tmp_path`."""
+    monkeypatch.setenv("JARVIA_HOME", str(tmp_path))
+    path = tmp_path / "config.toml"
+    path.write_text("[brain]\n")
+    return path
+
+
+@pytest.fixture
+def old_config_path(made_up_home):
+    """A settings file where an older Jarvia read it."""
+    path = made_up_home / ".config" / "jarvia" / "config.toml"
+    path.parent.mkdir(parents=True)
+    path.write_text('[character]\naddress = "captain"\n')
     return path
 
 
@@ -36,6 +44,7 @@ class FakeDesk:
         self.windows = []
         self.errors = []
         self.names_and_folders = []
+        self.start_notes = []
         self.another_jarvia_runs = False
         self.show_requests = 0
 
@@ -43,8 +52,9 @@ class FakeDesk:
         self.show_requests += 1
         return self.another_jarvia_runs
 
-    def run_desk(self, name, helper_folder, converse):
+    def run_desk(self, name, helper_folder, converse, *, start_note):
         self.names_and_folders.append((name, helper_folder))
+        self.start_notes.append(start_note)
         window = FakeDeskWindow(self.utterances)
         self.windows.append(window)
         converse(window)

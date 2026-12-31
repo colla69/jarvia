@@ -6,10 +6,9 @@ import sys
 
 from jarvia.chat_screen import ChatScreen
 from jarvia.commands import EXIT_OK
-from jarvia.commands._conversation import StartFailed, converse, ready_config
+from jarvia.commands._conversation import StartFailed, converse, ready_start
 from jarvia.commands._dependencies import Dependencies
 from jarvia.commands._options import add_config_option
-from jarvia.config import default_config_path
 from jarvia.ports import Listener, Speaker
 from jarvia.settings.character import CharacterConfig
 from jarvia.text_io import LineListener, PrintSpeaker
@@ -22,10 +21,13 @@ def register(subcommands: argparse._SubParsersAction) -> None:
 
 def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
     try:
-        config = ready_config(arguments.config or default_config_path())
+        start = ready_start(arguments.config)
     except StartFailed as failure:
         print(failure.message, end="", file=sys.stderr)
         return failure.exit_code
+    config = start.config
+    if start.old_settings_note is not None:
+        print(start.old_settings_note, file=sys.stderr)
 
     listener, speaker = _listener_and_speaker(config.section(CharacterConfig).name)
     # Ctrl+C is a normal way to end the chat, so it is not an error.

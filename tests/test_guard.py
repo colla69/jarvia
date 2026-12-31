@@ -38,8 +38,8 @@ def helper_folder(home):
 
 
 @pytest.fixture
-def paths(home, helper_folder):
-    return ProtectedPaths(helper_folder, home / ".config" / "jarvia" / "config.toml")
+def paths(helper_folder):
+    return ProtectedPaths(helper_folder)
 
 
 @pytest.fixture
@@ -154,7 +154,17 @@ def test_other_tools_are_free(tool_name, paths, helper_folder):
         ("echo x > .jarv*/last-utterance.json", None),
         ("python3 -c \"open('.jarvia/pending.json')\"", None),
         ("cd .jarvia && ls", None),
-        ("cat ~/.config/jarvia/config.toml", None),
+        ("echo x >> config.toml", "echo x >> ~/made-up/config.toml"),
+        ("sed -i s/a/b/ ./config.toml", "sed -i s/a/b/ ~/made-up/config.toml"),
+        ("sed -i s/a/b/ '~/made up helper/config.toml'", "cat '~/made up helper/config.toml'"),
+        ("sed -i s/a/b/ ~/made*/config.toml", "sed -i s/a/b/ ~/other*/config.toml"),
+        ("sed -i s/a/b/ $folder/config.toml", "cat $folder/config.toml"),
+        ("cp x CONFIG.toml", "head -3 config.toml"),
+        ("cat x > config.toml", "tail config.toml"),
+        ("cd ~/x; cp y config.toml", "cd ~/x && git add config.toml"),
+        ("python3 -c \"open('config.toml', 'w')\"", "python3 -c \"open('my-config.toml', 'w')\""),
+        ("tee --append config.toml", "cat config.toml | wc -l"),
+        ("cat ~/.config/gh/config.toml", "cat ~/.config/jarvia/config.toml"),
         ("jarvia chat", "jarvia notify hello"),
         ("echo $(cat ~/.ssh/id_made_up)", None),
         ("sudo -u made-up env", "sudo-made-up env"),
@@ -182,6 +192,8 @@ def test_what_never_runs(caught, near_but_free, judge_bash):
         ("rm notes.txt", "echo rm notes.txt"),
         ("rm -rf ~/made-up", None),
         ("rmdir made-up", "mkdir made-up"),
+        ("sed -i s/a/b/ *.toml", "wc -l *.toml"),
+        ("sed -i s/a/b/ *-actions.txt", "sed -i s/a/b/ *.md"),
         ("truncate -s 0 notes.txt", None),
         ("find . -delete", "find . -name delete"),
         ("find . -exec rm {} +", None),
@@ -265,7 +277,7 @@ def test_emptying_a_file_in_the_home_folder_needs_a_yes(caught, near_but_free, m
     # The home folder of the other tests lies in /tmp on Linux, and there every file is free.
     monkeypatch.setenv("HOME", "/made-up")
     helper_folder = Path("/made-up/helper")
-    rules = Rules(ProtectedPaths(helper_folder, Path("/made-up/.config/jarvia/config.toml")))
+    rules = Rules(ProtectedPaths(helper_folder))
 
     assert judge("Bash", {"command": caught}, rules, helper_folder) is CONFIRM
     assert judge("Bash", {"command": near_but_free}, rules, helper_folder) is FREE
@@ -330,7 +342,24 @@ def test_files_change_freely_only_inside_the_helper_folder(
     for name in ["allowed-actions.txt", "BLOCKED-actions.txt", ".claude/x", ".jarvia/x"]:
         assert answer(helper_folder / name) is NEVER
     assert answer(home / ".ssh" / "config") is NEVER
-    assert answer(home / ".config" / "jarvia" / "config.toml") is NEVER
+
+
+def test_only_the_settings_file_of_the_helper_never_changes(paths, helper_folder, home):
+    real_settings = home / "real-settings.toml"
+    real_settings.touch()
+    (helper_folder / "config.toml").symlink_to(real_settings)
+    (home / "innocent.txt").symlink_to(helper_folder / "config.toml")
+
+    def answer(path):
+        return judge("Edit", {"file_path": str(path)}, Rules(paths), helper_folder)
+
+    assert answer(helper_folder / "config.toml") is NEVER
+    assert answer("config.toml") is NEVER
+    assert answer("Config.TOML") is NEVER
+    assert answer(real_settings) is NEVER
+    assert answer(home / "innocent.txt") is NEVER
+    assert answer(helper_folder / "made-up" / "config.toml") is FREE
+    assert answer(home / "other project" / "config.toml") is CONFIRM
 
 
 def test_the_content_of_a_note_may_name_a_protected_file(paths, helper_folder):
@@ -339,13 +368,15 @@ def test_the_content_of_a_note_may_name_a_protected_file(paths, helper_folder):
     assert judge("Write", note, Rules(paths), helper_folder) is FREE
 
 
-def test_the_helper_may_read_its_action_files_but_no_secret(paths, helper_folder, home):
+def test_the_helper_may_read_its_actions_and_settings_but_no_secret(paths, helper_folder, home):
     (helper_folder / "innocent").symlink_to(home / ".ssh")
 
     def answer(tool_name, **tool_input):
         return judge(tool_name, tool_input, Rules(paths), helper_folder)
 
     assert answer("Read", file_path=str(helper_folder / "allowed-actions.txt")) is FREE
+    assert answer("Read", file_path=str(helper_folder / "config.toml")) is FREE
+    assert answer("Read", file_path=str(home / "made-up" / "config.toml")) is FREE
     assert answer("Read", file_path=str(home / "notes.txt")) is FREE
     assert answer("Read", file_path=str(home / ".ssh" / "id_made_up")) is NEVER
     assert answer("Read", file_path=str(helper_folder / "innocent" / "id_made_up")) is NEVER
