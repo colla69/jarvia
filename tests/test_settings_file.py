@@ -85,16 +85,45 @@ def test_a_setting_that_the_file_does_not_show_goes_into_its_section(path):
 
     change_setting(path, "watch.labels", '["bug"]')
 
-    assert tomllib.loads(path.read_text()) == {
-        "watch": {"repositories": ["ada/website"], "every_seconds": 60, "labels": ["bug"]},
-        "character": {"name": "Computer"},
-    }
-    assert [line for line in path.read_text().splitlines() if line != 'labels = ["bug"]'] == (
-        FILE_WITH_COMMENTS.splitlines()
+    # Right below the header, where no comment of another setting or section can seem to mean it.
+    assert path.read_text() == FILE_WITH_COMMENTS.replace(
+        "[watch]\n", '[watch]\nlabels = ["bug"]\n'
     )
 
 
-@pytest.mark.parametrize("content", [None, "", "[brain]\n"])
+@pytest.mark.parametrize(
+    ("new_entries", "new_lines"),
+    [
+        (
+            '["ada/website", "ada/engine", "ada/new"]',
+            ['"ada/website", # work', '# "ada/old", paused', '"ada/engine",', '"ada/new"'],
+        ),
+        # The comment beside a removed entry goes with it.
+        ('["ada/engine"]', ['# "ada/old", paused', '"ada/engine"']),
+        ('["ada/engine", "ada/website"]', []),
+    ],
+)
+def test_a_changed_list_keeps_the_comments_inside(path, new_entries, new_lines):
+    path.write_text(
+        "[watch]\nrepositories = [\n"
+        '  "ada/website", # work\n'
+        '  # "ada/old", paused\n'
+        '  "ada/engine",\n'
+        "] # after\nevery_seconds = 60\n"
+    )
+
+    change_setting(path, "watch.repositories", new_entries)
+
+    text = path.read_text()
+    assert tomllib.loads(text)["watch"] == {
+        "repositories": tomllib.loads(f"x = {new_entries}")["x"],
+        "every_seconds": 60,
+    }
+    for new_line in [*new_lines, "] # after"]:
+        assert new_line in text
+
+
+@pytest.mark.parametrize("content", [None, "", "[brain]\n", "[brain]", "[character]"])
 def test_a_missing_section_or_file_is_added(path, content):
     if content is not None:
         path.write_text(content)
@@ -172,6 +201,13 @@ def test_a_section_that_is_no_section_is_an_error(path):
         change_setting(path, "character.name", "Computer")
     with pytest.raises(ConfigError, match="character must be a section"):
         current_settings(path)
+
+
+def test_true_does_not_pass_for_the_number_one(path):
+    path.write_text("[conversation]\nacknowledge_after_seconds = 1\n")
+
+    with pytest.raises(ConfigError, match="must be a number"):
+        change_setting(path, "conversation.acknowledge_after_seconds", "true")
 
 
 def test_a_wrong_value_can_be_replaced(path):

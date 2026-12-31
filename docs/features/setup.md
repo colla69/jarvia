@@ -21,6 +21,10 @@ The helper session still must not edit `config.toml` itself. It can only run the
   exits with 1 and leaves the file as it was.
 - Your comments and the order of the file stay. If the setting is in the file with a `#` in front,
   `set` removes the `#` and changes that line.
+- Only comments inside a list can get lost: if you remove an entry, the comment beside it goes too,
+  and if you change the order of the entries, all comments inside the list go.
+- `jarvia settings` always uses the file in the helper folder. If you start Jarvia with `--config`,
+  Jarvia reads the other file instead, and a change by voice has no effect there.
 
 ## What only you can change
 

@@ -52,7 +52,7 @@ def change_setting(path: Path, key: str, value_text: str) -> None:
     if name not in tomllib.loads(example_config()).get(section, {}):
         raise _unknown_key(key)
     document = _document_with_place_for(section, name, _read(path))
-    document[section][name] = _value_from(value_text)
+    _put_value(document[section], name, _value_from(value_text))
     _write_if_usable(path, tomlkit.dumps(document))
 
 
@@ -85,23 +85,40 @@ def _parse(text: str) -> tomlkit.TOMLDocument:
 
 
 def _document_with_place_for(section: str, name: str, text: str) -> tomlkit.TOMLDocument:
-    """The parsed file, with the section in it and, if the file shows it, the setting too."""
+    """The parsed file with the section in it, and with a line for the setting where possible."""
     document = _parse(text)
     table = document.get(section, {})
     _require_section(table, section)
     if name in table:
         return document
-    for uncommented_text in _texts_with_uncommented(name, text):
+    if section not in document:
+        return _parse(f"{text.rstrip()}\n\n[{section}]\n".lstrip())
+    for changed_text in [
+        *_texts_with_uncommented(name, text),
+        *_texts_with_line_below_header(section, name, text),
+    ]:
         try:
-            candidate = tomlkit.parse(uncommented_text)
+            candidate = tomlkit.parse(changed_text)
         except TOMLKitError:
             continue
         # The same name can also stand in a comment of another section.
         if name in candidate.get(section, {}):
             return candidate
-    if section in document:
-        return document
-    return _parse(f"{text.rstrip()}\n\n[{section}]\n".lstrip())
+    return document
+
+
+def _texts_with_line_below_header(section: str, name: str, text: str) -> Iterator[str]:
+    """The text once for each header of the section, with a line for the setting below it.
+
+    tomlkit would add the setting at the end of the section, below a comment that belongs to
+    the next one.
+    """
+    lines = text.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        if re.match(rf"[ \t]*\[[ \t]*{re.escape(section)}[ \t]*\]", line):
+            line_end = "\r\n" if line.endswith("\r\n") else "\n"
+            header = line.rstrip("\r\n") + line_end
+            yield "".join([*lines[:index], header, f"{name} = 0{line_end}", *lines[index + 1 :]])
 
 
 def _texts_with_uncommented(name: str, text: str) -> Iterator[str]:
@@ -125,6 +142,20 @@ def _value_from(value_text: str) -> object:
         return value_text
     # A text with line breaks could hold more settings than the one that the owner heard.
     return table["value"] if len(table) == 1 else value_text
+
+
+def _put_value(table: dict, name: str, value: object) -> None:
+    old_value = table.get(name)
+    if isinstance(old_value, list) and isinstance(value, list):
+        # A new list would lose the comments between the entries of the old one.
+        for index in reversed(range(len(old_value))):
+            if old_value[index] not in value:
+                del old_value[index]
+        for entry in value[len(old_value) :]:
+            old_value.append(entry)
+        if old_value == value:
+            return
+    table[name] = value
 
 
 def _write_if_usable(path: Path, text: str) -> None:

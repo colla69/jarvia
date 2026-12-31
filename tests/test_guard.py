@@ -285,6 +285,8 @@ def test_what_never_runs(caught, near_but_free, judge_bash):
         ("jarvia settings set character.address boss", "jarvia settings get character.address"),
         ("""jarvia settings set watch.labels '["a", "b"]'""", "jarvia settings list"),
         ("python3 -m jarvia settings set a.b c", "python3 -m jarvia settings list"),
+        ("a=set; jarvia settings $a character.address boss", None),
+        ("echo set character.address boss | xargs jarvia settings", None),
         ("echo $(date)", "echo $HOME"),
         ("echo `date`", "echo 'date'"),
         ("$tool x", "echo $tool"),
