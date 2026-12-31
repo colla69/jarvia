@@ -70,7 +70,7 @@ action before it runs:
 
 | Action | What happens |
 |---|---|
-| Deleting files, installing packages, `sudo`, stopping a service, `git push`, writing a file outside the helper folder, and the like | Jarvia says what it will do and waits for your yes |
+| Deleting files, installing packages, `sudo`, stopping a service, changing whether Jarvia starts at login, `git push`, writing a file outside the helper folder, and the like | Jarvia says what it will do and waits for your yes |
 | Reading keys and passwords, wiping your home folder, piping a download into a shell, and the like | Never runs |
 | Everything else | Runs at once |
 
@@ -91,6 +91,26 @@ If your helper folder existed before, Jarvia adds `blocked-actions.txt` and `.ja
 and changes nothing else. Its `CLAUDE.md` may still say that the guard refuses everything
 else, so take over the rules from
 [the new one](src/jarvia/helper_template/CLAUDE.md).
+
+### Start it at login
+
+If Jarvia runs already, choose `Quit` in its menu. Then run `.venv/bin/jarvia service install`.
+Jarvia starts at once, and each time you log in to the desktop. It needs no `sudo`.
+
+| Command | What it does |
+|---|---|
+| `jarvia service install` | Starts Jarvia now and at each login |
+| `jarvia service status` | Says whether Jarvia starts at login, and whether the service is running |
+| `jarvia service uninstall` | Stops Jarvia and no longer starts it at login |
+
+After a crash, Jarvia starts again by itself. After `Quit`, it stays off until the next login.
+If you moved Jarvia or changed your `PATH`, run `jarvia service install` again. The service
+keeps the `PATH` of the terminal where you installed it, to find `claude` and `gh`.
+
+- **Linux:** the command writes `~/.config/systemd/user/jarvia.service`. It works on a desktop
+  that starts `graphical-session.target` of systemd. To read the log, run
+  `journalctl --user -u jarvia`.
+- **macOS:** the command writes `~/Library/LaunchAgents/io.github.jarvia.plist`.
 
 ### What the helper can do
 
