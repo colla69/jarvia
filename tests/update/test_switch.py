@@ -106,6 +106,25 @@ def test_the_launcher_does_not_go_back_and_forth(layout, two_versions, launch):
     assert layout.rolled_back.read_text() == "new\n"
 
 
+def test_the_way_back_skips_a_version_that_never_started(layout, two_versions, add_version, launch):
+    mark_healthy(layout, "old")
+    add_version("newer")
+
+    switch_to(layout, "newer")
+
+    assert [launch() for _ in range(3)] == ["newer run", "newer run", "old run"]
+
+
+def test_the_way_back_follows_the_versions_that_started(layout, two_versions, add_version):
+    mark_healthy(layout, "old")
+    mark_healthy(layout, "new")
+    add_version("newer")
+
+    switch_to(layout, "newer")
+
+    assert linked_version(layout.previous) == "new"
+
+
 def test_a_rollback_is_said_once_and_remembered(layout, two_versions, launch):
     for _ in range(3):
         launch()

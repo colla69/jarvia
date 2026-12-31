@@ -51,9 +51,12 @@ _STATE_FOLDER = re.compile(
 _ACTION_FILE = re.compile("|".join(map(re.escape, _ACTION_FILE_NAMES)))
 _CLAUDE_FOLDER = re.compile(rf"{_NOT_IN_A_NAME_BEFORE}\.claude(?=/|$|[^\w.-])")
 _SETTINGS_FILE = re.compile(_NOT_IN_A_NAME_BEFORE + re.escape(CONFIG_NAME) + _NOT_IN_A_NAME_AFTER)
+# Inside a sentence, `install/uninstall` means two words, but `install/versions` is still a path.
+_INSTALLED_NAMES = r"(source|versions|current|previous|launcher|rolled-back|newest|lock)"
+_TWO_WORDS_IN_A_SENTENCE = rf"(?<=\s){INSTALL_FOLDER_NAME}/(?!{_INSTALLED_NAMES})\w"
 # Only beside a slash. The word alone is nearly always a part of a command or of a sentence.
 _INSTALL_FOLDER = re.compile(
-    rf"{_NOT_IN_A_NAME_BEFORE}{INSTALL_FOLDER_NAME}(?=/)"
+    rf"{_NOT_IN_A_NAME_BEFORE}(?!{_TWO_WORDS_IN_A_SENTENCE}){INSTALL_FOLDER_NAME}(?=/)"
     rf"|(?<=/){INSTALL_FOLDER_NAME}{_NOT_IN_A_NAME_AFTER}(?!\.\w)"
 )
 

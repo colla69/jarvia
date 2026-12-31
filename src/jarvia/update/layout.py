@@ -77,6 +77,13 @@ class Layout:
     def is_built(self, name: str) -> bool:
         return self.built_marker(name).is_file()
 
+    def healthy_marker(self, name: str) -> Path:
+        """Exists only when the version showed its tray icon or its window once."""
+        return self.version_folder(name) / "healthy"
+
+    def is_healthy(self, name: str) -> bool:
+        return self.healthy_marker(name).is_file()
+
     def failed_names(self) -> set[str]:
         """The versions that did not pass their self-check or did not start."""
         # The launcher may have gone back a moment ago, before any Jarvia read its file.

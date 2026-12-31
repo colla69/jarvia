@@ -92,9 +92,9 @@ _READING_COMMANDS |= {"ls", "stat", "wc"}
 
 # For these, the word `install` alone names a file. In `pip install x`, it does not.
 _COMMANDS_THAT_TAKE_FILES = frozenset(
-    ["cat", "cd", "chgrp", "chmod", "chown", "cp", "du", "file", "find", "head", "ln", "ls"]
-    + ["mkdir", "mv", "pushd", "rm", "rmdir", "rsync", "stat", "tail", "tar", "tee", "touch"]
-    + ["tree", "truncate", "unlink", "wc"]
+    ["cat", "cd", "chgrp", "chmod", "chown", "cp", "du", "file", "find", "gio", "head", "ln"]
+    + ["ls", "mkdir", "mv", "pushd", "rm", "rmdir", "rsync", "stat", "tail", "tar", "tee"]
+    + ["touch", "trash", "trash-put", "tree", "truncate", "unlink", "wc"]
 )
 
 _ASSIGNMENT = re.compile(r"\w+\+?=.*", re.DOTALL)
@@ -563,24 +563,26 @@ def _changes_the_start_at_login(words: Words) -> bool:
     return _arguments(words)[:2] in (["service", "install"], ["service", "uninstall"])
 
 
-def _updates_jarvia(words: Words) -> bool:
-    if words[0] not in {"jarvia", "jarvia.cli"}:
+def _may_update_jarvia(words: Words) -> bool:
+    arguments = _arguments(words)
+    if words[0] not in {"jarvia", "jarvia.cli"} or arguments[:1] != ["update"]:
         return False
-    return _arguments(words)[:2] in (["update", "now"], ["update", "install"])
+    # The action can also come from a variable or from `xargs`, where the guard cannot see it.
+    return arguments[1:2] != ["status"]
 
 
 def _may_change_a_setting(words: Words) -> bool:
     arguments = _arguments(words)
     if words[0] not in {"jarvia", "jarvia.cli"} or arguments[:1] != ["settings"]:
         return False
-    # The action can also come from a variable or from `xargs`, where the guard cannot see it.
+    # The action can be hidden here too.
     return arguments[1:2] not in (["get"], ["list"])
 
 
 _CONFIRM_CHECKS: tuple[Callable[[Words], bool], ...] = (
     _may_change_a_setting,
     _changes_the_start_at_login,
-    _updates_jarvia,
+    _may_update_jarvia,
     _is_risky_program,
     _changes_packages,
     _changes_services,

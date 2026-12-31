@@ -17,10 +17,20 @@ def switch_to(layout: Layout, name: str) -> None:
     old_name = linked_version(layout.current)
     if old_name == name:
         return
-    if old_name is not None:
+    if old_name is not None and not _previous_is_safer_than(layout, old_name):
         _point(layout, layout.previous, old_name)
     _point(layout, layout.current, name)
     _remove_old_versions(layout)
+
+
+def _previous_is_safer_than(layout: Layout, old_name: str) -> bool:
+    """Say whether `previous` is known to start and the version that is replaced now is not."""
+    previous_name = linked_version(layout.previous)
+    return (
+        previous_name is not None
+        and layout.is_healthy(previous_name)
+        and not layout.is_healthy(old_name)
+    )
 
 
 def write_launcher(layout: Layout) -> None:
@@ -34,7 +44,7 @@ def write_launcher(layout: Layout) -> None:
 
 def mark_healthy(layout: Layout, name: str) -> None:
     """Tell the launcher that this version starts, so that it stays."""
-    (layout.version_folder(name) / "healthy").touch()
+    layout.healthy_marker(name).touch()
 
 
 def report_rollback(layout: Layout, helper_folder: Path) -> None:
