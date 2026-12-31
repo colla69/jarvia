@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Protocol
 
 from jarvia import __version__
+from jarvia.abilities import plugin_folder
 from jarvia.announcer import Announcer
 from jarvia.character import character_prompt
 from jarvia.claude_brain import ClaudeBrain
@@ -35,7 +36,13 @@ def create_claude_brain(config: Config) -> ClaudeBrain:
     return ClaudeBrain(
         config.brain.folder,
         config.brain.command,
-        ("--settings", settings_with_guard(config.brain.folder), *config.brain.extra_args),
+        (
+            "--settings",
+            settings_with_guard(config.brain.folder),
+            "--plugin-dir",
+            str(plugin_folder()),
+            *config.brain.extra_args,
+        ),
         system_prompt=character_prompt(config.character.name, config.character.address),
     )
 

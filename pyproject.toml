@@ -21,7 +21,12 @@ jarvia = "jarvia.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-jarvia = ["helper_template/*"]
+jarvia = [
+    "helper_template/*",
+    "helper_template/routines/*",
+    "plugin/.claude-plugin/plugin.json",
+    "plugin/skills/*/SKILL.md",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

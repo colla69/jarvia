@@ -6,6 +6,7 @@ import pytest
 
 from fakes import FakeBrain, FakeNoticeSource
 from jarvia import __version__
+from jarvia.abilities import plugin_folder
 from jarvia.character import character_prompt
 from jarvia.cli import main
 from jarvia.config import EXAMPLE_CONFIG
@@ -70,7 +71,8 @@ def test_chat_passes_the_settings_to_the_claude_command(
     start = json.loads(report_path.read_text().splitlines()[0])
     assert start["folder"] == str(tmp_path.resolve())
     guard_arguments = ["--settings", settings_with_guard(tmp_path)]
-    assert start["arguments"][-3:] == [*guard_arguments, "--made-up"]
+    plugin_arguments = ["--plugin-dir", str(plugin_folder())]
+    assert start["arguments"][-5:] == [*guard_arguments, *plugin_arguments, "--made-up"]
 
 
 def test_chat_hands_the_character_to_the_brain_factory(config_path, tmp_path, monkeypatch):

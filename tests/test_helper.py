@@ -27,10 +27,11 @@ def test_a_new_folder_holds_the_template_files(folder):
         "projects.txt",
         "allowed-actions.txt",
         ".gitignore",
+        "routines",
     }
     assert (folder / ".gitignore").read_text() == "sessions/\n"
     template = resources.files("jarvia") / "helper_template"
-    for name in ["CLAUDE.md", "logbook.md", "projects.txt"]:
+    for name in ["CLAUDE.md", "logbook.md", "projects.txt", "routines/README.md"]:
         assert (folder / name).read_text() == (template / name).read_text()
 
 

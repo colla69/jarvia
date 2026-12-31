@@ -30,6 +30,19 @@ allow that with a line in `allowed-actions.txt`. The guard also covers a folder 
 before. If that folder has no `allowed-actions.txt`, you can create the file. A `--settings`
 argument in your `extra_args` can switch the guard off, so do not use one there.
 
+### What the helper can do
+
+Jarvia hands its abilities to Claude Code as a plugin at each start, so a new version of
+Jarvia brings new abilities to every helper folder.
+
+| Ability | Say, for example |
+|---|---|
+| Name the running sessions and message them | "Which sessions are running?" |
+| Give a short status | "What's up?" |
+| Run a routine, a named list of steps in `routines/` of the helper folder | "What routines do you know?" |
+
+A folder that existed before has no `routines/` until you ask for the first routine.
+
 ### Settings
 
 Jarvia needs no config file. To change a setting, write it to
