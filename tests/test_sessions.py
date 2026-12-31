@@ -12,6 +12,8 @@ from jarvia.sessions import (
     NoProjectFolders,
     ProjectNotFound,
     SessionAlreadyRunning,
+    SessionEndedAtOnce,
+    SessionError,
     UnknownSession,
     find_project,
     open_session,
@@ -49,6 +51,7 @@ def staying_alive(fake_claude, monkeypatch, tmp_path):
     report_path = tmp_path / "report.jsonl"
     monkeypatch.setenv("FAKE_CLAUDE_REPORT", str(report_path))
     monkeypatch.setenv("FAKE_CLAUDE_IGNORES_CLOSED_STDIN", "1")
+    monkeypatch.setattr("jarvia.sessions.STARTUP_WAIT_SECONDS", 0.1)
     yield report_path
     for pid_file in tmp_path.glob("helper/sessions/*.pid"):
         _end(int(pid_file.read_text()))
@@ -133,6 +136,24 @@ def test_the_tilde_in_projects_txt_means_the_home_folder(tmp_path, helper_folder
     assert find_project("recipe box", helper_folder) == tmp_path / "code" / "recipe-box"
 
 
+def test_a_folder_of_an_unknown_user_is_skipped(projects, helper_folder):
+    projects_file = helper_folder / "projects.txt"
+    projects_file.write_text(f"~made-up-user\n{projects['work']}\n")
+
+    assert find_project("makeMyTaxes", helper_folder) == projects["work"] / "makeMyTaxes"
+
+
+def test_a_projects_file_that_is_not_utf_8_is_a_session_error(helper_folder):
+    (helper_folder / "projects.txt").write_bytes(b"/made-up/caf\xe9\n")
+
+    with pytest.raises(SessionError) as error_info:
+        find_project("anything", helper_folder)
+
+    assert str(error_info.value) == (
+        "I cannot read projects.txt in the helper folder. Save it as UTF-8 text."
+    )
+
+
 @pytest.mark.parametrize("content", [None, "", "# only a comment\n\n"])
 def test_without_project_folders_the_message_says_where_to_add_them(content, helper_folder):
     if content is not None:
@@ -184,6 +205,43 @@ def test_a_running_session_is_not_started_again(
 
     assert str(error_info.value) == "makeMyTaxes"
     assert len(staying_alive.read_text().splitlines()) == 1
+
+
+def _claude_that_ends_at_once(folder, shell_line):
+    command = folder / "ending-claude"
+    command.write_text(f"#!/bin/sh\n{shell_line}\n")
+    command.chmod(0o755)
+    return str(command)
+
+
+def test_open_of_a_session_that_ends_at_once_gives_the_reason_and_keeps_the_log(
+    projects, helper_folder, tmp_path
+):
+    command = _claude_that_ends_at_once(
+        tmp_path, "echo 'made-up start'; echo 'Made-up trust problem' >&2; exit 1"
+    )
+
+    with pytest.raises(SessionEndedAtOnce) as error_info:
+        open_session("make my taxes", helper_folder, command)
+
+    assert str(error_info.value) == (
+        "The session in makeMyTaxes ended at once: Made-up trust problem"
+    )
+    assert running_sessions(helper_folder) == []
+    sessions = helper_folder / "sessions"
+    assert not (sessions / "makeMyTaxes.pid").exists()
+    assert "Made-up trust problem" in (sessions / "makeMyTaxes.log").read_text()
+
+
+def test_the_reason_never_comes_from_an_earlier_start(projects, helper_folder, tmp_path):
+    (helper_folder / "sessions").mkdir()
+    (helper_folder / "sessions" / "makeMyTaxes.log").write_text("old problem\n")
+    command = _claude_that_ends_at_once(tmp_path, "exit 1")
+
+    with pytest.raises(SessionEndedAtOnce) as error_info:
+        open_session("makeMyTaxes", helper_folder, command)
+
+    assert str(error_info.value) == "The session in makeMyTaxes ended at once: it gave no reason"
 
 
 def test_open_of_an_unknown_project_starts_nothing(projects, helper_folder, fake_claude):

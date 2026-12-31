@@ -271,6 +271,7 @@ def session_config(config_path, tmp_path, fake_claude, monkeypatch):
     (helper / "projects.txt").write_text(f"{tmp_path / 'work'}\n")
     config_path.write_text(f'[brain]\nfolder = "{helper}"\ncommand = "{fake_claude}"\n')
     monkeypatch.setenv("FAKE_CLAUDE_IGNORES_CLOSED_STDIN", "1")
+    monkeypatch.setattr("jarvia.sessions.STARTUP_WAIT_SECONDS", 0.1)
     yield helper
     for pid_file in (helper / "sessions").glob("*.pid"):
         pid = int(pid_file.read_text())
@@ -283,6 +284,23 @@ def test_session_open_prints_the_line_to_say(session_config, capsys):
 
     assert capsys.readouterr().out == "Opened a session in makeMyTaxes.\n"
     assert (session_config / "sessions" / "makeMyTaxes.pid").exists()
+
+
+def test_session_open_fails_when_the_session_ends_at_once(
+    session_config, config_path, tmp_path, monkeypatch, capsys
+):
+    command = tmp_path / "ending-claude"
+    command.write_text("#!/bin/sh\necho 'Made-up trust problem' >&2\nexit 1\n")
+    command.chmod(0o755)
+    config_path.write_text(f'[brain]\nfolder = "{session_config}"\ncommand = "{command}"\n')
+    monkeypatch.setattr("jarvia.sessions.STARTUP_WAIT_SECONDS", 5)
+
+    assert main(["session", "open", "makeMyTaxes"]) == 1
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == "The session in makeMyTaxes ended at once: Made-up trust problem\n"
+    assert not (session_config / "sessions" / "makeMyTaxes.pid").exists()
 
 
 def test_session_open_of_a_running_session_says_so_and_succeeds(session_config, capsys):

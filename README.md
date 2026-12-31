@@ -52,7 +52,8 @@ you before each action in the usual way. Its output goes to `sessions/<project>.
 helper folder. You can also run `jarvia session open <project>`, `jarvia session list` and
 `jarvia session stop <project>` yourself. Remote Control asks once whether to turn it on,
 and whether you trust a folder. Answer both by running `claude remote-control` once in the
-project folder yourself.
+project folder yourself. If a session ends within a few seconds of its start, Jarvia tells
+you the last line of its log.
 
 ### Settings
 

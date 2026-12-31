@@ -12,9 +12,14 @@ import subprocess
 from pathlib import Path
 
 from jarvia.claude_brain import environment_without_credentials
-from jarvia.guard import PROJECTS_FILE_NAME, SESSIONS_FOLDER_NAME
+from jarvia.guard import SESSIONS_FOLDER_NAME
 
+PROJECTS_FILE_NAME = "projects.txt"
 CLOSEST_NAMES_TO_SHOW = 5
+
+# Without a trusted folder or an answer to its first questions, `claude remote-control` ends
+# right after its start. A session that still runs after this time counts as open.
+STARTUP_WAIT_SECONDS = 5
 
 # A spoken name has spaces where a folder name may have a dash, an underscore or nothing.
 _IGNORED_IN_NAMES = str.maketrans("", "", " -_")
@@ -30,6 +35,11 @@ class NoProjectFolders(SessionError):
             "I do not know your project folders yet. "
             f"Add them to {PROJECTS_FILE_NAME} in the helper folder."
         )
+
+
+class SessionEndedAtOnce(SessionError):
+    def __init__(self, session_name: str, reason: str) -> None:
+        super().__init__(f"The session in {session_name} ended at once: {reason}")
 
 
 class ProjectNotFound(SessionError):
@@ -70,7 +80,9 @@ def open_session(name: str, helper_folder: Path, command: str) -> str:
         raise SessionAlreadyRunning(project.name)
     sessions_folder = helper_folder / SESSIONS_FOLDER_NAME
     sessions_folder.mkdir(exist_ok=True)
-    with (sessions_folder / f"{project.name}.log").open("ab") as log:
+    log_path = sessions_folder / f"{project.name}.log"
+    with log_path.open("ab") as log:
+        start_of_output = log.tell()
         process = subprocess.Popen(
             [command, "remote-control", "--name", project.name],
             cwd=project,
@@ -80,7 +92,13 @@ def open_session(name: str, helper_folder: Path, command: str) -> str:
             stderr=log,
             start_new_session=True,
         )
-    _pid_file(helper_folder, project.name).write_text(f"{process.pid}\n")
+    # Written before the wait, so that the session is known even if Jarvia ends meanwhile.
+    pid_file = _pid_file(helper_folder, project.name)
+    pid_file.write_text(f"{process.pid}\n")
+    if _ends_within(process, STARTUP_WAIT_SECONDS):
+        # The log stays: it holds the whole reason.
+        pid_file.unlink(missing_ok=True)
+        raise SessionEndedAtOnce(project.name, _last_line(log_path, start_of_output))
     return project.name
 
 
@@ -115,6 +133,21 @@ def stop_session(name: str, helper_folder: Path) -> str:
     return matches[0]
 
 
+def _ends_within(process: subprocess.Popen, seconds: float) -> bool:
+    try:
+        process.wait(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        return False
+    return True
+
+
+def _last_line(log_path: Path, start_of_output: int) -> str:
+    """The last line with text that the session wrote after `start_of_output`."""
+    output = log_path.read_bytes()[start_of_output:].decode("utf-8", errors="replace")
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    return lines[-1] if lines else "it gave no reason"
+
+
 def _projects(helper_folder: Path) -> list[Path]:
     projects = []
     for parent in _project_parent_folders(helper_folder):
@@ -134,8 +167,13 @@ def _project_parent_folders(helper_folder: Path) -> list[Path]:
         text = (helper_folder / PROJECTS_FILE_NAME).read_text(encoding="utf-8")
     except FileNotFoundError:
         return []
+    except UnicodeDecodeError as error:
+        raise SessionError(
+            f"I cannot read {PROJECTS_FILE_NAME} in the helper folder. Save it as UTF-8 text."
+        ) from error
     lines = [line.strip() for line in text.splitlines()]
-    return [Path(line).expanduser() for line in lines if line and not line.startswith("#")]
+    # os.path.expanduser never raises for an unknown "~user", but Path.expanduser does.
+    return [Path(os.path.expanduser(line)) for line in lines if line and not line.startswith("#")]
 
 
 def _same_name(folder_name: str, spoken_name: str) -> bool:
