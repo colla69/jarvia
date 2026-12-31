@@ -79,7 +79,7 @@ def settings_with_account(settings_text: str, account: MailAccount) -> str:
         section += f"imap_host = {json.dumps(account.imap_host)}\n"
     separator = "" if settings_text.endswith("\n") or not settings_text else "\n"
     new_text = settings_text + separator + section
-    if _account_names(new_text) is None:
+    if not _is_usable(new_text):
         raise AccountError(
             "The account cannot be written into the settings, because they hold the mail "
             "accounts in another form. Write the section by hand:" + section
@@ -90,7 +90,8 @@ def settings_with_account(settings_text: str, account: MailAccount) -> str:
 def settings_without_account(settings_text: str, name: str) -> str:
     """The text of the settings file without the section of the account.
 
-    Raise `AccountError` if the section is not where `jarvia mail add` writes it.
+    Raise `AccountError` if the section is not where `jarvia mail add` writes it, or if any
+    other setting would change.
     """
     header = f"[mail.accounts.{name}]"
     kept_lines = []
@@ -101,18 +102,29 @@ def settings_without_account(settings_text: str, name: str) -> str:
             is_in_section = stripped == header
             if is_in_section:
                 continue
-        elif stripped.startswith("#"):
-            # A comment of the owner, perhaps about the next section. `add` writes none.
-            is_in_section = False
-        if not is_in_section or not stripped:
+        # Comments of the owner stay, since the last ones can be about the next section.
+        if not is_in_section or not stripped or stripped.startswith("#"):
             kept_lines.append(line)
     new_text = "".join(kept_lines)
-    names = _account_names(new_text)
-    if names is None or name in names:
+    if not _differs_only_by_account(settings_text, new_text, name):
         raise AccountError(
             f"The settings hold the account {name} in another form. Remove it there by hand."
         )
     return new_text
+
+
+def _differs_only_by_account(old_text: str, new_text: str, name: str) -> bool:
+    """Whether the new settings are the old ones with exactly this account taken out."""
+    try:
+        old_tables = tomllib.loads(old_text)
+        new_tables = tomllib.loads(new_text)
+    except tomllib.TOMLDecodeError:
+        return False
+    # The sections around the account can disappear together with the last account.
+    for tables in (old_tables, new_tables):
+        tables.setdefault(mail_settings.SECTION, {}).setdefault("accounts", {})
+    old_tables[mail_settings.SECTION]["accounts"].pop(name, None)
+    return new_tables == old_tables
 
 
 def read_settings_text(path: Path) -> str:
@@ -131,11 +143,10 @@ def write_settings_text(path: Path, text: str) -> None:
         raise AccountError(f"{path} cannot be written: {error.strerror}") from error
 
 
-def _account_names(settings_text: str) -> set[str] | None:
-    """The names of the accounts in the text, or None if it is not valid settings for mail."""
+def _is_usable(settings_text: str) -> bool:
+    """Whether the text is valid TOML with valid settings for mail."""
     try:
-        table = tomllib.loads(settings_text).get(mail_settings.SECTION, {})
-        config = mail_settings.from_table(table)
+        mail_settings.from_table(tomllib.loads(settings_text).get(mail_settings.SECTION, {}))
     except (tomllib.TOMLDecodeError, ConfigError, AttributeError):
-        return None
-    return {account.name for account in config.accounts}
+        return False
+    return True

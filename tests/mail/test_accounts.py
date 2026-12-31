@@ -99,6 +99,37 @@ def test_removing_an_account_keeps_the_comments_of_the_owner():
     assert "private" not in text
 
 
+@pytest.mark.parametrize(
+    "section_above",
+    [
+        '[character]\naddress = "captain"\n',
+        '[mail.accounts.private]\naddress = "x@example.com"\n',
+    ],
+)
+def test_removing_an_account_removes_its_keys_after_a_comment(section_above):
+    section = (
+        "\n[mail.accounts.work]\n"
+        'address = "w@example.com"\n'
+        "# the server of my work\n"
+        'imap_host = "imap.example.com"\n'
+    )
+
+    text = settings_without_account(section_above + section, "work")
+
+    assert tomllib.loads(text) == tomllib.loads(section_above)
+    assert "# the server of my work" in text
+
+
+def test_an_account_is_not_removed_if_other_settings_would_change():
+    settings_text = (
+        '[character]\naddress = """\n[mail.accounts.work]\n[captain]"""\n'
+        '\n[mail.accounts.work]\naddress = "w@example.com"\n'
+    )
+
+    with pytest.raises(AccountError, match="by hand"):
+        settings_without_account(settings_text, "work")
+
+
 def test_an_account_in_another_form_is_not_removed():
     with pytest.raises(AccountError, match="by hand"):
         settings_without_account(
