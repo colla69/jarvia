@@ -12,6 +12,7 @@ from jarvia.announcer import Announcer
 from jarvia.character import character_prompt
 from jarvia.claude_brain import ClaudeBrain
 from jarvia.commands._dependencies import BrainFactory
+from jarvia.commands._reading import reading_books
 from jarvia.commands._start import load_settings
 from jarvia.config import (
     EXIT_CONFIG_ERROR,
@@ -31,6 +32,7 @@ from jarvia.settings._example import example_config
 from jarvia.settings.brain import BrainConfig
 from jarvia.settings.character import CharacterConfig
 from jarvia.settings.conversation import ConversationConfig
+from jarvia.settings.library import LibraryConfig
 from jarvia.settings.watch import WatchConfig
 
 EXIT_HELPER_ERROR = 2
@@ -99,25 +101,31 @@ def converse(
     *,
     on_brain_failure: Callable[[], None] | None = None,
 ) -> None:
-    """The conversation of `chat` and of `run`, with the brain, the notices and the guard.
+    """The conversation of `chat` and of `run`, with the brain, notices, books and the guard.
 
     `on_brain_failure` is called each time the brain raises an error.
     """
     folder = helper_folder()
+    library_folder = config.section(LibraryConfig).folder
     speaking = threading.Lock()
     with (
         contextlib.closing(create_brain(config)) as brain,
-        _announcing_notices(config, brain, speaker, speaking),
+        reading_books(library_folder, folder, speaker, speaking) as reading,
+        _announcing_notices(config, brain, reading.speaker, speaking),
     ):
+        reported_brain = (
+            brain if on_brain_failure is None else _FailureReportingBrain(brain, on_brain_failure)
+        )
         run_conversation(
             listener,
-            brain if on_brain_failure is None else _FailureReportingBrain(brain, on_brain_failure),
-            speaker,
+            reading.interrupting(reported_brain),
+            reading.speaker,
             acknowledge_after=config.section(ConversationConfig).acknowledge_after_seconds,
             acknowledgement=f"One moment, {config.section(CharacterConfig).address}.",
             speaking=speaking,
             opening=SURVEY_REQUEST if needs_survey(folder) else None,
             record_utterance=_utterance_recorder(folder),
+            reflexes=reading.reflexes,
         )
 
 
