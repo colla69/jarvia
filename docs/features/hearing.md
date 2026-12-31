@@ -34,24 +34,13 @@ a processor with AVX2. Without AVX2, the system ends the whole process with "ill
 when the model loads. So Jarvia looks for `avx2` in `/proc/cpuinfo` before it fetches or loads a
 model, and stops with a clear error if it is missing.
 
-In that case, build the package on this machine. You need a C++ compiler and CMake. Run this with
-the `python` that runs Jarvia; the error shows its full path:
-
-```sh
-python -m pip install --force-reinstall --no-deps --no-binary pywhispercpp pywhispercpp
-```
-
-To use a graphics card, put `GGML_VULKAN=1` before the command. If you built the package before
-without it, add `--no-cache-dir`, or `pip` takes the old build again. Jarvia accepts a package that
-was built on the machine, with or without AVX2.
-
-`jarvia update` installs each new version into a new environment, with the ready-made package again.
-To make `pip` always build this package, add this to `~/.config/pip/pip.conf`:
-
-```ini
-[install]
-no-binary = pywhispercpp
-```
+In that case, run `jarvia engine build` once on this machine. It needs a C++ compiler and CMake,
+builds the package into `wheels/` in the helper folder, and installs it. Each later update installs
+the same package into its new environment, so you build it only once. The build uses one core,
+because an old processor gets too hot on more; `--cores N` lets it use more. On Linux, the build
+keeps to the first N cores. `--graphics-card` builds for a graphics card through Vulkan, which
+needs the Vulkan and SPIR-V headers, for example the packages `vulkan-headers` and `spirv-headers`.
+`jarvia engine status` tells whether a built package is kept and which one is installed.
 
 **Whisper is slow.** On an old processor without a graphics card, `small` needed minutes for seven
 seconds of sound. Choose a smaller model there, such as `base`. Jarvia logs at the level INFO how

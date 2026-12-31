@@ -19,7 +19,7 @@ def machine(tmp_path, monkeypatch):
         cpu_info_file = tmp_path / "cpuinfo"
         cpu_info_file.write_text(f"processor\t: 0\nflags\t\t: {flags}\n")
         monkeypatch.setattr(whisper_processor, "CPU_INFO_FILE", cpu_info_file)
-        monkeypatch.setattr(whisper_processor, "_wheel_description", lambda: wheel)
+        monkeypatch.setattr(whisper_processor, "wheel_description", lambda: wheel)
         monkeypatch.setattr(sys, "platform", system)
         monkeypatch.setattr(platform, "machine", lambda: processor)
 
@@ -34,9 +34,9 @@ def test_the_ready_made_package_is_refused_without_avx2(machine):
 
     message = str(refusal.value)
     assert "AVX2" in message
-    assert f"{sys.executable} -m pip install" in message
-    assert "--no-binary pywhispercpp pywhispercpp" in message
-    assert "GGML_VULKAN=1" in message
+    assert 'Run "jarvia engine build" once on this machine.' in message
+    assert "Add --graphics-card to use a graphics card." in message
+    assert "pip install" not in message
 
 
 @pytest.mark.parametrize(
@@ -56,4 +56,4 @@ def test_whisper_may_run_everywhere_else(machine, other_machine):
 
 
 def test_the_installed_package_describes_its_wheel():
-    assert "Tag:" in whisper_processor._wheel_description()
+    assert "Tag:" in whisper_processor.wheel_description()

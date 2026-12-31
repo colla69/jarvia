@@ -14,6 +14,7 @@ from pathlib import Path
 from jarvia.helper import environment_without_git_settings
 from jarvia.update import BuildFailed, UpdateError
 from jarvia.update.layout import VERSION_NAME_LENGTH, Layout
+from jarvia.voice.engine_build import EngineBuildFailed, built_wheel, install_wheel
 
 RunCommand = Callable[[list[str]], subprocess.CompletedProcess[str]]
 
@@ -51,16 +52,25 @@ class Builder:
     """Builds versions from one branch of one repository.
 
     Example:
-        builder = Builder(installed_layout(), "https://example.com/jarvia.git", "dev")
+        builder = Builder(
+            installed_layout(), "https://example.com/jarvia.git", "dev", Path("~/jarvia/wheels")
+        )
         name = builder.build_newest()
     """
 
     def __init__(
-        self, layout: Layout, repository: str, branch: str, run_command: RunCommand = run_command
+        self,
+        layout: Layout,
+        repository: str,
+        branch: str,
+        wheels_folder: Path,
+        run_command: RunCommand = run_command,
     ) -> None:
         self._layout = layout
         self._repository = repository
         self._branch = branch
+        # A speech-to-text package that the owner built here goes into each new version.
+        self._wheels_folder = wheels_folder
         self._run_command = run_command
 
     def build_newest(self) -> str:
@@ -137,10 +147,20 @@ class Builder:
         self._run_checked(
             [sys.executable, "-P", "-m", "venv", str(venv)], "Creating the Python environment"
         )
-        pip = [str(venv / "bin" / "python"), "-P", "-m", "pip"]
+        python = str(venv / "bin" / "python")
+        pip = [python, "-P", "-m", "pip"]
         self._run_checked(
             [*pip, "install", "--quiet", "--disable-pip-version-check", str(folder)], "pip install"
         )
+        wheel = built_wheel(self._wheels_folder)
+        if wheel is None:
+            return
+        try:
+            install_wheel(python, wheel, self._run)
+        except EngineBuildFailed as error:
+            raise UpdateError(
+                f"Installing the built speech-to-text engine failed: {error}"
+            ) from error
 
     def _check(self, folder: Path, name: str) -> None:
         completed = self._run([str(folder / "venv" / "bin" / "jarvia"), "selfcheck"])

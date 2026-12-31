@@ -23,16 +23,20 @@ def ensure_processor_runs_whisper() -> None:
         return
     if "avx2" in CPU_INFO_FILE.read_text(encoding="utf-8").split():
         return
-    if _READY_MADE_TAG not in _wheel_description():
+    if not installed_package_is_ready_made():
         return
     raise TranscriberError(
         "The processor of this machine has no AVX2, and the ready-made pywhispercpp package "
-        "needs it. Build the package on this machine: "
-        f"{sys.executable} -m pip install --force-reinstall --no-deps "
-        "--no-binary pywhispercpp pywhispercpp "
-        "(put GGML_VULKAN=1 before the command to use a graphics card)"
+        'needs it. Run "jarvia engine build" once on this machine. '
+        "Add --graphics-card to use a graphics card."
     )
 
 
-def _wheel_description() -> str:
+def installed_package_is_ready_made() -> bool:
+    """Whether the installed pywhispercpp was built for many machines, and not on this one."""
+    return _READY_MADE_TAG in wheel_description()
+
+
+def wheel_description() -> str:
+    """The WHEEL file of the installed pywhispercpp. Raise `PackageNotFoundError` without it."""
     return importlib.metadata.distribution("pywhispercpp").read_text("WHEEL") or ""

@@ -14,6 +14,7 @@ from jarvia.update import UpdateError
 from jarvia.update.builder import MOST_SUBJECT_LINES, Builder, run_command
 from jarvia.update.layout import Layout, installed_layout, linked_version
 from jarvia.update.switch import switch_to, write_launcher
+from jarvia.voice.engine_build import wheels_folder
 
 EXIT_UPDATE_ERROR = 1
 
@@ -92,7 +93,7 @@ def _builder(layout: Layout) -> Builder:
     # This also creates a missing helper folder. If `install/` came first, the folder would
     # exist, and Jarvia would never write its template there.
     settings = load_settings().section(UpdateConfig)
-    return Builder(layout, settings.repository, settings.branch, run_command)
+    return Builder(layout, settings.repository, settings.branch, wheels_folder(), run_command)
 
 
 def _status_line(layout: Layout) -> str:

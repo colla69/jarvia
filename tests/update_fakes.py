@@ -56,7 +56,7 @@ class FakeTools:
         self.failing = {}
 
     def fail(self, step, problem):
-        """Let "venv", "pip" or "selfcheck" fail with this text."""
+        """Let "venv", "pip", "engine" or "selfcheck" fail with this text."""
         self.failing[step] = problem
 
     def steps(self):
@@ -89,4 +89,6 @@ def _step(command):
         return "git"
     if command[-1] == "selfcheck":
         return "selfcheck"
+    if command[-1].endswith(".whl"):
+        return "engine"
     return "pip" if "pip" in command else "venv"

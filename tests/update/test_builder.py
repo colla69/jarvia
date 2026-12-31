@@ -21,8 +21,8 @@ def tools():
 
 
 @pytest.fixture
-def builder(layout, remote, tools):
-    return Builder(layout, str(remote.folder), "dev", tools.run)
+def builder(layout, remote, wheels_folder, tools):
+    return Builder(layout, str(remote.folder), "dev", wheels_folder, tools.run)
 
 
 def test_a_new_commit_gets_its_own_folder_and_is_checked(builder, layout, remote, tools):
@@ -128,22 +128,27 @@ def test_a_half_made_version_is_built_anew(builder, layout, remote):
     assert layout.is_built(name)
 
 
-def test_a_missing_repository_or_branch_is_an_error(layout, remote, tools, tmp_path):
+def test_a_missing_repository_or_branch_is_an_error(
+    layout, remote, wheels_folder, tools, tmp_path
+):
     remote.commit("feat: speak")
 
     for repository, branch in [(tmp_path / "missing", "dev"), (remote.folder, "missing")]:
         with pytest.raises(UpdateError, match="^git fetch failed: ") as error_info:
-            Builder(layout, str(repository), branch, tools.run).build_newest()
+            Builder(layout, str(repository), branch, wheels_folder, tools.run).build_newest()
         assert not isinstance(error_info.value, BuildFailed)
 
 
-def test_a_branch_without_common_history_replaces_the_old_one(builder, layout, tmp_path, tools):
+def test_a_branch_without_common_history_replaces_the_old_one(
+    builder, layout, wheels_folder, tmp_path, tools
+):
     other_remote = Remote(tmp_path / "other")
     name = other_remote.commit("feat: start again")
     Remote(tmp_path / "first").commit("feat: speak")
-    Builder(layout, str(tmp_path / "first"), "dev", tools.run).build_newest()
+    Builder(layout, str(tmp_path / "first"), "dev", wheels_folder, tools.run).build_newest()
 
-    assert Builder(layout, str(other_remote.folder), "dev", tools.run).build_newest() == name
+    other_builder = Builder(layout, str(other_remote.folder), "dev", wheels_folder, tools.run)
+    assert other_builder.build_newest() == name
 
 
 def test_the_news_are_the_subject_lines_of_all_new_commits(builder, remote):
@@ -164,12 +169,12 @@ def test_the_news_are_the_subject_lines_of_all_new_commits(builder, remote):
         (subprocess.TimeoutExpired("git", 1), "git took too long"),
     ],
 )
-def test_a_program_that_cannot_run_is_one_line(layout, error, message):
+def test_a_program_that_cannot_run_is_one_line(layout, wheels_folder, error, message):
     def run(command):
         raise error
 
     with pytest.raises(UpdateError, match=message):
-        Builder(layout, "/made-up", "dev", run).build_newest()
+        Builder(layout, "/made-up", "dev", wheels_folder, run).build_newest()
 
 
 def test_the_commands_ask_for_no_login_and_get_no_settings_of_the_owner(monkeypatch):
@@ -183,3 +188,51 @@ def test_the_commands_ask_for_no_login_and_get_no_settings_of_the_owner(monkeypa
     completed = run_command([sys.executable, "-c", script])
 
     assert completed.stdout == "['0', '', '/dev/null', None, None]\n"
+
+
+def test_a_built_engine_goes_into_the_new_version_after_the_normal_install(
+    builder, layout, remote, wheels_folder, tools
+):
+    wheel = wheels_folder / "pywhispercpp-1.3.0-cp312-cp312-linux_x86_64.whl"
+    wheel.write_bytes(b"made up")
+    name = remote.commit("feat: speak")
+
+    builder.build_newest()
+
+    assert tools.steps()[-4:] == ["venv", "pip", "engine", "selfcheck"]
+    python = str(layout.versions / name / "venv" / "bin" / "python")
+    assert tools.commands[-2] == [
+        python,
+        "-P",
+        "-m",
+        "pip",
+        "install",
+        "--force-reinstall",
+        "--no-deps",
+        "--no-index",
+        str(wheel),
+    ]
+
+
+def test_without_a_built_engine_the_ready_made_one_stays(builder, remote, tools):
+    remote.commit("feat: speak")
+
+    builder.build_newest()
+
+    assert "engine" not in tools.steps()
+
+
+def test_a_failing_engine_install_fails_the_update(builder, layout, remote, wheels_folder, tools):
+    (wheels_folder / "pywhispercpp-1.3.0-cp312-cp312-linux_x86_64.whl").write_bytes(b"made up")
+    name = remote.commit("feat: speak")
+    tools.fail("engine", "ERROR: not a valid wheel")
+
+    with pytest.raises(BuildFailed) as error_info:
+        builder.build_newest()
+
+    assert str(error_info.value) == (
+        "Installing the built speech-to-text engine failed: pip failed: ERROR: not a valid wheel"
+    )
+    assert not layout.version_folder(name).exists()
+    # Like a failed pip install: the next update tries this version again.
+    assert name not in layout.failed_names()

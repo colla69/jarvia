@@ -385,10 +385,10 @@ def autostart(monkeypatch):
 
 
 @pytest.fixture
-def old_name(started_watchers, remote, tools, layout, monkeypatch):
+def old_name(started_watchers, remote, tools, layout, wheels_folder, monkeypatch):
     """The name of the installed version that runs. Its commit is the newest one so far."""
     name = remote.commit("feat: speak")
-    Builder(layout, str(remote.folder), "dev", tools.run).build_newest()
+    Builder(layout, str(remote.folder), "dev", wheels_folder, tools.run).build_newest()
     switch_to(layout, name)
     monkeypatch.setattr(_self_update, "running_version", lambda layout: name)
     return name
