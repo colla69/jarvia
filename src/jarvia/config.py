@@ -1,14 +1,19 @@
 """Reads the owner's settings from a TOML file."""
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
 from jarvia.attention import DEFAULT_NAMES, DEFAULT_WINDOW_SECONDS
 from jarvia.character import DEFAULT_ADDRESS, DEFAULT_NAME
+from jarvia.github_watch import DEFAULT_EVERY_SECONDS, DEFAULT_LABELS
 from jarvia.helper import DEFAULT_HELPER_FOLDER
 from jarvia.patience import DEFAULT_ACKNOWLEDGE_AFTER_SECONDS
+
+# Asking GitHub more often would use up the owner's rate limit.
+SHORTEST_WATCH_INTERVAL_SECONDS = 30
 
 EXAMPLE_CONFIG = f"""\
 [brain]
@@ -47,11 +52,19 @@ class ConversationConfig:
 
 
 @dataclass(frozen=True)
+class WatchConfig:
+    repositories: tuple[str, ...]
+    labels: tuple[str, ...]
+    every_seconds: float
+
+
+@dataclass(frozen=True)
 class Config:
     brain: BrainConfig
     character: CharacterConfig
     attention: AttentionConfig
     conversation: ConversationConfig
+    watch: WatchConfig
 
 
 def default_config_path() -> Path:
@@ -63,13 +76,16 @@ def load_config(path: Path) -> Config:
     try:
         sections = _read_toml(path)
         _reject_unknown_keys(
-            sections, known_keys={"brain", "character", "attention", "conversation"}, prefix=""
+            sections,
+            known_keys={"brain", "character", "attention", "conversation", "watch"},
+            prefix="",
         )
         return Config(
             brain=_brain_config(sections.get("brain", {})),
             character=_character_config(sections.get("character", {})),
             attention=_attention_config(sections.get("attention", {})),
             conversation=_conversation_config(sections.get("conversation", {})),
+            watch=_watch_config(sections.get("watch", {})),
         )
     except ConfigError as error:
         raise ConfigError(f"{path}: {error}") from error
@@ -137,21 +153,21 @@ def _attention_config(section: object) -> AttentionConfig:
         raise ConfigError("attention must be a section, written as [attention]")
     _reject_unknown_keys(section, known_keys={"names", "window_seconds"}, prefix="attention.")
     return AttentionConfig(
-        names=_attention_names(section.get("names", list(DEFAULT_NAMES))),
+        names=_non_empty_texts(section.get("names", list(DEFAULT_NAMES)), key="attention.names"),
         window_seconds=_number_of_zero_or_more(
             section.get("window_seconds", DEFAULT_WINDOW_SECONDS), key="attention.window_seconds"
         ),
     )
 
 
-def _attention_names(setting: object) -> tuple[str, ...]:
+def _non_empty_texts(setting: object, key: str) -> tuple[str, ...]:
     if (
         not isinstance(setting, list)
         or not setting
-        or not all(isinstance(name, str) and name.strip() for name in setting)
+        or not all(isinstance(text, str) and text.strip() for text in setting)
     ):
         raise ConfigError(
-            "attention.names must be a list of one or more texts in quotes, none of them empty"
+            f"{key} must be a list of one or more texts in quotes, none of them empty"
         )
     return tuple(setting)
 
@@ -168,11 +184,40 @@ def _conversation_config(section: object) -> ConversationConfig:
     )
 
 
+def _watch_config(section: object) -> WatchConfig:
+    if not isinstance(section, dict):
+        raise ConfigError("watch must be a section, written as [watch]")
+    _reject_unknown_keys(
+        section, known_keys={"repositories", "labels", "every_seconds"}, prefix="watch."
+    )
+    return WatchConfig(
+        repositories=_watch_repositories(section.get("repositories", [])),
+        labels=_non_empty_texts(section.get("labels", list(DEFAULT_LABELS)), key="watch.labels"),
+        every_seconds=_number_of_at_least(
+            SHORTEST_WATCH_INTERVAL_SECONDS,
+            section.get("every_seconds", DEFAULT_EVERY_SECONDS),
+            key="watch.every_seconds",
+        ),
+    )
+
+
+def _watch_repositories(setting: object) -> tuple[str, ...]:
+    if not isinstance(setting, list) or not all(
+        isinstance(name, str) and re.fullmatch(r"[\w.-]+/[\w.-]+", name) for name in setting
+    ):
+        raise ConfigError('watch.repositories must be a list of texts such as "owner/name"')
+    return tuple(setting)
+
+
 def _number_of_zero_or_more(setting: object, key: str) -> float:
-    # In Python, true and false count as numbers too. "Not >= 0" also refuses TOML's nan.
+    return _number_of_at_least(0, setting, key)
+
+
+def _number_of_at_least(minimum: float, setting: object, key: str) -> float:
+    # In Python, true and false count as numbers too. "Not >=" also refuses TOML's nan.
     is_number = isinstance(setting, int | float) and not isinstance(setting, bool)
-    if not is_number or not setting >= 0:
-        raise ConfigError(f"{key} must be a number of 0 or more")
+    if not is_number or not setting >= minimum:
+        raise ConfigError(f"{key} must be a number of {minimum} or more")
     return setting
 
 

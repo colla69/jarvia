@@ -137,6 +137,54 @@ def test_a_wrong_conversation_setting_is_an_error_that_names_the_key(
         load_config(config_path)
 
 
+def test_reads_the_watch(config_path):
+    config_path.write_text(
+        '[watch]\nrepositories = ["ada/engine", "ada/loom.js"]\n'
+        'labels = ["done"]\nevery_seconds = 30\n'
+    )
+
+    watch = load_config(config_path).watch
+
+    assert watch.repositories == ("ada/engine", "ada/loom.js")
+    assert watch.labels == ("done",)
+    assert watch.every_seconds == 30
+
+
+@pytest.mark.parametrize("watch_section", ["", "[watch]\n", "[watch]\nrepositories = []\n"])
+def test_the_watch_has_defaults(config_path, watch_section):
+    config_path.write_text(watch_section)
+
+    watch = load_config(config_path).watch
+
+    assert watch.repositories == ()
+    assert watch.labels == ("on-dev", "needs-input")
+    assert watch.every_seconds == 60
+
+
+@pytest.mark.parametrize(
+    ("watch_line", "problem"),
+    [
+        ("repos = []", "unknown key watch.repos"),
+        ('repositories = "ada/engine"', "watch.repositories must be a list"),
+        ("repositories = [3]", "watch.repositories must be a list"),
+        ('repositories = ["engine"]', "watch.repositories must be a list"),
+        ('repositories = ["https://github.com/ada/engine"]', "watch.repositories must be a list"),
+        ("labels = []", "watch.labels must be a list"),
+        ('labels = "on-dev"', "watch.labels must be a list"),
+        ('labels = [" "]', "watch.labels must be a list"),
+        ("every_seconds = 29", "watch.every_seconds must be a number of 30 or more"),
+        ('every_seconds = "60"', "watch.every_seconds must be a number"),
+        ("every_seconds = true", "watch.every_seconds must be a number"),
+        ("every_seconds = nan", "watch.every_seconds must be a number"),
+    ],
+)
+def test_a_wrong_watch_setting_is_an_error_that_names_the_key(config_path, watch_line, problem):
+    config_path.write_text(f"[watch]\n{watch_line}\n")
+
+    with pytest.raises(ConfigError, match=problem):
+        load_config(config_path)
+
+
 def test_expands_the_home_folder(config_path, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     config_path.write_text('[brain]\nfolder = "~/helper"\n')
@@ -183,6 +231,7 @@ def test_a_missing_file_gives_every_setting_its_default(config_path, tmp_path):
         (b'[brain]\nfolder = "/"\nextra_args = [3]\n', "brain.extra_args must be a list of texts"),
         (b'attention = "x"\n[brain]\nfolder = "/"\n', "attention must be a section"),
         (b'conversation = "x"\n[brain]\nfolder = "/"\n', "conversation must be a section"),
+        (b'watch = "x"\n[brain]\nfolder = "/"\n', "watch must be a section"),
         (b'character = "x"\n[brain]\nfolder = "/"\n', "character must be a section"),
         (b'[brain]\nfolder = "/"\n[character]\nnmae = "x"\n', "unknown key character.nmae"),
         (b'[brain]\nfolder = "/"\n[character]\nname = 3\n', "character.name must be a text"),

@@ -13,6 +13,7 @@ from jarvia.character import character_prompt
 from jarvia.cli import main
 from jarvia.config import EXAMPLE_CONFIG
 from jarvia.guard import settings_with_guard
+from jarvia.notices import NoticeInbox
 
 SURVEY_REQUEST = "This is the first start on this machine. Run the survey."
 
@@ -210,32 +211,119 @@ class NoticingBrain(FakeBrain, FakeNoticeSource):
         FakeNoticeSource.__init__(self, notices)
 
 
-@pytest.mark.parametrize("ending", ["end of input", "Ctrl+C"])
-def test_chat_speaks_notices_until_it_ends(config_path, monkeypatch, ending):
-    notice_was_printed = threading.Event()
+def end_the_chat_after_these_lines(monkeypatch, expected_lines, ending="end of input"):
+    """Keep the input open until the chat has printed all these lines, in any order."""
+    everything_was_printed = threading.Event()
 
     class WatchedOutput(io.StringIO):
         def write(self, text):
             written_length = super().write(text)
-            if "The build is done.\n" in self.getvalue():
-                notice_was_printed.set()
+            if set(expected_lines) <= set(self.getvalue().splitlines()):
+                everything_was_printed.set()
             return written_length
 
-    class InputThatWaitsForTheNotice(io.StringIO):
+    class InputThatWaitsForTheLines(io.StringIO):
         def readline(self, *args):
-            assert notice_was_printed.wait(5)
+            assert everything_was_printed.wait(5)
             if ending == "Ctrl+C":
                 raise KeyboardInterrupt
             return ""
 
-    monkeypatch.setattr("sys.stdin", InputThatWaitsForTheNotice())
+    monkeypatch.setattr("sys.stdin", InputThatWaitsForTheLines())
     monkeypatch.setattr("sys.stdout", WatchedOutput())
+
+
+@pytest.mark.parametrize("ending", ["end of input", "Ctrl+C"])
+def test_chat_speaks_notices_until_it_ends(config_path, monkeypatch, ending):
+    end_the_chat_after_these_lines(monkeypatch, ["The build is done."], ending)
     brain = NoticingBrain(["The build is done."])
 
     assert main(["chat"], lambda config: brain) == 0
 
     assert brain.is_closed
     assert "announcer" not in [thread.name for thread in threading.enumerate()]
+
+
+class FakeGitHubWatch(FakeNoticeSource):
+    created: list["FakeGitHubWatch"] = []
+
+    def __init__(self, repositories, labels, every_seconds):
+        super().__init__(["engine: issue 1, Add gears, needs you."])
+        self.settings = (repositories, labels, every_seconds)
+        self.events = []
+        FakeGitHubWatch.created.append(self)
+
+    def start(self):
+        self.events.append("start")
+
+    def stop(self):
+        self.events.append("stop")
+
+
+@pytest.fixture
+def created_watches(monkeypatch):
+    created = []
+    monkeypatch.setattr("jarvia.cli.GitHubWatch", FakeGitHubWatch)
+    monkeypatch.setattr(FakeGitHubWatch, "created", created)
+    return created
+
+
+def test_chat_speaks_the_notices_of_all_sources_and_logs_them(
+    config_path, tmp_path, monkeypatch, created_watches
+):
+    config_path.write_text(
+        f'[brain]\nfolder = "{tmp_path}"\n'
+        '[watch]\nrepositories = ["ada/engine"]\nlabels = ["done"]\nevery_seconds = 45\n'
+    )
+    assert main(["notify", "hello"]) == 0
+    notices = ["hello", "The build is done.", "engine: issue 1, Add gears, needs you."]
+    end_the_chat_after_these_lines(monkeypatch, notices)
+
+    assert main(["chat"], lambda config: NoticingBrain(["The build is done."])) == 0
+
+    [watch] = created_watches
+    assert watch.settings == (("ada/engine",), ("done",), 45)
+    assert watch.events == ["start", "stop"]
+    logged_lines = (tmp_path / "notices.log").read_text().splitlines()
+    assert sorted(line.split(" ", 2)[2] for line in logged_lines) == sorted(notices)
+
+
+def test_chat_without_repositories_does_not_watch_github(config_path, monkeypatch, created_watches):
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+
+    assert main(["chat"], lambda config: FakeBrain([])) == 0
+
+    assert created_watches == []
+
+
+@pytest.mark.parametrize("arguments", [["The backup is done."], ["The", "backup", "is", "done."]])
+def test_notify_puts_the_text_into_the_inbox(config_path, tmp_path, capsys, arguments):
+    assert main(["notify", *arguments]) == 0
+
+    assert capsys.readouterr() == ("", "")
+    assert NoticeInbox(tmp_path / "notices").next_notice(0) == "The backup is done."
+
+
+def test_notify_uses_the_config_file_named_on_the_command_line(config_path, tmp_path):
+    helper = tmp_path / "other-helper"
+    helper.mkdir()
+    other_path = tmp_path / "other.toml"
+    other_path.write_text(f'[brain]\nfolder = "{helper}"\n')
+
+    assert main(["notify", "hello", "--config", str(other_path)]) == 0
+
+    assert NoticeInbox(helper / "notices").next_notice(0) == "hello"
+
+
+@pytest.mark.parametrize("config_text", ['[brain]\nfolder = "/made-up/helper"\n', "[brain\n"])
+def test_notify_without_a_helper_folder_fails_with_one_line(config_path, capsys, config_text):
+    config_path.write_text(config_text)
+
+    assert main(["notify", "hello"]) == 1
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err.count("\n") == 1
 
 
 def test_chat_without_a_config_starts_the_brain_in_a_new_helper_folder(

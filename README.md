@@ -7,7 +7,8 @@ turns your speech into text on your own machine, hands it to a Claude Code sessi
 speaks the answer. It also speaks up when a job finishes or needs an answer.
 
 **Status: early.** You can type to a Claude Code session and read its short answers. Jarvia
-also prints what the session says by itself, for example when a background job finishes.
+also prints what the session says by itself, for example when a background job finishes, what
+your scripts tell it to say, and which issues on GitHub got a label that you watch.
 Nothing listens or speaks yet. [docs/architecture.md](docs/architecture.md) says what is
 being built.
 
@@ -60,6 +61,7 @@ Jarvia brings new abilities to every helper folder.
 | Name the running sessions and message them | "Which sessions are running?" |
 | Open, list and stop a session with Remote Control in one of your projects | "Open a session in the tax project." |
 | Give a short status | "What's up?" |
+| Repeat what Jarvia said unasked | "What was that?" or "What did I miss?" |
 | Run a routine, a named list of steps in `routines/` of the helper folder | "What routines do you know?" |
 | Look at the machine again and update the notes about it | "Look at this machine again." |
 
@@ -110,6 +112,27 @@ and whether you trust a folder. Answer both by running `claude remote-control` o
 project folder yourself. If a session ends within a few seconds of its start, Jarvia tells
 you the last line of its log.
 
+### Let Jarvia tell you when work is done
+
+A script, a hook or a scheduled job can make a running chat say something:
+
+```
+.venv/bin/jarvia notify "The backup is done."
+```
+
+The command puts the text into `notices/` in the helper folder. If no chat runs, the text
+waits there for the next one. Another program can also write a file there itself: write
+`name.tmp` first, then rename it to `name.txt`. Jarvia says the first 500 characters and
+deletes the file.
+
+Jarvia can also watch repositories on GitHub and say when an issue or an open pull request
+gets a label. Name the repositories under `[watch]` in the settings below. Jarvia asks
+through the `gh` command, so install it and sign in with `gh auth login` first. Jarvia never
+reads your login. It watches the newest 1000 issues of each repository.
+
+Jarvia adds everything it says unasked to `notices.log` in the helper folder. If your helper
+folder existed before, add the lines `notices/` and `notices.log` to its `.gitignore`.
+
 ### Settings
 
 Jarvia needs no config file. To change a setting, write it to
@@ -133,6 +156,11 @@ window_seconds = 20                   # time for a follow-up without the name
 
 [conversation]
 acknowledge_after_seconds = 2.0       # silence before it says "One moment, sir."
+
+[watch]
+repositories = []                     # for example ["ada/engine", "ada/loom"]
+labels = ["on-dev", "needs-input"]    # Jarvia says when an issue gets one of these
+every_seconds = 60                    # how often to ask GitHub, 30 or more
 ```
 
 If `folder` names a folder that exists, Jarvia uses it and never writes its template there.
@@ -141,7 +169,8 @@ If the folder does not exist, Jarvia creates it.
 [docs/character.md](docs/character.md) describes the character. The voice mode will use
 `[attention]` when it exists; `jarvia chat` answers every line.
 
-To use another config file, run `.venv/bin/jarvia chat --config <path>`.
+To use another config file, run `.venv/bin/jarvia chat --config <path>`. Give
+`jarvia notify` the same `--config`, so that it finds the same helper folder.
 
 ## Develop
 
