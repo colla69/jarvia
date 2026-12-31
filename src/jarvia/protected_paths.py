@@ -11,7 +11,12 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 from jarvia.confirmation import STATE_FOLDER_NAME
-from jarvia.helper import ALLOWED_ACTIONS_NAME, BLOCKED_ACTIONS_NAME, CONFIG_NAME
+from jarvia.helper import (
+    ALLOWED_ACTIONS_NAME,
+    BLOCKED_ACTIONS_NAME,
+    CONFIG_NAME,
+    INSTALL_FOLDER_NAME,
+)
 
 _ACTION_FILE_NAMES = (ALLOWED_ACTIONS_NAME, BLOCKED_ACTIONS_NAME)
 # Only the owner changes these files. The helper may read them.
@@ -46,6 +51,11 @@ _STATE_FOLDER = re.compile(
 _ACTION_FILE = re.compile("|".join(map(re.escape, _ACTION_FILE_NAMES)))
 _CLAUDE_FOLDER = re.compile(rf"{_NOT_IN_A_NAME_BEFORE}\.claude(?=/|$|[^\w.-])")
 _SETTINGS_FILE = re.compile(_NOT_IN_A_NAME_BEFORE + re.escape(CONFIG_NAME) + _NOT_IN_A_NAME_AFTER)
+# Only beside a slash. The word alone is nearly always a part of a command or of a sentence.
+_INSTALL_FOLDER = re.compile(
+    rf"{_NOT_IN_A_NAME_BEFORE}{INSTALL_FOLDER_NAME}(?=/)"
+    rf"|(?<=/){INSTALL_FOLDER_NAME}{_NOT_IN_A_NAME_AFTER}(?!\.\w)"
+)
 
 # What the shell could make of a pattern such as `.ss*`.
 _HIDDEN_NAMES = (".ssh", ".gnupg", ".aws", ".env", ".netrc", ".claude", STATE_FOLDER_NAME)
@@ -76,6 +86,7 @@ class ProtectedPaths:
             _SECRET.search(lower_text) is not None
             or _STATE_FOLDER.search(lower_text) is not None
             or self._names_claude_folder(text, folder)
+            or self._names_install_folder(text, folder)
         )
 
     def names_owner_file(self, text: str, folder: Path | None) -> bool:
@@ -85,11 +96,23 @@ class ProtectedPaths:
         )
 
     def may_be_matched_by(self, pattern: str, folder: Path | None) -> bool:
-        """Say whether the shell could turn the pattern into the name of a hidden protected file."""
+        """Say whether the shell could turn the pattern into the name of a protected file.
+
+        This leaves the files of the owner out.
+        """
         return any(
             self.is_named_beside_owner_files(path, folder)
             for path in _possible_paths(pattern, _HIDDEN_NAMES)
-        )
+        ) or self._may_match_install_folder(pattern, folder)
+
+    def is_install_folder(self, word: str, folder: Path | None) -> bool:
+        """Say whether a word that stands for a file is the folder of the installed Jarvia."""
+        name = _BEGINNING_OF_AN_OPTION.sub("", word)
+        return name.casefold() == INSTALL_FOLDER_NAME and self._may_be_install_folder(name, folder)
+
+    def is_in_install_folder(self, path: Path) -> bool:
+        """Say whether this full path is the folder of the installed Jarvia or lies in it."""
+        return path.resolve().is_relative_to(self._install_folder())
 
     def holds(self, path: Path) -> bool:
         """Say whether this path, with its links followed, is protected."""
@@ -111,6 +134,42 @@ class ProtectedPaths:
             if path is None or self.is_in_helper_folder(path):
                 return True
         return f"{self.helper_folder}/.claude".casefold() in text.casefold()
+
+    def _names_install_folder(self, text: str, folder: Path | None) -> bool:
+        """Other projects have an `install` folder too, and only the helper's own is protected."""
+        install_folder = self._install_folder()
+        for name in _INSTALL_FOLDER.finditer(text.casefold()):
+            path = _path_that_ends_with(name, text, folder)
+            if path is None or _may_become(path, install_folder):
+                return True
+        # With a space in the path of the helper folder, the loop sees only the end of the path.
+        own_path = re.escape(f"{self.helper_folder}/{INSTALL_FOLDER_NAME}".casefold())
+        return re.search(own_path + _NOT_IN_A_NAME_AFTER, text.casefold()) is not None
+
+    def _may_match_install_folder(self, pattern: str, folder: Path | None) -> bool:
+        """Say whether the shell could turn a pattern such as `inst*` into the folder's name."""
+        components = pattern.split("/")
+        for index, component in enumerate(components):
+            component_pattern = _REPLACED_BY_THE_SHELL.sub("*", component).casefold()
+            # Without a letter, as in `*`, it means every file, and nearly always something else.
+            has_a_letter = re.search(r"[a-z]", component_pattern) is not None
+            if (
+                has_a_letter
+                and component_pattern != INSTALL_FOLDER_NAME
+                and fnmatchcase(INSTALL_FOLDER_NAME, component_pattern)
+                and self._may_be_install_folder(
+                    "/".join([*components[:index], INSTALL_FOLDER_NAME]), folder
+                )
+            ):
+                return True
+        return False
+
+    def _may_be_install_folder(self, path_text: str, folder: Path | None) -> bool:
+        path = resolved_path(path_text, folder)
+        return path is None or _may_become(path, self._install_folder())
+
+    def _install_folder(self) -> Path:
+        return (self.helper_folder / INSTALL_FOLDER_NAME).resolve()
 
     def _names_settings_file(self, text: str, folder: Path | None) -> bool:
         """Many programs have a `config.toml`, and only the one of the helper is protected."""

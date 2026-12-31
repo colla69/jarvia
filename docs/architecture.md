@@ -40,6 +40,12 @@ contains, and how Jarvia gets to know a machine.
 - **Text first, in the background.** `jarvia run` sits in the tray with a small text
   window, decided on 31 December 2026. The voice comes later and replaces the window.
   The conversation runs in a worker thread; only the Qt main thread touches Qt objects.
+- **An installed copy that can go back.** `jarvia update` keeps finished versions side by side
+  in `install/versions/` of the helper folder, one per commit, each with its own `venv`. The
+  link `current` names the one that runs, so a switch is one rename, and a failed build
+  changes nothing. `launcher.sh` belongs to no version: it goes back to `previous` when a
+  version started twice without writing its `healthy` marker. Jarvia fetches from the public
+  repository without a login, and GitHub never reaches into the machine.
 
 ## Stack
 

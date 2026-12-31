@@ -26,6 +26,7 @@ jarvia = [
     "helper_template/routines/*",
     "plugin/.claude-plugin/plugin.json",
     "plugin/skills/*/SKILL.md",
+    "update/launcher.sh",
 ]
 
 [tool.pytest.ini_options]

@@ -90,6 +90,13 @@ _COMMANDS_THAT_MAY_SHOW_OWNER_FILES = frozenset({"cat", "head", "tail"})
 _READING_COMMANDS = _COMMANDS_THAT_MAY_SHOW_OWNER_FILES | {"du", "echo", "file", "for", "grep"}
 _READING_COMMANDS |= {"ls", "stat", "wc"}
 
+# For these, the word `install` alone names a file. In `pip install x`, it does not.
+_COMMANDS_THAT_TAKE_FILES = frozenset(
+    ["cat", "cd", "chgrp", "chmod", "chown", "cp", "du", "file", "find", "head", "ln", "ls"]
+    + ["mkdir", "mv", "pushd", "rm", "rmdir", "rsync", "stat", "tail", "tar", "tee", "touch"]
+    + ["tree", "truncate", "unlink", "wc"]
+)
+
 _ASSIGNMENT = re.compile(r"\w+\+?=.*", re.DOTALL)
 _PYTHON = re.compile(r"python[\d.]*")
 _VERSIONED_PIP = re.compile(r"pip[\d.]+")
@@ -119,6 +126,8 @@ def judge_command(command: str, rules: Rules, folder: Path | None) -> Answer:
     if _runs_a_download(parts):
         return Answer.NEVER
     folder = _folder_of_the_parts(parts, folder)
+    if folder is not None and rules.paths.is_in_install_folder(folder):
+        return Answer.NEVER
     answer = max(answer, _judge_here_documents(parts, rules, folder))
     return max([answer, *(_judge_part(part, rules, folder) for part in parts)])
 
@@ -273,8 +282,16 @@ def _names_something_protected(
         any(paths.is_named_beside_owner_files(word, folder) for word in part.all_words())
         or any(paths.may_be_matched_by(word, folder) for word in replaced_words)
         or any(paths.names_owner_file(target, folder) for target in targets)
+        or any(paths.is_install_folder(word, folder) for word in _named_files(commands, targets))
         or (not may_show_owner_files and _uses_an_owner_file(part.words, commands, paths, folder))
     )
+
+
+def _named_files(commands: Sequence[Words], targets: Sequence[str]) -> Iterator[str]:
+    yield from targets
+    for program, *arguments in commands:
+        if program in _COMMANDS_THAT_TAKE_FILES:
+            yield from arguments
 
 
 def _uses_an_owner_file(
@@ -537,8 +554,15 @@ def _changes_the_start_at_login(words: Words) -> bool:
     return _arguments(words)[:2] in (["service", "install"], ["service", "uninstall"])
 
 
+def _updates_jarvia(words: Words) -> bool:
+    if words[0] not in {"jarvia", "jarvia.cli"}:
+        return False
+    return _arguments(words)[:2] in (["update", "now"], ["update", "install"])
+
+
 _CONFIRM_CHECKS: tuple[Callable[[Words], bool], ...] = (
     _changes_the_start_at_login,
+    _updates_jarvia,
     _is_risky_program,
     _changes_packages,
     _changes_services,

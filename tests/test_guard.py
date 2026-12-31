@@ -194,6 +194,20 @@ def test_other_tools_are_free(tool_name, paths, helper_folder):
         ("sed -i s/a/b/ ~/made*/{notes.md,config.toml}", "sed -i s/a/b/ ~/x/{a.md,config.toml}"),
         ("sed -i s/a/b/ ~/{x,made*}/{notes.md,config.toml}", None),
         ("cat ~/.config/gh/config.toml", "cat ~/.config/jarvia/config.toml"),
+        ("ls install/", "ls ~/made-up/install/"),
+        ("cat install/versions/failed.txt", "cat install.txt"),
+        ("echo x > install/launcher.sh", "echo x > ~/made-up/install/launcher.sh"),
+        ("echo x > ./install/current/x", "echo x > reinstall/x"),
+        ("rm -rf install", "mkdir installed"),
+        ("mv x INSTALL", "make install"),
+        ("ln -sfn versions/x install/current", "npm install"),
+        ("ls '~/made up helper/install'", "ls '~/made up helper/install.md'"),
+        ("cd install && ls", "cd ~/made-up/install && ls"),
+        ("cd install/versions && rm -rf x", None),
+        ("touch ~/made*/install/x", "touch ~/other*/install/x"),
+        ("rm -rf inst*", "ls *"),
+        ("python3 -c \"open('install/launcher.sh', 'w')\"", "python3 -c \"print('install')\""),
+        ("git -C install/source gc", "git add install.sh"),
         ("jarvia chat", "jarvia notify hello"),
         ("echo $(cat ~/.ssh/id_made_up)", None),
         ("sudo -u made-up env", "sudo-made-up env"),
@@ -282,6 +296,8 @@ def test_what_never_runs(caught, near_but_free, judge_bash):
         ("jarvia session stop made-up", "jarvia session list"),
         ("jarvia service install", "jarvia service status"),
         ("python3 -m jarvia service uninstall", "python3 -m jarvia service status"),
+        ("jarvia update now", "jarvia update status"),
+        ("python3 -m jarvia update install", "python3 -m jarvia update status"),
         ("echo $(date)", "echo $HOME"),
         ("echo `date`", "echo 'date'"),
         ("$tool x", "echo $tool"),
@@ -310,6 +326,36 @@ def test_emptying_a_file_in_the_home_folder_needs_a_yes(caught, near_but_free, m
 
     assert judge("Bash", {"command": caught}, rules, helper_folder) is CONFIRM
     assert judge("Bash", {"command": near_but_free}, rules, helper_folder) is FREE
+
+
+@pytest.mark.parametrize(
+    ("tool_name", "tool_input"),
+    [
+        ("Read", {"file_path": "install/launcher.sh"}),
+        ("Read", {"file_path": "install/versions/0123456789/config.toml"}),
+        ("Write", {"file_path": "install/launcher.sh", "content": "x"}),
+        ("Edit", {"file_path": "install/current/x.py", "old_string": "a", "new_string": "b"}),
+        ("Grep", {"pattern": "x", "path": "install"}),
+        ("Glob", {"pattern": "install/**"}),
+        ("Glob", {"pattern": "inst*/x"}),
+    ],
+)
+def test_no_tool_touches_the_installed_copy(tool_name, tool_input, paths, helper_folder):
+    assert judge(tool_name, tool_input, Rules(paths), helper_folder) is NEVER
+
+
+@pytest.mark.parametrize(
+    ("tool_name", "tool_input"),
+    [
+        ("Read", {"file_path": "/made-up/install/x"}),
+        ("Grep", {"pattern": "install/", "path": "."}),
+        ("Glob", {"pattern": "**/*.md"}),
+        ("Glob", {"pattern": "*/x"}),
+        ("Write", {"file_path": "notes.md", "content": "Never touch install/."}),
+    ],
+)
+def test_tools_may_name_other_install_folders(tool_name, tool_input, paths, helper_folder):
+    assert judge(tool_name, tool_input, Rules(paths), helper_folder) is FREE
 
 
 @pytest.mark.parametrize("separator", [";", "&&", "||", "|", "\n", "&"])

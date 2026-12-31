@@ -15,6 +15,8 @@ DEFAULT_HELPER_FOLDER = "~/jarvia-helper"
 CONFIG_NAME = "config.toml"
 ALLOWED_ACTIONS_NAME = "allowed-actions.txt"
 BLOCKED_ACTIONS_NAME = "blocked-actions.txt"
+# The installed copy of Jarvia, which `jarvia.update` looks after.
+INSTALL_FOLDER_NAME = "install"
 
 # The template holds this file without its dot. With the dot, git would apply it to the template.
 GITIGNORE_TEMPLATE_NAME = "gitignore"
@@ -84,10 +86,23 @@ def _add_what_an_older_helper_lacks(folder: Path) -> None:
         if not blocked_actions.exists():
             template = resources.files("jarvia") / "helper_template" / BLOCKED_ACTIONS_NAME
             blocked_actions.write_bytes(template.read_bytes())
+        _ignore_installed_copy(folder / ".gitignore")
     except OSError as error:
         raise HelperError(
             f"The helper folder {folder} cannot be updated: {error.strerror}"
         ) from error
+
+
+def _ignore_installed_copy(ignore_file: Path) -> None:
+    ignored = ""
+    if ignore_file.exists():
+        ignored = ignore_file.read_text(encoding="utf-8", errors="replace")
+    line = f"{INSTALL_FOLDER_NAME}/"
+    if line in ignored.splitlines():
+        return
+    line_break = "\n" if ignored and not ignored.endswith("\n") else ""
+    with ignore_file.open("a", encoding="utf-8") as opened_file:
+        opened_file.write(f"{line_break}{line}\n")
 
 
 def _write_template_files(folder: Path) -> None:
@@ -123,7 +138,7 @@ def _run_git(folder: Path, *arguments: str) -> None:
     try:
         completed = subprocess.run(
             ["git", "-C", str(folder), *arguments],
-            env=_environment_without_git_settings(),
+            env=environment_without_git_settings(),
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
@@ -135,7 +150,7 @@ def _run_git(folder: Path, *arguments: str) -> None:
         raise _creation_error(folder, f"git {arguments[0]} failed: {completed.stderr.strip()}")
 
 
-def _environment_without_git_settings() -> dict[str, str]:
+def environment_without_git_settings() -> dict[str, str]:
     """Keep the owner's git settings out, such as signed commits, hooks or a GIT_DIR."""
     environment = {
         name: setting for name, setting in os.environ.items() if not name.startswith("GIT_")

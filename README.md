@@ -71,8 +71,8 @@ action before it runs:
 
 | Action | What happens |
 |---|---|
-| Deleting files, installing packages, `sudo`, stopping a service, changing whether Jarvia starts at login, `git push`, writing a file outside the helper folder, and the like | Jarvia says what it will do and waits for your yes |
-| Reading keys and passwords, wiping your home folder, piping a download into a shell, and the like | Never runs |
+| Deleting files, installing packages, `sudo`, stopping a service, changing whether Jarvia starts at login, updating Jarvia, `git push`, writing a file outside the helper folder, and the like | Jarvia says what it will do and waits for your yes |
+| Reading keys and passwords, wiping your home folder, piping a download into a shell, touching `install/` in the helper folder, and the like | Never runs |
 | Everything else | Runs at once |
 
 Your yes counts once, for exactly that action, and for five minutes. Say or type "yes", "go
@@ -114,6 +114,32 @@ again. The service keeps both variables of the terminal where you installed it. 
   that starts `graphical-session.target` of systemd. To read the log, run
   `journalctl --user -u jarvia`.
 - **macOS:** the command writes `~/Library/LaunchAgents/io.github.jarvia.plist`.
+
+### Install a copy that updates itself on command
+
+Jarvia can keep an installed copy of itself, separate from the folder where you work on it. Run
+`.venv/bin/jarvia update install` once. If Jarvia starts at login, it starts the installed copy
+from then on. If not, run `.venv/bin/jarvia service install` afterwards.
+
+| Command | What it does |
+|---|---|
+| `jarvia update install` | Installs the newest version and lets the service at login start it |
+| `jarvia update now` | Gets the newest version, switches to it and restarts the service |
+| `jarvia update status` | Says which version is installed, and which newer one is known |
+
+**The installed copy follows the branch `dev`.** That is where every change arrives first, so
+you get new things early, and now and then something is broken. An update downloads code from
+the public repository and runs it on your machine with your rights. Jarvia checks for updates
+only when you run a command. To follow another branch, or your own fork, set `branch` or
+`repository` under `[update]` in the [settings](#settings).
+
+A new version must pass a self-check before Jarvia switches to it. If the new version then
+starts twice without showing its tray icon or its window, the next start goes back to the
+version before, and Jarvia tells you. On macOS, that next start can be your next login,
+because macOS starts Jarvia again only after a crash.
+
+The installed copy is in `install/` in the helper folder. Do not change anything there. To
+remove it, run `jarvia service uninstall` first and then delete `install/`.
 
 ### What the helper can do
 
@@ -215,6 +241,10 @@ window_seconds = 20                   # time for a follow-up without the name
 
 [conversation]
 acknowledge_after_seconds = 2.0       # silence before it says "One moment, sir."
+
+[update]                              # where the installed copy gets new versions
+repository = "https://github.com/colla69/jarvia.git"
+branch = "dev"
 
 [watch]
 repositories = []                     # for example ["ada/engine", "ada/loom"]
