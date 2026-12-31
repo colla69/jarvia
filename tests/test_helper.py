@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 from importlib import resources
 
@@ -26,47 +27,62 @@ def test_a_new_folder_holds_the_template_files(folder):
         "logbook.md",
         "projects.txt",
         "allowed-actions.txt",
+        "blocked-actions.txt",
         ".gitignore",
+        ".jarvia",
         "routines",
     }
-    assert (folder / ".gitignore").read_text() == "sessions/\nnotices/\nnotices.log\n"
+    assert (folder / ".gitignore").read_text() == "sessions/\nnotices/\nnotices.log\n.jarvia/\n"
     template = resources.files("jarvia") / "helper_template"
     for name in ["CLAUDE.md", "logbook.md", "projects.txt", "routines/README.md"]:
         assert (folder / name).read_text() == (template / name).read_text()
 
 
-@pytest.mark.parametrize(
-    ("system", "expected_actions"),
-    [
-        (
-            "Linux",
-            {
-                "wpctl set-volume *",
-                "wpctl set-mute *",
-                "wpctl set-default *",
-                "notify-send *",
-                "gtk-launch *",
-                "jarvia session *",
-            },
-        ),
-        ("Darwin", {"osascript -e *", "open -a *", "jarvia session *"}),
-        ("Made-up", {"jarvia session *"}),
-    ],
-)
-def test_the_allowed_actions_depend_on_the_system(folder, monkeypatch, system, expected_actions):
-    monkeypatch.setattr("jarvia.helper.platform.system", lambda: system)
+@pytest.mark.parametrize("name", ["allowed-actions.txt", "blocked-actions.txt"])
+def test_the_action_files_of_a_new_helper_only_explain_themselves(folder, name):
+    ensure_helper_folder(folder)
+
+    lines = (folder / name).read_text().splitlines()
+    assert all(line.startswith("# ") for line in lines)
+    assert "add a line" in " ".join(lines)
+
+
+def test_an_older_helper_gets_only_what_it_lacks(folder):
+    ensure_helper_folder(folder)
+    template_text = (folder / "blocked-actions.txt").read_text()
+    (folder / "blocked-actions.txt").unlink()
+    shutil.rmtree(folder / ".jarvia")
+    (folder / "routines" / "README.md").unlink()
+    (folder / "allowed-actions.txt").write_text("notify-send *\n")
+    (folder / ".gitignore").write_text("sessions/\n")
+
+    assert ensure_helper_folder(folder) is False
+
+    assert (folder / "blocked-actions.txt").read_text() == template_text
+    assert (folder / ".jarvia").is_dir()
+    assert not (folder / "routines" / "README.md").exists()
+    assert (folder / "allowed-actions.txt").read_text() == "notify-send *\n"
+    assert (folder / ".gitignore").read_text() == "sessions/\n"
+
+
+def test_the_blocked_actions_of_the_owner_stay(folder):
+    ensure_helper_folder(folder)
+    (folder / "blocked-actions.txt").write_text("made-up *\n")
 
     ensure_helper_folder(folder)
 
-    lines = (folder / "allowed-actions.txt").read_text().splitlines()
-    comments = [line for line in lines if line.startswith("#")]
-    assert lines[: len(comments)] == comments
-    assert "add a line" in " ".join(comments)
-    assert "chaining" in " ".join(comments)
-    actions = lines[len(comments) :]
-    assert len(actions) == len(expected_actions)
-    assert set(actions) == expected_actions
-    assert git(folder, "status", "--porcelain") == ""
+    assert (folder / "blocked-actions.txt").read_text() == "made-up *\n"
+
+
+def test_an_older_helper_that_cannot_be_updated_is_an_error(folder):
+    ensure_helper_folder(folder)
+    shutil.rmtree(folder / ".jarvia")
+    (folder / ".jarvia").write_text("a file in the place of the folder")
+
+    with pytest.raises(HelperError) as error_info:
+        ensure_helper_folder(folder)
+
+    assert str(folder) in str(error_info.value)
 
 
 def test_the_template_has_the_content_a_new_helper_needs():
@@ -78,8 +94,9 @@ def test_the_template_has_the_content_a_new_helper_needs():
     # The guard refuses, but only these rules keep the helper from trying another way.
     for rule in [
         "It never gets a git remote.",
-        "Change nothing outside this folder unless the action is in `allowed-actions.txt`.",
-        "Never look for another way to do it.",
+        "Before you run a command, check it: is it what the owner asked for, and nothing more?",
+        "When the guard asks for a yes, say exactly what you will do and wait.",
+        "When it says never, tell the owner and do not look for another way.",
         "Never change `allowed-actions.txt` or anything under `.claude/`.",
         "Write one line in `logbook.md` for each change you make",
     ]:

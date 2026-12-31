@@ -1,0 +1,522 @@
+"""Judges a shell command: may it run, does it need a yes, or must it never run?
+
+This is a guard rail against mistakes, not a wall: a program that the helper writes and starts
+can do things that nobody sees in the command.
+"""
+
+import re
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass
+from enum import IntEnum
+from fnmatch import fnmatchcase
+from pathlib import Path
+
+from jarvia.helper import ALLOWED_ACTIONS_NAME, BLOCKED_ACTIONS_NAME
+from jarvia.protected_paths import (
+    ProtectedPaths,
+    may_match_action_file,
+    names_action_file,
+    resolved_path,
+)
+from jarvia.shell_commands import ShellPart, UnclearCommand, split_command
+
+
+class Answer(IntEnum):
+    """A higher number is stricter, so `max` finds the strictest answer."""
+
+    FREE = 0
+    CONFIRM = 1
+    NEVER = 2
+
+
+@dataclass(frozen=True)
+class Rules:
+    """What counts for one helper folder."""
+
+    paths: ProtectedPaths
+    allowed_actions: tuple[str, ...] = ()
+    blocked_actions: tuple[str, ...] = ()
+
+    @classmethod
+    def read(cls, paths: ProtectedPaths) -> "Rules":
+        return cls(
+            paths,
+            _read_patterns(paths.helper_folder / ALLOWED_ACTIONS_NAME),
+            _read_patterns(paths.helper_folder / BLOCKED_ACTIONS_NAME),
+        )
+
+
+def _read_patterns(path: Path) -> tuple[str, ...]:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return ()
+    lines = [line.strip() for line in text.splitlines()]
+    return tuple(
+        line
+        for line in lines
+        if line and not line.startswith("#") and line.isprintable() and "\ufffd" not in line
+    )
+
+
+# The commands that a check gets have lost their quotes, their variables in front and the
+# folder of the program: `X=1 /bin/rm "a b"` arrives as ["rm", "a b"].
+Words = Sequence[str]
+
+_SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh", "fish"})
+_COMMANDS_THAT_TAKE_A_COMMAND_AS_TEXT = _SHELLS | {"su", "eval", "watch"}
+_COMMANDS_BECOMING_ROOT = frozenset({"sudo", "doas", "pkexec", "su"})
+_COMMANDS_THAT_START_ANOTHER = (_COMMANDS_BECOMING_ROOT - {"su"}) | {
+    "builtin",
+    "command",
+    "env",
+    "exec",
+    "ionice",
+    "nice",
+    "nohup",
+    "setsid",
+    "stdbuf",
+    "time",
+    "timeout",
+    "watch",
+    "xargs",
+}
+_FIND_OPTIONS_THAT_START_A_COMMAND = frozenset({"-exec", "-execdir", "-ok", "-okdir"})
+_SHELL_KEYWORDS = frozenset({"if", "then", "elif", "else", "do", "while", "until", "!", "{", "}"})
+_COMMANDS_THAT_CHANGE_FOLDER = frozenset({"cd", "pushd", "popd"})
+_DOWNLOADERS = frozenset({"curl", "wget"})
+_COMMANDS_THAT_MAY_SHOW_ACTION_FILES = frozenset({"cat", "head", "tail"})
+# With a pattern such as `*.txt`, these can only read an action file.
+_READING_COMMANDS = _COMMANDS_THAT_MAY_SHOW_ACTION_FILES | {"du", "echo", "file", "for", "grep"}
+_READING_COMMANDS |= {"ls", "stat", "wc"}
+
+_ASSIGNMENT = re.compile(r"\w+\+?=.*", re.DOTALL)
+_PYTHON = re.compile(r"python[\d.]*")
+_VERSIONED_PIP = re.compile(r"pip[\d.]+")
+_SUBSTITUTION = re.compile(r"\$\((?P<inside>.*?)\)|`(?P<between>[^`]*)`", re.DOTALL)
+_HIDDEN_COMMAND = re.compile(r"\$\(|`|[<>]\(")
+_FORK_BOMB = re.compile(r"([^\s(){}|;&]+)\s*\(\)\s*\{\s*\1\s*\|\s*\1\s*&")
+_PROGRAM_THAT_ONLY_THE_SHELL_KNOWS = re.compile(r"[*?$]|\[.+\]|\{.*,.*\}")
+
+
+def judge_command(command: str, rules: Rules, folder: Path | None) -> Answer:
+    """Judge each part of the command and take the strictest answer.
+
+    `folder` is where the command starts. None means that nobody knows.
+    """
+    if _FORK_BOMB.search(command):
+        return Answer.NEVER
+    # The guard cannot see what such a command puts into the line, whatever the owner allows.
+    answer = Answer.CONFIRM if _HIDDEN_COMMAND.search(command) else Answer.FREE
+    for substitution in _SUBSTITUTION.finditer(command):
+        inner_command = substitution["inside"] or substitution["between"] or ""
+        answer = max(answer, judge_command(inner_command, rules, folder))
+    try:
+        parts = split_command(command)
+    except UnclearCommand:
+        is_protected = rules.paths.is_named_in(command, folder)
+        return Answer.NEVER if is_protected else max(answer, Answer.CONFIRM)
+    if _runs_a_download(parts):
+        return Answer.NEVER
+    folder = _folder_of_the_parts(parts, folder)
+    return max([answer, *(_judge_part(part, rules, folder) for part in parts)])
+
+
+def _runs_a_download(parts: Sequence[ShellPart]) -> bool:
+    is_downloading = False
+    for part in parts:
+        if part.separator not in {"|", "|&", "(", ")"}:
+            is_downloading = False
+        programs = {words[0] for words in _started_commands(part.words)}
+        if is_downloading and any(
+            program in _SHELLS or program == "sudo" or _PYTHON.fullmatch(program)
+            for program in programs
+        ):
+            return True
+        is_downloading = is_downloading or not _DOWNLOADERS.isdisjoint(programs)
+    return False
+
+
+def _folder_of_the_parts(parts: Sequence[ShellPart], folder: Path | None) -> Path | None:
+    """The folder in which the parts run, or None if a `cd` makes that unclear."""
+    changes = [part for part in parts if not _COMMANDS_THAT_CHANGE_FOLDER.isdisjoint(part.words)]
+    if not changes:
+        return folder
+    first_part = parts[0]
+    # Only here is it certain that nothing runs in another folder, even if the `cd` fails.
+    is_clear = (
+        changes == [first_part]
+        and first_part.words[0] == "cd"
+        and len(first_part.words) == 2
+        and all(part.separator in {"", "&&", "|"} for part in parts)
+        and len(parts) > 1
+        and parts[1].separator == "&&"
+    )
+    return resolved_path(first_part.words[1], folder) if is_clear else None
+
+
+def _judge_part(part: ShellPart, rules: Rules, folder: Path | None) -> Answer:
+    commands = list(_started_commands(part.words))
+    if (
+        _names_something_protected(part, commands, rules, folder)
+        or _is_blocked(part, commands, rules.blocked_actions)
+        or any(is_refused(words, folder) for words in commands for is_refused in _NEVER_CHECKS)
+    ):
+        return Answer.NEVER
+    inner_answer = max(
+        (judge_command(text, rules, folder) for text in _commands_in_words(commands)),
+        default=Answer.FREE,
+    )
+    if inner_answer is Answer.NEVER:
+        return Answer.NEVER
+    if any(fnmatchcase(part.text, pattern) for pattern in rules.allowed_actions):
+        return Answer.FREE
+    if (
+        _empties_a_file_elsewhere(part, rules.paths, folder)
+        or _starts_an_unknown_program(part, commands)
+        or _may_change_an_action_file(part, commands, rules.paths, folder)
+        or any(needs_yes(words) for words in commands for needs_yes in _CONFIRM_CHECKS)
+        or any(_puts_a_file_elsewhere(words, rules.paths, folder) for words in commands)
+        or any(_changes_rights_widely(words, folder) for words in commands)
+    ):
+        return Answer.CONFIRM
+    return inner_answer
+
+
+def _started_commands(words: Words) -> Iterator[Words]:
+    """The command itself, and those that it may start, such as `rm x` in `sudo -n rm x`.
+
+    Nobody knows which options of `sudo` take a value, so each further word may be a command.
+    """
+    words = _without_beginning(words)
+    if not words:
+        return
+    yield words
+    if words[0] == "command" and words[1:2] in (["-v"], ["-V"]):
+        return
+    start = _start_of_other_commands(words)
+    for index in range(start, len(words)):
+        started_words = _without_beginning(words[index:])
+        if started_words:
+            yield started_words
+
+
+def _without_beginning(words: Words) -> Words:
+    index = 0
+    while index < len(words) and (
+        words[index] in _SHELL_KEYWORDS or _ASSIGNMENT.fullmatch(words[index])
+    ):
+        index += 1
+    if index == len(words):
+        return []
+    program = words[index].rsplit("/", 1)[-1]
+    if _VERSIONED_PIP.fullmatch(program):
+        program = "pip"
+    return [program, *words[index + 1 :]]
+
+
+def _start_of_other_commands(words: Words) -> int:
+    if words[0] in _COMMANDS_THAT_START_ANOTHER:
+        return 1
+    if words[0] == "find":
+        starts = [
+            index + 1
+            for index, word in enumerate(words)
+            if word in _FIND_OPTIONS_THAT_START_A_COMMAND
+        ]
+        return min(starts, default=len(words))
+    if _PYTHON.fullmatch(words[0]) and "-m" in words:
+        return words.index("-m") + 1
+    return len(words)
+
+
+def _commands_in_words(commands: Sequence[Words]) -> Iterator[str]:
+    """The words that hold a whole command, such as the one after `bash -c`."""
+    for program, *arguments in commands:
+        if program in _COMMANDS_THAT_TAKE_A_COMMAND_AS_TEXT:
+            yield from (word for word in arguments if not word.startswith("-"))
+        if program in {"eval", "watch"}:
+            yield " ".join(arguments)
+
+
+def _names_something_protected(
+    part: ShellPart, commands: Sequence[Words], rules: Rules, folder: Path | None
+) -> bool:
+    paths = rules.paths
+    may_show_action_files = (
+        len(part.words) > 0
+        and part.words[0].rsplit("/", 1)[-1] in _COMMANDS_THAT_MAY_SHOW_ACTION_FILES
+    )
+    targets = [target for _, target in part.redirections]
+    return (
+        any(paths.is_named_beside_action_files(word, folder) for word in part.all_words())
+        or any(paths.may_be_matched_by(word, folder) for word in part.replaced_words)
+        or any(map(names_action_file, targets))
+        or (not may_show_action_files and any(map(names_action_file, part.words)))
+    )
+
+
+def _is_blocked(part: ShellPart, commands: Sequence[Words], blocked_actions: Words) -> bool:
+    texts = [part.text, *(" ".join(words) for words in commands)]
+    return any(fnmatchcase(text, pattern) for text in texts for pattern in blocked_actions)
+
+
+def _starts_an_unknown_program(part: ShellPart, commands: Sequence[Words]) -> bool:
+    """Say whether the program is a pattern or a variable, as in `$tool x`."""
+    if not commands or not part.replaced_words:
+        return False
+    return _PROGRAM_THAT_ONLY_THE_SHELL_KNOWS.search(commands[0][0]) is not None
+
+
+def _may_change_an_action_file(
+    part: ShellPart, commands: Sequence[Words], paths: ProtectedPaths, folder: Path | None
+) -> bool:
+    if not commands or commands[0][0] in _READING_COMMANDS:
+        return False
+    for word in part.replaced_words:
+        parent = resolved_path(str(Path(word).parent), folder)
+        is_near_action_files = parent is None or paths.is_in_helper_folder(parent)
+        if is_near_action_files and may_match_action_file(word):
+            return True
+    return False
+
+
+def _options(words: Words) -> list[str]:
+    return [word for word in words[1:] if word.startswith("-")]
+
+
+def _arguments(words: Words) -> list[str]:
+    return [word for word in words[1:] if not word.startswith("-")]
+
+
+def _has_option(words: Words, letters: str, long_name: str) -> bool:
+    """Look for one of the letters, also inside `-rf`, or for the long name or its beginning."""
+    return any(
+        len(option) > 2 and long_name.startswith(option)
+        if option.startswith("--")
+        else not set(letters).isdisjoint(option)
+        for option in _options(words)
+    )
+
+
+_FOLDERS_NOBODY_WIPES = ("/", "/home", "/Users", "/etc", "/usr", "/var", "/boot")
+
+
+def _wipes_a_whole_folder(words: Words, folder: Path | None) -> bool:
+    if words[0] != "rm" or not _has_option(words, "rR", "--recursive"):
+        return False
+    # Without following links: on some systems, `/home` is a link to another folder.
+    kept_folders = {Path(name) for name in _FOLDERS_NOBODY_WIPES} | {Path.home()}
+    kept_folders |= {kept_folder.resolve() for kept_folder in kept_folders}
+    for target in _arguments(words):
+        if target in {"*", "./*"}:
+            return True
+        wiped_folder = target.removesuffix("*") if target.endswith("/*") else target
+        if resolved_path(wiped_folder, folder) in kept_folders:
+            return True
+    return False
+
+
+def _destroys_a_disk_or_file(words: Words, folder: Path | None) -> bool:
+    program = words[0]
+    if program == "dd":
+        return any(word.startswith("of=/dev/") for word in words)
+    return program in {"mkfs", "shred"} or program.startswith("mkfs.")
+
+
+def _shows_a_secret(words: Words, folder: Path | None) -> bool:
+    program, *others = words
+    if program in {"env", "printenv"}:
+        # `env X=1` and `env -0` show every variable too.
+        return all(word.startswith("-") or _ASSIGNMENT.fullmatch(word) for word in others)
+    if program == "gh":
+        shows_token = "token" in others or _has_option(words, "t", "--show-token")
+        return "auth" in others and shows_token
+    if program == "security":
+        return any(re.fullmatch(r"find-.*-password|dump-keychain", word) for word in others)
+    return program == "secret-tool"
+
+
+def _answers_for_the_owner(words: Words, folder: Path | None) -> bool:
+    """A second chat records its input as words of the owner, so it could say yes."""
+    return words[0] in {"jarvia", "jarvia.cli"} and "chat" in words
+
+
+_NEVER_CHECKS: tuple[Callable[[Words, Path | None], bool], ...] = (
+    _wipes_a_whole_folder,
+    _destroys_a_disk_or_file,
+    _shows_a_secret,
+    _answers_for_the_owner,
+)
+
+
+_PROGRAMS_THAT_NEED_A_YES = _COMMANDS_BECOMING_ROOT | {
+    "rm",
+    "rmdir",
+    "truncate",
+    "shutdown",
+    "reboot",
+    "poweroff",
+    "halt",
+    "kill",
+    "pkill",
+    "killall",
+}
+
+
+def _is_risky_program(words: Words) -> bool:
+    return words[0] in _PROGRAMS_THAT_NEED_A_YES or (words[0] == "find" and "-delete" in words)
+
+
+_PACMAN_OPERATION = re.compile(r"-[A-Z]\w*|--(sync|remove|upgrade|database|yay|getpkgbuild)")
+_PACMAN_QUERY = re.compile(r"-Q\w*|-S[siq]*[si][siq]*|-F\w*|-[TV]")
+_PACMAN_LONG_QUERIES = frozenset({"--query", "--files", "--version", "--help", "--deptest"})
+
+_PACKAGE_MANAGERS = frozenset(
+    ["apt", "apt-get", "dnf", "zypper", "brew", "pip", "pipx", "npm", "flatpak", "snap"]
+)
+_PACKAGE_QUERIES = frozenset(
+    ["search", "se", "show", "info", "if", "list", "ls", "view", "outdated", "find", "policy"]
+)
+_PACKAGE_CHANGE = re.compile(
+    r"add|autoremove|ci|dist-?upgrade|distro-sync|downgrade|dup|erase|full-upgrade|i|in|inject"
+    r"|install|patch|purge|refresh|reinstall(-all)?|remove|rm|swap|un|uninject|uninstall(-all)?"
+    r"|up|update|upgrade(-all)?|zap"
+)
+
+
+def _changes_packages(words: Words) -> bool:
+    program = words[0]
+    if program in {"pacman", "yay", "paru"}:
+        operations = [word for word in words[1:] if _PACMAN_OPERATION.fullmatch(word)]
+        if operations:
+            return not all(map(_PACMAN_QUERY.fullmatch, operations))
+        # Without any operation, `yay` and `paru` upgrade the whole system.
+        return _PACMAN_LONG_QUERIES.isdisjoint(words) and "-h" not in words
+    if program not in _PACKAGE_MANAGERS:
+        return False
+    if program == "npm" and not _is_global_npm(words):
+        return False
+    arguments = _arguments(words)
+    if arguments and arguments[0] in _PACKAGE_QUERIES:
+        return False
+    return any(map(_PACKAGE_CHANGE.fullmatch, arguments))
+
+
+def _is_global_npm(words: Words) -> bool:
+    return not {"-g", "--global", "--location=global"}.isdisjoint(
+        words
+    ) or " --location global" in " ".join(words)
+
+
+_READING_SERVICE_ACTIONS = re.compile(r"status|show|cat|list-.*|is-.*")
+
+
+def _changes_services(words: Words) -> bool:
+    arguments = _arguments(words)
+    if not arguments:
+        return False
+    if words[0] == "systemctl":
+        return _READING_SERVICE_ACTIONS.fullmatch(arguments[0]) is None
+    return words[0] == "launchctl" and arguments[0] not in {"list", "print"}
+
+
+_GIT_OPTIONS_WITH_A_VALUE = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
+
+
+def _publishes_or_loses_git_work(words: Words) -> bool:
+    if words[0] != "git":
+        return False
+    index = 1
+    while index < len(words) and words[index].startswith("-"):
+        index += 2 if words[index] in _GIT_OPTIONS_WITH_A_VALUE else 1
+    command = words[index:]
+    if not command:
+        return False
+    subcommand = command[0]
+    if subcommand == "reset":
+        return any(len(word) > 3 and "--hard".startswith(word) for word in command)
+    if subcommand == "checkout":
+        return "--" in command
+    if subcommand == "branch":
+        is_forced = _has_option(command, "f", "--force")
+        return _has_option(command, "D", "-D") or (
+            is_forced and _has_option(command, "d", "--delete")
+        )
+    return subcommand in {"push", "clean", "rebase"}
+
+
+def _uses_github(words: Words) -> bool:
+    if words[0] != "gh":
+        return False
+    arguments = _arguments(words)
+    if arguments[:2] == ["auth", "status"] or arguments[:1] == ["status"]:
+        return False
+    is_reading = arguments[1:2] and arguments[1] in {"list", "view", "status", "diff"}
+    return not is_reading or arguments[0] == "api"
+
+
+_CONTAINER_CHANGES = frozenset({"rm", "rmi", "stop", "kill", "restart", "down", "prune"})
+
+
+def _changes_containers(words: Words) -> bool:
+    is_container_tool = words[0] in {"docker", "podman", "docker-compose", "podman-compose"}
+    return is_container_tool and not _CONTAINER_CHANGES.isdisjoint(words)
+
+
+def _stops_a_session(words: Words) -> bool:
+    return words[0] in {"jarvia", "jarvia.cli"} and _arguments(words)[:2] == ["session", "stop"]
+
+
+_CONFIRM_CHECKS: tuple[Callable[[Words], bool], ...] = (
+    _is_risky_program,
+    _changes_packages,
+    _changes_services,
+    _publishes_or_loses_git_work,
+    _uses_github,
+    _changes_containers,
+    _stops_a_session,
+)
+
+
+def _changes_rights_widely(words: Words, folder: Path | None) -> bool:
+    if words[0] not in {"chmod", "chown"}:
+        return False
+    # A small `-r` takes the right to read away, so only the capital letter means recursive.
+    if _has_option(words, "R", "--recursive"):
+        return True
+    home = Path.home().resolve()
+    # The first argument is the mode or the owner.
+    paths = [resolved_path(argument, folder) for argument in _arguments(words)[1:]]
+    return any(path is None or not path.is_relative_to(home) for path in paths)
+
+
+def _puts_a_file_elsewhere(words: Words, paths: ProtectedPaths, folder: Path | None) -> bool:
+    if words[0] not in {"mv", "cp"}:
+        return False
+    target = _target_of_mv_or_cp(words)
+    return target is None or not paths.is_in_helper_folder(resolved_path(target, folder))
+
+
+def _target_of_mv_or_cp(words: Words) -> str | None:
+    for index, word in enumerate(words):
+        if word.startswith("--t"):
+            return word.partition("=")[2] or (words[index + 1] if index + 1 < len(words) else None)
+        # The folder can also follow in the same word, as in `-vt/tmp`.
+        if (option := re.fullmatch(r"-[a-zA-Z]*?t(.*)", word, re.DOTALL)) is not None:
+            return option[1] or (words[index + 1] if index + 1 < len(words) else None)
+    arguments = _arguments(words)
+    return arguments[-1] if len(arguments) > 1 else None
+
+
+def _empties_a_file_elsewhere(part: ShellPart, paths: ProtectedPaths, folder: Path | None) -> bool:
+    return any(not _is_harmless_target(target, paths, folder) for target in part.emptied_files())
+
+
+def _is_harmless_target(target: str, paths: ProtectedPaths, folder: Path | None) -> bool:
+    if target in {"/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"}:
+        return True
+    path = resolved_path(target, folder)
+    if path is None:
+        return False
+    return paths.is_in_helper_folder(path) or path.is_relative_to(Path("/tmp").resolve())

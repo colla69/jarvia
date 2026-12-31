@@ -2,6 +2,7 @@
 
 import argparse
 import contextlib
+import logging
 import sys
 import threading
 from collections.abc import Callable, Iterator
@@ -22,6 +23,7 @@ from jarvia.config import (
     default_config_path,
     load_config,
 )
+from jarvia.confirmation import record_utterance
 from jarvia.conversation import run_conversation
 from jarvia.github_watch import GitHubWatch
 from jarvia.guard import settings_with_guard
@@ -51,6 +53,9 @@ EXIT_NOTIFY_ERROR = 1
 
 # The brain gets this before the owner says anything. It starts the `survey` skill.
 SURVEY_REQUEST = "This is the first start on this machine. Run the survey."
+
+
+logger = logging.getLogger(__name__)
 
 
 class ClosableBrain(Brain, Protocol):
@@ -199,8 +204,20 @@ def _chat(config_path: Path, create_brain: BrainFactory) -> int:
             acknowledgement=f"One moment, {config.character.address}.",
             speaking=speaking,
             opening=SURVEY_REQUEST if needs_survey(config.brain.folder) else None,
+            record_utterance=_utterance_recorder(config.brain.folder),
         )
     return EXIT_OK
+
+
+def _utterance_recorder(helper_folder: Path) -> Callable[[str], None]:
+    def record(utterance: str) -> None:
+        try:
+            record_utterance(helper_folder, utterance)
+        except OSError:
+            # The conversation goes on. Without the record, the guard finds no yes and refuses.
+            logger.exception("utterance_not_recorded")
+
+    return record
 
 
 def _chat_listener_and_speaker(name: str) -> tuple[Listener, Speaker]:

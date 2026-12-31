@@ -112,7 +112,7 @@ Put the owner's text in place of TEXT:
 notify-send "Jarvia" "TEXT"
 ```
 
-The guard refuses some characters. Leave out quotation marks, line breaks and the characters `;`, `<`, `>`, `|`, `$`, `\` and the backtick, and write "and" for `&`. An apostrophe is fine.
+Some characters break the command. Leave out quotation marks, line breaks and the characters `;`, `<`, `>`, `|`, `$`, `\` and the backtick, and write "and" for `&`. An apostrophe is fine.
 
 ## Windows
 

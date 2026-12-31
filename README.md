@@ -44,12 +44,32 @@ what to call you, which folders hold your projects and, if it found several head
 one to use. It writes what it learned to `CLAUDE.md` and `projects.txt` in the helper folder.
 If you stop before it is done, it starts again the next time.
 
-The helper may look at everything on your machine, change its own notes, and run the
-commands in `allowed-actions.txt` in its folder. A guard refuses everything else. It does
-not hold an action until you say yes: Jarvia tells you what it wanted to do, and you can
-allow that with a line in `allowed-actions.txt`. The guard also covers a folder that existed
-before. If that folder has no `allowed-actions.txt`, you can create the file. A `--settings`
-argument in your `extra_args` can switch the guard off, so do not use one there.
+The helper may do everything on your machine that is not dangerous. A guard looks at each
+action before it runs:
+
+| Action | What happens |
+|---|---|
+| Deleting files, installing packages, `sudo`, stopping a service, `git push`, writing a file outside the helper folder, and the like | Jarvia says what it will do and waits for your yes |
+| Reading keys and passwords, wiping your home folder, running a downloaded script, and the like | Never runs |
+| Everything else | Runs at once |
+
+Your yes counts once, for exactly that action, and for five minutes. Say or type "yes", "go
+ahead" or "do it". Any other answer means no.
+
+You can change this for your machine with two files in the helper folder. If an action should
+need no yes, add it to `allowed-actions.txt`. If an action should never run, add it to
+`blocked-actions.txt`. Both files explain how to write a line. The helper can read them, but
+it cannot change them. To see what the guard stopped, read `.jarvia/refused.log` there.
+
+The guard protects against mistakes. It cannot see what a script does that the helper
+starts. A command that asks for a password, such as most `sudo` commands, fails, because you
+cannot type the password in the chat. A `--settings` argument in your `extra_args` can switch
+the guard off, so do not use one there.
+
+If your helper folder existed before, Jarvia adds `blocked-actions.txt` and `.jarvia/` to it
+and changes nothing else. Its `CLAUDE.md` may still say that the guard refuses everything
+else, so take over the rules from
+[the new one](src/jarvia/helper_template/CLAUDE.md).
 
 ### What the helper can do
 
@@ -78,10 +98,7 @@ On Linux with PipeWire, the helper can also do these things on your desktop:
 | Show a notification | "Send me a notification that says hello." |
 
 The helper uses `wpctl`, `gtk-launch` and `notify-send`, so these must be installed. It
-cannot list windows or switch between them yet. If your helper folder existed before, its
-`allowed-actions.txt` may lack these commands, and the guard then refuses them. To allow
-them, add the lines `wpctl set-volume *`, `wpctl set-mute *`, `wpctl set-default *`,
-`gtk-launch *` and `notify-send *`.
+cannot list windows or switch between them yet.
 
 On macOS, the helper can do these things on your desktop:
 
@@ -96,9 +113,7 @@ On macOS, the helper can do these things on your desktop:
 
 The helper uses only commands that macOS brings along. The first time it brings an app to the
 front, macOS may ask you for permission. It cannot switch the audio output, mute the
-microphone or list windows yet. If your helper folder existed before, its
-`allowed-actions.txt` may lack the lines `osascript -e *` and `open -a *`. Add them to allow
-these commands.
+microphone or list windows yet.
 
 To open sessions, Jarvia needs the folders that hold your projects in `projects.txt` in the
 helper folder, one per line, for example `~/code`. The first look at the machine fills it in,

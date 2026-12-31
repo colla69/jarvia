@@ -42,13 +42,13 @@ description: Names the running Claude Code sessions, sends them messages, and op
 You can only stop a session that Jarvia opened. Sessions that Jarvia did not open are only named and messaged, never stopped.
 
 1. Run `jarvia session list` and find the session by the name that the owner said. If it is not in the list, say so, and stop.
-2. Say which session you will stop, and ask the owner to say yes. Stop here until the owner answers. Anything but a yes means no.
-3. After the yes, run this command, with the session name in place of NAME:
+2. Run this command, with the session name in place of NAME. Do not ask first, because the guard stops the command the first time and tells you to ask:
 
    ```bash
    jarvia session stop NAME
    ```
 
-4. Say the line that the command prints.
+3. When the guard asks for a yes, say which session you will stop, and ask the owner to say yes. Stop here until the owner answers. Anything but a yes means no.
+4. After the yes, run the same command again, unchanged. Say the line that it prints.
 
 Do not look for another way to open or stop a session.

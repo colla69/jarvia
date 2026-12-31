@@ -94,7 +94,7 @@ Put the owner's text in place of TEXT:
 osascript -e 'display notification "TEXT" with title "Jarvia"'
 ```
 
-Some characters break the command or are refused. Leave out quotation marks, line breaks and the characters `;`, `<`, `>`, `|`, `$`, `\` and the backtick, and write "and" for `&`. Write each apostrophe as `’`, never as `'`.
+Some characters break the command. Leave out quotation marks, line breaks and the characters `;`, `<`, `>`, `|`, `$`, `\` and the backtick, and write "and" for `&`. Write each apostrophe as `’`, never as `'`.
 
 If the owner says that no notification appeared, say that macOS may be hiding it, and that the owner can check this in the system settings, under "Notifications". The notification may stand there under "Script Editor".
 

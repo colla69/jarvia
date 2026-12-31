@@ -322,6 +322,33 @@ def test_neither_the_opening_nor_the_reply_to_it_needs_the_name():
     assert brain.questions == ["Look around.", "Ada"]
 
 
+def test_each_request_is_recorded_before_the_brain_is_asked():
+    events = []
+
+    class WatchedBrain(FakeBrain):
+        def ask(self, text):
+            events.append(("asked", text))
+            return super().ask(text)
+
+    run_conversation(
+        FakeListener(["what is on television", "Jarvia, remove the file", "Jarvia, yes"]),
+        WatchedBrain([["Hello."], ["Shall I?"], ["Done."]]),
+        FakeSpeaker(),
+        attention=Attention(["jarvia"], 0, FakeClock()),
+        opening="Look around.",
+        record_utterance=lambda utterance: events.append(("recorded", utterance)),
+    )
+
+    assert events[1:] == [
+        ("recorded", "remove the file"),
+        ("asked", "remove the file"),
+        ("recorded", "yes"),
+        ("asked", "yes"),
+    ]
+    # The owner did not say the opening, so it is only asked.
+    assert events[0] == ("asked", "Look around.")
+
+
 def test_a_slow_opening_is_acknowledged_and_holds_the_lock():
     speaking = threading.Lock()
     acknowledged = threading.Event()

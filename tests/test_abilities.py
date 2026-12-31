@@ -6,8 +6,10 @@ import pytest
 
 from jarvia import __version__
 from jarvia.abilities import commands_in_skill, plugin_folder
-from jarvia.guard import _read_allowed_actions, decide
+from jarvia.command_rules import Answer, Rules
+from jarvia.guard import judge
 from jarvia.helper import ensure_helper_folder
+from jarvia.protected_paths import ProtectedPaths
 
 SKILL_FILES = sorted(plugin_folder().glob("skills/*/SKILL.md"))
 
@@ -96,23 +98,22 @@ def test_a_skill_without_a_bash_block_has_no_commands(tmp_path):
 
 
 @pytest.mark.parametrize("skill_file", SKILL_FILES, ids=skill_name)
-def test_a_new_helper_may_run_every_command_of_a_skill(skill_file, tmp_path, monkeypatch):
-    """A skill may be for one system only, so one of the two helpers must allow all of it."""
-    refused_commands_by_system = {}
-    for system in ["Linux", "Darwin"]:
-        monkeypatch.setattr("jarvia.helper.platform.system", lambda system=system: system)
-        helper_folder = tmp_path / system
-        ensure_helper_folder(helper_folder)
-        allowed_actions = _read_allowed_actions(helper_folder)
-        refused_commands_by_system[system] = [
-            command
-            for command in commands_in_skill(skill_file)
-            if not decide(
-                "Bash", {"command": command}, helper_folder, allowed_actions, helper_folder
-            ).is_allowed
-        ]
+def test_a_new_helper_may_run_every_command_of_a_skill(skill_file, tmp_path):
+    helper_folder = tmp_path / "helper"
+    ensure_helper_folder(helper_folder)
+    rules = Rules.read(ProtectedPaths(helper_folder, tmp_path / "config.toml"))
 
-    assert [] in refused_commands_by_system.values(), refused_commands_by_system
+    answers = {
+        command: judge("Bash", {"command": command}, rules, helper_folder)
+        for command in commands_in_skill(skill_file)
+    }
+
+    commands_with_question = {
+        command for command, answer in answers.items() if answer is Answer.CONFIRM
+    }
+    assert Answer.NEVER not in answers.values(), answers
+    # Any other question would surprise the owner, because no skill prepares for it.
+    assert commands_with_question <= {"jarvia session stop NAME"}
 
 
 def commands_of_the_linux_pack():

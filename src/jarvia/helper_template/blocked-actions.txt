@@ -1,0 +1,6 @@
+# The commands that must never run on this machine, even after a yes of the owner.
+# Only the owner changes this file. To block a command, add a line.
+# Each line is a pattern for one part of a command, and * stands for any text. The guard splits
+# a command at ; && || | and line breaks.
+# An invented example, which blocks nothing because its line begins with #:
+# made-up-backup --delete-all*
