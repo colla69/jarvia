@@ -93,6 +93,9 @@ class WaitWatch:
         self._waits: list[Wait] = []
         # For each wait, by session name and start time: the number of the last update said.
         self._updates_said: dict[tuple[str, float], int] = {}
+        # The waits already asked about, by session name and start time. Kept here as well as in
+        # the file, so a failed write does not bring the question back.
+        self._asked: set[tuple[str, float]] = set()
 
     def next_notice(self, timeout: float) -> str | None:
         return look_until(timeout, self._next_notice_now)
@@ -119,9 +122,11 @@ class WaitWatch:
         self._updates_said = {
             key: count for key, count in self._updates_said.items() if key in open_keys
         }
+        self._asked &= open_keys
 
     def _notice_for(self, wait: Wait, now: float) -> str | None:
-        if wait.asked:
+        key = (wait.session_name, wait.started_at)
+        if wait.asked or key in self._asked:
             return None
         age_seconds = now - wait.started_at
         if 0 < self._ask_after_seconds <= age_seconds:
@@ -132,7 +137,6 @@ class WaitWatch:
             )
         if self._update_every_seconds <= 0:
             return None
-        key = (wait.session_name, wait.started_at)
         updates_due = int(age_seconds // self._update_every_seconds)
         if updates_due <= self._updates_said.get(key, 0):
             return None
@@ -140,6 +144,7 @@ class WaitWatch:
         return f"Still waiting for {wait.session_name}, {_minutes_text(age_seconds)} now."
 
     def _mark_asked(self, wait: Wait) -> None:
+        self._asked.add((wait.session_name, wait.started_at))
         asked_wait = Wait(wait.session_name, wait.started_at, asked=True)
         self._waits = [asked_wait if open_wait == wait else open_wait for open_wait in self._waits]
         # Only while the wait still exists, or the question would bring an ended wait back.

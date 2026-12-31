@@ -38,8 +38,11 @@ Report only what Claude Code tells you. Do not look into another session to find
 
 ## When the owner answers the question whether to keep waiting
 
-1. If the owner says yes, run `jarvia wait start NAME` again, with the session's name in place of NAME.
-2. If the owner says anything else, run `jarvia wait end NAME`, and say that you stopped waiting.
+Jarvia asks this question itself, such as "No answer from alpha after 15 minutes. Shall I keep waiting?". You do not see the question in the conversation.
+
+1. If the owner gives a short answer, such as "yes" or "no", that fits nothing you said, read the last lines of `notices.log` in the helper folder. Find the last line that asks whether to keep waiting, and take the session's name from it. If there is no such line, ask the owner what the answer is about.
+2. If the owner says yes, run `jarvia wait start NAME` again, with the session's name in place of NAME.
+3. If the owner says anything else, run `jarvia wait end NAME`, and say that you stopped waiting.
 
 ## When the owner wants to open a session in a project
 

@@ -166,6 +166,23 @@ def test_a_new_watch_does_not_ask_again_after_the_question(folder, clock):
     assert all_notices(again) == []
 
 
+def test_the_question_comes_once_when_the_wait_file_cannot_be_written(folder, clock, monkeypatch):
+    start_wait_at(folder, "alpha", clock.now)
+    watch = WaitWatch(folder, update_every_seconds=120, ask_after_seconds=900, clock=clock)
+
+    def failing_write(*arguments):
+        raise OSError("read-only folder")
+
+    monkeypatch.setattr("jarvia.waits._write_wait", failing_write)
+    clock.now += 900
+    at_the_limit = all_notices(watch)
+    clock.now += 2
+    later = all_notices(watch)
+
+    assert at_the_limit == ["No answer from alpha after 15 minutes. Shall I keep waiting?"]
+    assert later == []
+
+
 def test_updates_are_off_with_zero(folder, clock):
     start_wait_at(folder, "alpha", clock.now)
     watch = WaitWatch(folder, update_every_seconds=0, ask_after_seconds=900, clock=clock)
