@@ -42,11 +42,12 @@ class ShowRequests:
         self._server = QLocalServer()
         self._server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         self._server.newConnection.connect(self._answer_connections)
-        if not self._server.listen(name) and not ask_running_jarvia_to_show(name):
-            # A Jarvia that died left its socket behind. One that answers keeps its socket.
-            QLocalServer.removeServer(name)
-            self._server.listen(name)
-        if not self._server.isListening():
+        # With a socket option set, `listen` replaces any socket on `name`, even a live one.
+        if ask_running_jarvia_to_show(name):
+            logger.warning("show_requests_not_heard", extra={"reason": "another Jarvia runs"})
+            return
+        QLocalServer.removeServer(name)
+        if not self._server.listen(name):
             reason = self._server.errorString()
             logger.warning("show_requests_not_heard", extra={"reason": reason})
 
