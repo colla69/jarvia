@@ -1,9 +1,28 @@
-"""A made-up repository to update from, and fakes for the slow parts of a build."""
+"""A made-up repository to update from, and fakes for the service and the slow parts of a build."""
 
 import subprocess
 from pathlib import Path
 
+from jarvia.autostart import AutostartStatus
 from jarvia.update.builder import run_command
+
+
+class FakeAutostart:
+    """The service at login. It keeps what it was asked to do in `actions`."""
+
+    def __init__(self):
+        self.is_installed = False
+        self.is_running = False
+        self.actions = []
+
+    def install(self):
+        self.actions.append("install")
+
+    def restart(self):
+        self.actions.append("restart")
+
+    def status(self):
+        return AutostartStatus(self.is_installed, self.is_running)
 
 
 class Remote:

@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from jarvia.update import UpdateError
+from jarvia.update import BuildFailed, UpdateError
 from jarvia.update.builder import Builder, run_command
 from update_fakes import FakeTools, Remote
 
@@ -66,9 +66,10 @@ def test_a_failing_self_check_removes_the_version_and_is_remembered(builder, lay
     name = remote.commit("feat: break")
     tools.fail("selfcheck", "ImportError: no module named made_up")
 
-    with pytest.raises(UpdateError) as error_info:
+    with pytest.raises(BuildFailed) as error_info:
         builder.build_newest()
 
+    assert error_info.value.name == name
     assert str(error_info.value) == (
         f"The new version {name} did not pass its self-check: ImportError: no module named made_up"
     )
@@ -99,13 +100,16 @@ def test_a_version_that_the_launcher_left_a_moment_ago_counts_as_failed(builder,
 
 
 @pytest.mark.parametrize("step", ["venv", "pip"])
-def test_a_build_that_fails_on_the_way_is_tried_again(builder, layout, remote, tools, step):
-    """The network may have been down, and that says nothing about the version."""
+def test_a_build_that_fails_on_the_way_is_a_failed_build_and_is_tried_again(
+    builder, layout, remote, tools, step
+):
+    """The owner must hear of it, but pip may only have lost the network for a moment."""
     name = remote.commit("feat: speak")
     tools.fail(step, "ERROR: made-up network problem")
 
-    with pytest.raises(UpdateError, match="failed: ERROR: made-up network problem"):
+    with pytest.raises(BuildFailed, match="failed: ERROR: made-up network problem") as error_info:
         builder.build_newest()
+    assert error_info.value.name == name
     assert not layout.version_folder(name).exists()
     assert layout.failed_names() == set()
 
@@ -128,8 +132,9 @@ def test_a_missing_repository_or_branch_is_an_error(layout, remote, tools, tmp_p
     remote.commit("feat: speak")
 
     for repository, branch in [(tmp_path / "missing", "dev"), (remote.folder, "missing")]:
-        with pytest.raises(UpdateError, match="^git fetch failed: "):
+        with pytest.raises(UpdateError, match="^git fetch failed: ") as error_info:
             Builder(layout, str(repository), branch, tools.run).build_newest()
+        assert not isinstance(error_info.value, BuildFailed)
 
 
 def test_a_branch_without_common_history_replaces_the_old_one(builder, layout, tmp_path, tools):
@@ -141,14 +146,14 @@ def test_a_branch_without_common_history_replaces_the_old_one(builder, layout, t
     assert Builder(layout, str(other_remote.folder), "dev", tools.run).build_newest() == name
 
 
-def test_the_news_are_up_to_three_subject_lines(builder, remote):
+def test_the_news_are_the_subject_lines_of_all_new_commits(builder, remote):
     old_name = remote.commit("feat: speak")
     for subject in ["feat: one", "feat: two", "fix: three", "docs: four"]:
         remote.commit(subject)
     new_name = builder.build_newest()
 
     news = builder.new_subject_lines(old_name, new_name)
-    assert news == ["docs: four", "fix: three", "feat: two"]
+    assert news == ["docs: four", "fix: three", "feat: two", "feat: one"]
     assert builder.new_subject_lines("0123456789", new_name) == []
 
 

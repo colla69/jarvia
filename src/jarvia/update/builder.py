@@ -12,12 +12,13 @@ from collections.abc import Callable
 from pathlib import Path
 
 from jarvia.helper import environment_without_git_settings
-from jarvia.update import UpdateError
+from jarvia.update import BuildFailed, UpdateError
 from jarvia.update.layout import VERSION_NAME_LENGTH, Layout
 
 RunCommand = Callable[[list[str]], subprocess.CompletedProcess[str]]
 
 LONGEST_COMMAND_SECONDS = 15 * 60
+# The owner hears no more of the new subject lines than this.
 MOST_SUBJECT_LINES = 3
 
 # Where the fetched branch is kept in `source/`, whatever the branch is called.
@@ -65,7 +66,8 @@ class Builder:
     def build_newest(self) -> str:
         """Return the name of the newest version, after building it if it is not there yet.
 
-        Raise `UpdateError` when it cannot be built, or when it failed before.
+        Raise `BuildFailed` when it cannot be built or does not pass its self-check, and another
+        `UpdateError` when it cannot be fetched or failed before.
         """
         commit = self._fetch()
         name = commit[:VERSION_NAME_LENGTH]
@@ -77,14 +79,13 @@ class Builder:
         return name
 
     def new_subject_lines(self, old_name: str, new_name: str) -> list[str]:
-        """The first lines of the newest commits that the old version lacks, the newest first."""
+        """The first lines of all commits that the old version lacks, the newest first."""
         log = self._run(
             [
                 *self._git("log"),
                 # The title of a merge says only which branch it was.
                 "--no-merges",
                 "--format=%s",
-                f"--max-count={MOST_SUBJECT_LINES}",
                 f"{old_name}..{new_name}",
             ]
         )
@@ -112,6 +113,9 @@ class Builder:
             self._install(folder)
             self._check(folder, name)
             self._layout.built_marker(name).write_text(f"{commit}\n", encoding="utf-8")
+        except UpdateError as error:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise BuildFailed(str(error), name) from error
         except BaseException:
             shutil.rmtree(folder, ignore_errors=True)
             raise

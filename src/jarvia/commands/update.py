@@ -11,7 +11,7 @@ from jarvia.config import ConfigError
 from jarvia.helper import HelperError
 from jarvia.settings.update import UpdateConfig
 from jarvia.update import UpdateError
-from jarvia.update.builder import Builder, run_command
+from jarvia.update.builder import MOST_SUBJECT_LINES, Builder, run_command
 from jarvia.update.layout import Layout, installed_layout, linked_version
 from jarvia.update.switch import switch_to, write_launcher
 
@@ -79,7 +79,7 @@ def _update(layout: Layout) -> None:
             print(UP_TO_DATE_LINE)
             return
         switch_to(layout, new_name)
-        subject_lines = builder.new_subject_lines(old_name, new_name)
+        subject_lines = builder.new_subject_lines(old_name, new_name)[:MOST_SUBJECT_LINES]
     news = f": {'; '.join(subject_lines)}" if subject_lines else ""
     print(f"Updated to {new_name}{news}.", flush=True)
 

@@ -1,3 +1,4 @@
+import contextlib
 import io
 import json
 
@@ -5,6 +6,33 @@ import pytest
 
 from fakes import FakeBrain
 from jarvia.cli import main
+from jarvia.update.watcher import OwnerActivity
+
+
+def test_run_tells_the_update_watcher_when_the_owner_speaks(config_path, desk, monkeypatch):
+    events = []
+    watched_activities = []
+
+    class RecordingActivity(OwnerActivity):
+        def owner_spoke(self):
+            events.append("spoke")
+
+        def answer_ended(self):
+            events.append("answered")
+
+    @contextlib.contextmanager
+    def recording_updates(config, speaker, speaking, activity):
+        watched_activities.append(activity)
+        yield
+
+    monkeypatch.setattr("jarvia.commands.run.OwnerActivity", RecordingActivity)
+    monkeypatch.setattr("jarvia.commands.run.updating_by_itself", recording_updates)
+    desk.utterances = ["How is the build?"]
+
+    assert main(["run"], lambda config: FakeBrain([["It is done."]])) == 0
+
+    assert events[:3] == ["answered", "spoke", "answered"]
+    assert [type(activity) for activity in watched_activities] == [RecordingActivity]
 
 
 def test_chat_and_run_hold_the_same_conversation(config_path, tmp_path, monkeypatch, desk):

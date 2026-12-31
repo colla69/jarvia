@@ -5,31 +5,15 @@ import re
 import pytest
 
 from fakes import FakeBrain
-from jarvia.autostart import AutostartStatus
 from jarvia.cli import main
 from jarvia.update.layout import installed_layout, linked_version
-from update_fakes import FakeTools, Remote
+from jarvia.update.watcher import NewVersion, write_news
+from update_fakes import FakeAutostart, FakeTools, Remote
 
 NOT_INSTALLED_LINE = (
     "This Jarvia runs from a working folder. "
     "Set up the self-updating copy with: jarvia update install\n"
 )
-
-
-class FakeAutostart:
-    def __init__(self):
-        self.is_installed = False
-        self.is_running = False
-        self.actions = []
-
-    def install(self):
-        self.actions.append("install")
-
-    def restart(self):
-        self.actions.append("restart")
-
-    def status(self):
-        return AutostartStatus(self.is_installed, self.is_running)
 
 
 @pytest.fixture
@@ -205,6 +189,24 @@ def test_run_marks_an_installed_version_as_healthy_and_reports_the_way_back(
     assert (layout.version_folder(name) / "healthy").exists()
     assert layout.failed_names() == {"0123456789"}
     assert not layout.rolled_back.exists()
+
+
+def test_run_says_the_news_of_an_installed_version_at_its_start(
+    remote, layout, desk, tmp_path, monkeypatch
+):
+    name = remote.commit("feat: speak")
+    main(["update", "install"])
+    write_news(layout.news, NewVersion(name, ("feat: speak",)))
+    monkeypatch.setattr("sys.prefix", str(layout.current / "venv"))
+    notices = []
+    monkeypatch.setattr(
+        "jarvia.update.watcher.write_notice", lambda folder, text: notices.append((folder, text))
+    )
+
+    assert main(["run"], lambda config: FakeBrain([])) == 0
+
+    assert notices == [(tmp_path / "notices", "Updated: feat: speak.")]
+    assert not layout.news.exists()
 
 
 def test_run_from_a_working_folder_leaves_the_installed_copy_alone(remote, layout, desk):
