@@ -292,9 +292,7 @@ class _OutputReader:
 
 def environment_without_credentials() -> dict[str, str]:
     """The environment of Jarvia without the variables that would replace the owner's login."""
-    return {
-        name: value for name, value in os.environ.items() if name not in _CREDENTIAL_VARIABLES
-    }
+    return {name: value for name, value in os.environ.items() if name not in _CREDENTIAL_VARIABLES}
 
 
 def _child_environment() -> dict[str, str]:
