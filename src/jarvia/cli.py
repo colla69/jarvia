@@ -16,7 +16,7 @@ from jarvia.claude_brain import ClaudeBrain
 from jarvia.config import EXAMPLE_CONFIG, Config, ConfigError, default_config_path, load_config
 from jarvia.conversation import run_conversation
 from jarvia.guard import settings_with_guard
-from jarvia.helper import HelperError, ensure_helper_folder
+from jarvia.helper import HelperError, ensure_helper_folder, needs_survey
 from jarvia.ports import Brain, NoticeSource, Speaker
 from jarvia.sessions import (
     SessionAlreadyRunning,
@@ -31,6 +31,9 @@ EXIT_OK = 0
 EXIT_CONFIG_ERROR = 2
 EXIT_HELPER_ERROR = 2
 EXIT_SESSION_ERROR = 1
+
+# The brain gets this before the owner says anything. It starts the `survey` skill.
+SURVEY_REQUEST = "This is the first start on this machine. Run the survey."
 
 
 class ClosableBrain(Brain, Protocol):
@@ -160,6 +163,7 @@ def _chat(config_path: Path, create_brain: BrainFactory) -> int:
             acknowledge_after=config.conversation.acknowledge_after_seconds,
             acknowledgement=f"One moment, {config.character.address}.",
             speaking=speaking,
+            opening=SURVEY_REQUEST if needs_survey(config.brain.folder) else None,
         )
     return EXIT_OK
 

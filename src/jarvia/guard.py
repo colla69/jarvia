@@ -93,6 +93,8 @@ _EXACT_COMMANDS = frozenset(
     {
         ("gh", "auth", "status"),
         ("claude", "--version"),
+        # Only this variable: others can hold a password or a token.
+        ("printenv", "XDG_CURRENT_DESKTOP"),
         ("wpctl", "status"),
         ("pactl", "info"),
     }

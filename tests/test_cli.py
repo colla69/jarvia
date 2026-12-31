@@ -14,6 +14,8 @@ from jarvia.cli import main
 from jarvia.config import EXAMPLE_CONFIG
 from jarvia.guard import settings_with_guard
 
+SURVEY_REQUEST = "This is the first start on this machine. Run the survey."
+
 
 @pytest.fixture
 def config_path(tmp_path, monkeypatch):
@@ -207,18 +209,39 @@ def test_chat_without_a_config_starts_the_brain_in_a_new_helper_folder(
     monkeypatch.setattr("jarvia.config.DEFAULT_HELPER_FOLDER", str(folder))
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     received_folders = []
+    brain = FakeBrain([["A new machine."]])
 
     def create_brain(config):
         assert (config.brain.folder / "CLAUDE.md").is_file()
         received_folders.append(config.brain.folder)
-        return FakeBrain([])
+        return brain
 
     assert main(["chat"], create_brain) == 0
 
     output = capsys.readouterr()
-    assert output.out == ""
+    assert output.out == "A new machine.\n"
     assert output.err == f"Created the helper folder {folder}.\n"
     assert received_folders == [folder]
+    assert brain.questions == [SURVEY_REQUEST]
+
+
+@pytest.mark.parametrize(
+    ("notes", "expected_questions"),
+    [
+        ("Not surveyed yet.\n", [SURVEY_REQUEST, "Hello"]),
+        ("- System: made up\n", ["Hello"]),
+    ],
+)
+def test_chat_opens_with_the_survey_only_when_the_helper_needs_it(
+    config_path, tmp_path, monkeypatch, notes, expected_questions
+):
+    (tmp_path / "CLAUDE.md").write_text(f"## This machine\n\n{notes}")
+    monkeypatch.setattr("sys.stdin", io.StringIO("Hello\n"))
+    brain = FakeBrain([["One."], ["Two."]])
+
+    assert main(["chat"], lambda config: brain) == 0
+
+    assert brain.questions == expected_questions
 
 
 def test_chat_says_nothing_about_a_helper_folder_that_exists(config_path, monkeypatch, capsys):

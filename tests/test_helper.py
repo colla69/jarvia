@@ -4,7 +4,7 @@ from importlib import resources
 
 import pytest
 
-from jarvia.helper import HelperError, ensure_helper_folder
+from jarvia.helper import HelperError, ensure_helper_folder, needs_survey
 
 
 @pytest.fixture
@@ -121,6 +121,25 @@ def test_the_git_settings_of_the_owner_do_not_matter(folder, tmp_path, monkeypat
     assert "CLAUDE.md" in git(folder, "ls-files").splitlines()
 
 
+def test_the_helper_can_commit_its_notes_whatever_the_git_settings_of_the_owner(
+    folder, tmp_path, monkeypatch
+):
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".gitconfig").write_text(
+        "[commit]\ngpgsign = true\n[gpg]\nprogram = /made-up/gpg\n[user]\nuseConfigOnly = true\n"
+    )
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    ensure_helper_folder(folder)
+    (folder / "logbook.md").write_text("made up\n")
+
+    git(folder, "add", "logbook.md")
+    git(folder, "commit", "-m", "docs: survey this machine")
+
+    assert git(folder, "log", "-1", "--format=%an <%ae>") == "Jarvia <jarvia@localhost>\n"
+
+
 def test_creates_the_parent_folders_too(tmp_path):
     folder = tmp_path / "made" / "up"
 
@@ -194,3 +213,37 @@ def test_ctrl_c_leaves_no_half_made_folder(folder, monkeypatch):
         ensure_helper_folder(folder)
 
     assert not folder.exists()
+
+
+def test_a_new_helper_needs_the_survey(folder):
+    ensure_helper_folder(folder)
+
+    assert needs_survey(folder)
+
+
+def test_a_surveyed_helper_does_not_need_the_survey(folder):
+    ensure_helper_folder(folder)
+    notes = folder / "CLAUDE.md"
+    notes.write_text(notes.read_text().replace("Not surveyed yet.", "- System: made up"))
+
+    assert not needs_survey(folder)
+
+
+def test_only_a_whole_line_asks_for_the_survey(folder):
+    folder.mkdir()
+    (folder / "CLAUDE.md").write_text("A new helper says `Not surveyed yet.` here.\n")
+
+    assert not needs_survey(folder)
+
+
+def test_a_folder_without_instructions_does_not_need_the_survey(folder):
+    folder.mkdir()
+
+    assert not needs_survey(folder)
+
+
+def test_instructions_that_are_not_utf_8_do_not_stop_the_start(folder):
+    folder.mkdir()
+    (folder / "CLAUDE.md").write_bytes(b"caf\xe9\n")
+
+    assert not needs_survey(folder)

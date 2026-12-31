@@ -23,6 +23,12 @@ in. An older Claude Code goes on with an action when the guard described below c
 On the first start, Jarvia creates its helper folder, `~/jarvia-helper`, and starts Claude
 Code there. The folder is a private git repository without a remote.
 
+Jarvia then gets to know the machine. It looks at the system, the hardware, the audio
+devices, the tools and the folders that hold git repositories, and changes nothing. It asks
+what to call you, which folders hold your projects and, if it found several headsets, which
+one to use. It writes what it learned to `CLAUDE.md` and `projects.txt` in the helper folder.
+If you stop before it is done, it starts again the next time.
+
 The helper may look at everything on your machine, change its own notes, and run the
 commands in `allowed-actions.txt` in its folder. A guard refuses everything else. It does
 not hold an action until you say yes: Jarvia tells you what it wanted to do, and you can
@@ -41,11 +47,13 @@ Jarvia brings new abilities to every helper folder.
 | Open, list and stop a session with Remote Control in one of your projects | "Open a session in the tax project." |
 | Give a short status | "What's up?" |
 | Run a routine, a named list of steps in `routines/` of the helper folder | "What routines do you know?" |
+| Look at the machine again and update the notes about it | "Look at this machine again." |
 
 A folder that existed before has no `routines/` until you ask for the first routine.
 
-To open sessions, list the folders that hold your projects in `projects.txt` in the helper
-folder, one per line, for example `~/code`. A project is a folder directly inside one of
+To open sessions, Jarvia needs the folders that hold your projects in `projects.txt` in the
+helper folder, one per line, for example `~/code`. The first look at the machine fills it in,
+and you can change it at any time. A project is a folder directly inside one of
 them. Jarvia starts `claude remote-control --name <project>` in that folder, so you can
 also reach the session from the Claude app. The session runs on after Jarvia ends, and asks
 you before each action in the usual way. Its output goes to `sessions/<project>.log` in the

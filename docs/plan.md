@@ -94,13 +94,14 @@ The helper learns whether a tool is signed in only from that tool's own status c
 It never reads a credential file, never asks a command to show a token, and writes only
 "signed in" or "not signed in".
 
-Then it asks two things it cannot know:
+Then it asks three things it cannot know:
 
-1. Which of the folders it found are project folders.
-2. Which headset to use, if it found more than one.
+1. What to call the owner.
+2. Which of the folders it found are project folders.
+3. Which headset to use, if it found more than one.
 
-It does not ask what to call the owner. The `address` setting in the `[character]` section
-of the config holds that, and the helper does not copy it into its notes.
+It keeps the form of address in its notes, and tells the owner that the `address` setting in
+the `[character]` section of the config sets it for good.
 
 It writes "This machine" into its `CLAUDE.md` and makes its first logbook entry.
 
@@ -128,7 +129,7 @@ a time.
 | 1 | The helper folder: created from the template when missing, a local git repository, used by default | The agents |
 | 2 | The template: `CLAUDE.md`, the logbook and the allowed actions, with the guard | The agents; the owner for a real session |
 | 3 | The plugin, handed to the brain, with the session abilities | The agents for the wiring; the owner for a real session |
-| 4 | The first-start survey and its two questions | The agents with a fake brain; the owner for the real run |
+| 4 | The first-start survey and its three questions | The agents with a fake brain; the owner for the real run |
 | 5 | The Linux pack | The owner, on a Linux machine |
 | 6 | The macOS pack | The owner, on a Mac |
 

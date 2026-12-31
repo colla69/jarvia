@@ -15,6 +15,9 @@ DEFAULT_HELPER_FOLDER = "~/jarvia-helper"
 # The template holds this file without its dot. With the dot, git would apply it to the template.
 GITIGNORE_TEMPLATE_NAME = "gitignore"
 
+# The template's CLAUDE.md holds this line, and the `survey` skill replaces it with its notes.
+NOT_SURVEYED_LINE = "Not surveyed yet."
+
 # What a new helper may do in addition to the template's list, by the name of the system.
 _ALLOWED_ACTIONS_BY_SYSTEM = {
     "Linux": (
@@ -57,6 +60,15 @@ def ensure_helper_folder(folder: Path) -> bool:
     return True
 
 
+def needs_survey(folder: Path) -> bool:
+    """Say whether the helper in this folder still has to get to know its machine."""
+    try:
+        instructions = (folder / "CLAUDE.md").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return NOT_SURVEYED_LINE in instructions.splitlines()
+
+
 def _write_template_files(folder: Path) -> None:
     _copy_files(resources.files("jarvia") / "helper_template", folder)
     (folder / GITIGNORE_TEMPLATE_NAME).rename(folder / ".gitignore")
@@ -79,16 +91,20 @@ def _add_allowed_actions_of_this_system(folder: Path) -> None:
 
 def _commit_everything(folder: Path) -> None:
     _run_git(folder, "init")
+    # Kept in the repository, so the helper can commit its notes on a machine where git has no
+    # name for the owner, or where each commit asks for a passphrase to sign it.
+    _run_git(folder, "config", "user.name", "Jarvia")
+    _run_git(folder, "config", "user.email", "jarvia@localhost")
+    _run_git(folder, "config", "commit.gpgsign", "false")
     # --force, because the owner's own ignore file still applies and may name CLAUDE.md.
     _run_git(folder, "add", "--force", ".")
     _run_git(folder, "commit", "--message", "chore: create the helper")
 
 
 def _run_git(folder: Path, *arguments: str) -> None:
-    identity = ["-c", "user.name=Jarvia", "-c", "user.email=jarvia@localhost"]
     try:
         completed = subprocess.run(
-            ["git", "-C", str(folder), *identity, *arguments],
+            ["git", "-C", str(folder), *arguments],
             env=_environment_without_git_settings(),
             stdin=subprocess.DEVNULL,
             capture_output=True,
