@@ -3,14 +3,27 @@
 import contextlib
 import shlex
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
-from jarvia.voice.model_files import create_models_folder, models_folder
+from jarvia.voice.model_files import create_models_folder, fetch_model_file, models_folder
 from jarvia.voice.speech_engine import SpokenSound
 
 DEFAULT_VOICE = "en_GB-alan-medium"
 DEFAULT_SPEED = 1.15
+# The place that `piper_tts.download_voices` fetches from, pinned to the commit whose files
+# have the checksums below. The owner checked them against a download that speaks correctly.
+DEFAULT_VOICE_ADDRESS = (
+    "https://huggingface.co/rhasspy/piper-voices/resolve/"
+    "8d2c956a41f53fda9e69322732b123196795ab29/en/en_GB/alan/medium"
+)
+DEFAULT_VOICE_CHECKSUMS = {
+    "en_GB-alan-medium.onnx": "149984ff0aedb53d9d5a0051f5ce5d0532bca5237d7a8f16ec624d4d98904dd1",
+    "en_GB-alan-medium.onnx.json": (
+        "7031e69a78c5341023de991664157704abc5c2e1e8068cdf0e91c7338fcfe685"
+    ),
+}
+_DEFAULT_VOICE_MEGABYTES = 63
 
 
 class VoiceMissing(Exception):
@@ -20,6 +33,29 @@ class VoiceMissing(Exception):
 def voice_model_path(voice: str) -> Path:
     """Where the voice file lies: `models/<voice>.onnx` in the helper folder."""
     return models_folder() / f"{voice}.onnx"
+
+
+def ensure_voice(voice: str, announce: Callable[[str], None]) -> Path:
+    """The path of the voice file. Fetch the default voice first if it is missing, and announce it.
+
+    Another voice has no pinned checksum, so it is not fetched; `PiperEngine` then names the
+    command that fetches it. A broken fetch raises `ModelFileError`.
+
+        engine = PiperEngine(ensure_voice(DEFAULT_VOICE, print))
+    """
+    model_path = voice_model_path(voice)
+    if voice != DEFAULT_VOICE:
+        return model_path
+    folder = models_folder()
+    missing_files = [name for name in DEFAULT_VOICE_CHECKSUMS if not (folder / name).exists()]
+    if missing_files:
+        announce(
+            f"Fetching the voice {voice}, about {_DEFAULT_VOICE_MEGABYTES} MB, "
+            f"from Hugging Face into {folder}."
+        )
+    for name in missing_files:
+        fetch_model_file(name, f"{DEFAULT_VOICE_ADDRESS}/{name}", DEFAULT_VOICE_CHECKSUMS[name])
+    return model_path
 
 
 class PiperEngine:
