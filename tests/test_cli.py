@@ -2,7 +2,9 @@ import io
 import json
 import os
 import signal
+import sys
 import threading
+import types
 
 import pytest
 
@@ -575,10 +577,12 @@ class FakeDesk:
 
 @pytest.fixture
 def desk(monkeypatch):
-    pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
+    """A fake in the place of the module with the Qt parts, so these tests run without Qt."""
     fake = FakeDesk()
-    monkeypatch.setattr("jarvia.desk.app.run_desk", fake.run_desk)
-    monkeypatch.setattr("jarvia.desk.app.show_start_error", fake.show_start_error)
+    fake_module = types.ModuleType("jarvia.desk.app")
+    fake_module.run_desk = fake.run_desk
+    fake_module.show_start_error = fake.show_start_error
+    monkeypatch.setitem(sys.modules, "jarvia.desk.app", fake_module)
     return fake
 
 
