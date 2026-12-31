@@ -128,9 +128,7 @@ def test_a_half_made_version_is_built_anew(builder, layout, remote):
     assert layout.is_built(name)
 
 
-def test_a_missing_repository_or_branch_is_an_error(
-    layout, remote, wheels_folder, tools, tmp_path
-):
+def test_a_missing_repository_or_branch_is_an_error(layout, remote, wheels_folder, tools, tmp_path):
     remote.commit("feat: speak")
 
     for repository, branch in [(tmp_path / "missing", "dev"), (remote.folder, "missing")]:
