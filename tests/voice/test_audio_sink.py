@@ -101,7 +101,7 @@ def test_a_plain_name_sets_no_sink_of_the_sound_system(library, monkeypatch):
 
 
 def test_a_system_name_plays_through_the_sound_system_on_that_sink(library, monkeypatch):
-    monkeypatch.delenv("PULSE_SINK", raising=False)
+    monkeypatch.setenv("PULSE_SINK", "made-up-other-sink")
 
     SoundDeviceSink(device="system:alsa_output.pci-Example_Speakers").play(a_sound(10))
 

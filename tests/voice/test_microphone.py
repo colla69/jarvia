@@ -102,7 +102,7 @@ def test_a_plain_name_sets_no_source_of_the_sound_system(install, monkeypatch):
 
 
 def test_a_system_name_opens_the_sound_system_and_names_the_source(install, monkeypatch):
-    monkeypatch.delenv("PULSE_SOURCE", raising=False)
+    monkeypatch.setenv("PULSE_SOURCE", "made-up-other-source")
     library = install(frames=[_frame(1)])
 
     next(Microphone("system:alsa_input.usb-Example_Mic.mono-fallback").frames())
@@ -112,7 +112,7 @@ def test_a_system_name_opens_the_sound_system_and_names_the_source(install, monk
 
 
 def test_a_silent_system_device_is_an_error_with_its_system_name(install, monkeypatch):
-    monkeypatch.delenv("PULSE_SOURCE", raising=False)
+    monkeypatch.setenv("PULSE_SOURCE", "made-up-other-source")
     install(frames=[])
     frames = Microphone("system:usb_mic", longest_wait_seconds=0.01).frames()
 
