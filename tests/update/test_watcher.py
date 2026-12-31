@@ -5,10 +5,14 @@ import threading
 
 import pytest
 
+from jarvia.autostart import AutostartError
 from jarvia.commands import _self_update
 from jarvia.notices import NoticeInbox
 from jarvia.settings.update import UpdateConfig
 from jarvia.update import BuildFailed, UpdateError
+from jarvia.update.builder import Builder
+from jarvia.update.layout import linked_version
+from jarvia.update.switch import switch_to
 from jarvia.update.watcher import (
     FAILED_CHECK_LINE,
     LONGEST_WAIT_SECONDS,
@@ -21,6 +25,7 @@ from jarvia.update.watcher import (
     report_news,
     write_news,
 )
+from update_fakes import FakeAutostart, FakeTools, Remote
 
 NEW_VERSION = NewVersion("abcdef0123", ("feat: speak louder",))
 
@@ -293,9 +298,12 @@ def started_watchers(monkeypatch, layout):
     """The watchers that `updating_by_itself` starts, with a made-up installed copy."""
     started = []
 
-    class RecordingWatcher:
+    class RecordingWatcher(UpdateWatcher):
+        """Starts no thread. A test calls `check_once` itself."""
+
         def __init__(self, *arguments):
-            pass
+            super().__init__(*arguments)
+            self.check_every_seconds = arguments[-1]
 
         def start(self):
             started.append(self)
@@ -311,8 +319,10 @@ def started_watchers(monkeypatch, layout):
     return started
 
 
-def updating(config, activity):
-    return _self_update.updating_by_itself(config, FakeSpeaker(), threading.Lock(), activity)
+def updating(config, activity, speaker=None):
+    return _self_update.updating_by_itself(
+        config, speaker or FakeSpeaker(), threading.Lock(), activity
+    )
 
 
 def test_without_an_installed_copy_nothing_updates_itself(
@@ -352,3 +362,117 @@ def test_the_installed_copy_updates_itself(started_watchers, activity, monkeypat
         pass
 
     assert len(started_watchers) == 1
+
+
+@pytest.fixture
+def remote(tmp_path):
+    return Remote(tmp_path / "remote")
+
+
+@pytest.fixture
+def tools(monkeypatch):
+    fake = FakeTools()
+    monkeypatch.setattr(_self_update, "run_command", fake.run)
+    return fake
+
+
+@pytest.fixture
+def autostart(monkeypatch):
+    fake = FakeAutostart()
+    fake.is_running = True
+    monkeypatch.setattr(_self_update, "system_autostart", lambda: fake)
+    return fake
+
+
+@pytest.fixture
+def old_name(started_watchers, remote, tools, layout, monkeypatch):
+    """The name of the installed version that runs. Its commit is the newest one so far."""
+    name = remote.commit("feat: speak")
+    Builder(layout, str(remote.folder), "dev", tools.run).build_newest()
+    switch_to(layout, name)
+    monkeypatch.setattr(_self_update, "running_version", lambda layout: name)
+    return name
+
+
+@pytest.fixture
+def connected_watcher(old_name, started_watchers, remote, autostart, activity, clock, speaker):
+    """The watcher as `jarvia run` connects it, while the owner is idle."""
+    become_idle(activity, clock)
+    config = UpdateConfig(str(remote.folder), "dev", check_every_minutes=20)
+    with updating(config, activity, speaker):
+        yield started_watchers[0]
+
+
+def test_the_service_switches_to_a_new_commit_and_restarts(
+    connected_watcher, old_name, remote, autostart, layout, speaker
+):
+    remote.commit("feat: hear")
+    new_name = remote.commit("fix: hear better")
+
+    connected_watcher.check_once()
+
+    assert speaker.lines == [UPDATING_LINE]
+    assert linked_version(layout.current) == new_name
+    assert linked_version(layout.previous) == old_name
+    assert layout.news.read_text() == f"{new_name}\nUpdated: fix: hear better; feat: hear.\n"
+    assert autostart.actions == ["restart"]
+
+
+def test_the_service_goes_on_without_a_new_commit(
+    connected_watcher, old_name, autostart, layout, speaker
+):
+    connected_watcher.check_once()
+
+    assert speaker.lines == []
+    assert linked_version(layout.current) == old_name
+    assert autostart.actions == []
+
+
+def test_an_installed_copy_outside_the_service_does_not_update_itself(
+    connected_watcher, old_name, remote, autostart, layout, speaker, caplog
+):
+    """The restart would start a second Jarvia, which ends at once and so looks broken."""
+    remote.commit("feat: hear")
+    autostart.is_running = False
+
+    connected_watcher.check_once()
+    connected_watcher.check_once()
+
+    assert speaker.lines == []
+    assert linked_version(layout.current) == old_name
+    assert not layout.news.exists()
+    assert autostart.actions == []
+    assert caplog.text.count("does not run as the service") == 1
+
+
+def test_a_service_manager_that_does_not_answer_is_only_logged(
+    connected_watcher, remote, autostart, monkeypatch, speaker, caplog
+):
+    def failing_status():
+        raise AutostartError("made-up problem")
+
+    remote.commit("feat: hear")
+    monkeypatch.setattr(autostart, "status", failing_status)
+
+    connected_watcher.check_once()
+
+    assert speaker.lines == []
+    assert autostart.actions == []
+    assert "update_check_failed: made-up problem" in caplog.text
+
+
+def test_a_version_that_cannot_be_installed_is_heard_once(
+    connected_watcher, remote, autostart, tools, speaker
+):
+    remote.commit("feat: break")
+    tools.fail("pip", "ERROR: made-up missing package")
+
+    connected_watcher.check_once()
+    connected_watcher.check_once()
+
+    assert speaker.lines == [FAILED_CHECK_LINE]
+    assert autostart.actions == []
+
+
+def test_the_watcher_gets_the_minutes_of_the_settings_as_seconds(connected_watcher):
+    assert connected_watcher.check_every_seconds == 20 * 60

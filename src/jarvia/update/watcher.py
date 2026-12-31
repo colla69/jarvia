@@ -98,9 +98,9 @@ class UpdateWatcher:
     """Builds the newest version on a schedule, and restarts into it when the owner is idle.
 
     `build_newest` returns the new version, or None when the running one is the newest.
-    It raises `BuildFailed` when the new version did not pass its self-check, and
-    `UpdateError` when the check could not be done. `restart` switches to the new version
-    and restarts the service.
+    It raises `BuildFailed` when the new version cannot be installed or did not pass its
+    self-check, and `UpdateError` when the check could not be done. `restart` switches to the
+    new version and restarts the service.
 
     Example:
         watcher = UpdateWatcher(build, restart, window, speaking, activity, news_path, 900)

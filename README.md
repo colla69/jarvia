@@ -132,15 +132,15 @@ you get new things early, and now and then something is broken. An update downlo
 the public repository and runs it on your machine with your rights. To follow another branch,
 or your own fork, set `branch` or `repository` under `[update]` in the [settings](#settings).
 
-**The installed copy updates itself while `jarvia run` runs.** Every 15 minutes it builds the
+**The installed copy updates itself while it runs as the service.** Every 15 minutes it builds the
 newest version. When one is ready, it waits until you have said or typed nothing for a minute
 and no answer is under way, but no longer than 30 minutes. Then it says "Updating myself. Back
-in a moment.", restarts, and the new version tells you what changed. If the new version fails its
-self-check, Jarvia tells you once and stays on the old one. If Jarvia cannot look, for example
-without a network, it stays quiet and tries again in the next round. `jarvia chat`
-and a Jarvia from a working folder never update themselves. To update only on command, set
-`automatic = false` under `[update]`. To check more or less often, set `check_every_minutes`,
-5 or more.
+in a moment.", restarts, and the new version tells you what changed. If the new version cannot be
+installed or fails its self-check, Jarvia tells you once and stays on the old one. If Jarvia cannot
+look, for example without a network, it stays quiet and tries again in the next round.
+`jarvia chat`, a Jarvia from a working folder and an installed copy that you started by hand
+never update themselves. To update only on command, set `automatic = false` under `[update]`. To
+check more or less often, set `check_every_minutes`, 5 or more.
 
 A new version must pass a self-check before Jarvia switches to it. If the new version then
 starts twice without showing its tray icon or its window, the next start goes back to the
@@ -254,7 +254,7 @@ acknowledge_after_seconds = 2.0       # silence before it says "One moment, sir.
 [update]                              # where the installed copy gets new versions
 repository = "https://github.com/colla69/jarvia.git"
 branch = "dev"
-automatic = true                      # update by itself while `jarvia run` runs
+automatic = true                      # update by itself while it runs as the service
 check_every_minutes = 15              # how often to look for a new version, 5 or more
 
 [watch]

@@ -66,7 +66,8 @@ class Builder:
     def build_newest(self) -> str:
         """Return the name of the newest version, after building it if it is not there yet.
 
-        Raise `UpdateError` when it cannot be built, or when it failed before.
+        Raise `BuildFailed` when it cannot be built or does not pass its self-check, and another
+        `UpdateError` when it cannot be fetched or failed before.
         """
         commit = self._fetch()
         name = commit[:VERSION_NAME_LENGTH]
@@ -112,6 +113,9 @@ class Builder:
             self._install(folder)
             self._check(folder, name)
             self._layout.built_marker(name).write_text(f"{commit}\n", encoding="utf-8")
+        except UpdateError as error:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise BuildFailed(str(error), name) from error
         except BaseException:
             shutil.rmtree(folder, ignore_errors=True)
             raise
@@ -142,8 +146,8 @@ class Builder:
         completed = self._run([str(folder / "venv" / "bin" / "jarvia"), "selfcheck"])
         if completed.returncode != 0:
             self._layout.add_failed(name)
-            raise BuildFailed(
-                f"The new version {name} did not pass its self-check: {_problem(completed)}", name
+            raise UpdateError(
+                f"The new version {name} did not pass its self-check: {_problem(completed)}"
             )
 
     def _git(self, subcommand: str) -> list[str]:

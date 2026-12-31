@@ -22,7 +22,7 @@ EXAMPLE = f"""\
 repository = "{DEFAULT_REPOSITORY}"
 # The branch to follow.
 branch = "{DEFAULT_BRANCH}"
-# Whether the installed copy updates itself while `jarvia run` runs.
+# Whether the installed copy updates itself while it runs as the service.
 automatic = true
 # How often it looks for a new version, {FEWEST_MINUTES_BETWEEN_CHECKS} or more.
 check_every_minutes = {DEFAULT_CHECK_EVERY_MINUTES}

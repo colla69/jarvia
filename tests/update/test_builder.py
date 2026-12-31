@@ -100,14 +100,16 @@ def test_a_version_that_the_launcher_left_a_moment_ago_counts_as_failed(builder,
 
 
 @pytest.mark.parametrize("step", ["venv", "pip"])
-def test_a_build_that_fails_on_the_way_is_tried_again(builder, layout, remote, tools, step):
-    """The network may have been down, and that says nothing about the version."""
+def test_a_build_that_fails_on_the_way_is_a_failed_build_and_is_tried_again(
+    builder, layout, remote, tools, step
+):
+    """The owner must hear of it, but pip may only have lost the network for a moment."""
     name = remote.commit("feat: speak")
     tools.fail(step, "ERROR: made-up network problem")
 
-    with pytest.raises(UpdateError, match="failed: ERROR: made-up network problem") as error_info:
+    with pytest.raises(BuildFailed, match="failed: ERROR: made-up network problem") as error_info:
         builder.build_newest()
-    assert not isinstance(error_info.value, BuildFailed)
+    assert error_info.value.name == name
     assert not layout.version_folder(name).exists()
     assert layout.failed_names() == set()
 
@@ -130,8 +132,9 @@ def test_a_missing_repository_or_branch_is_an_error(layout, remote, tools, tmp_p
     remote.commit("feat: speak")
 
     for repository, branch in [(tmp_path / "missing", "dev"), (remote.folder, "missing")]:
-        with pytest.raises(UpdateError, match="^git fetch failed: "):
+        with pytest.raises(UpdateError, match="^git fetch failed: ") as error_info:
             Builder(layout, str(repository), branch, tools.run).build_newest()
+        assert not isinstance(error_info.value, BuildFailed)
 
 
 def test_a_branch_without_common_history_replaces_the_old_one(builder, layout, tmp_path, tools):

@@ -6,9 +6,11 @@ class UpdateError(Exception):
 
 
 class BuildFailed(UpdateError):
-    """The newest version was built just now, and it did not pass its self-check.
+    """The newest version was fetched, but it cannot be installed or did not pass its self-check.
 
-    A failure on the way, such as pip without a network, is a plain `UpdateError`.
+    Only a version that did not pass its self-check is left out from then on. After any other
+    failure, such as one of pip, the next update builds the version again. A failure to fetch
+    is a plain `UpdateError`.
     """
 
     def __init__(self, message: str, name: str) -> None:
