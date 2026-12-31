@@ -65,7 +65,7 @@ class Library:
         matches = [
             book
             for book in self.books
-            if _has_all_words(_normalized(f"{book.title} {book.author}"), query)
+            if _has_all_word_beginnings(_normalized(f"{book.title} {book.author}"), query)
         ]
         return sorted(
             matches,
@@ -173,8 +173,16 @@ def _normalized(text: str) -> str:
     return " ".join(letters.split())
 
 
+def _has_all_word_beginnings(text: str, query: str) -> bool:
+    """Each word of the query begins a word of the text: "night" finds "Nightfall"."""
+    text_words = text.split()
+    return all(any(word.startswith(part) for word in text_words) for part in query.split())
+
+
 def _has_all_words(text: str, query: str) -> bool:
-    return all(word in text for word in query.split())
+    """Each word of the query is a whole word of the text: "Ada" does not find "Adams"."""
+    text_words = set(text.split())
+    return all(part in text_words for part in query.split())
 
 
 def _sort_key(book: Book) -> str:

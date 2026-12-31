@@ -102,6 +102,7 @@ def shelf(folder, index_path, made_up_epub):
         ("b.epub", "The Deep Night", "Ada Example"),
         ("c.epub", "Morning", "Ada Example"),
         ("d.epub", "Nightfall", "Bea Sample"),
+        ("e.epub", "Knightly Tales", "Joanne Adams"),
     ]:
         write_epub(made_up_epub, folder / name, title, author)
     return Library.scan(folder, index_path)
@@ -116,7 +117,9 @@ def test_find_ignores_case_and_accents_and_ranks_titles_that_start_with_the_word
     assert [book.title for book in shelf.find("zoe ecrivain")] == ["Night Sea"]
     assert [book.title for book in shelf.find("example morning")] == ["Morning"]
     assert shelf.find("nothing like this") == []
+    assert shelf.find("ann") == []
 
 
-def test_books_by_an_author(shelf):
+def test_books_by_an_author_match_whole_words(shelf):
     assert [book.title for book in shelf.by_author("ada")] == ["Morning", "The Deep Night"]
+    assert [book.title for book in shelf.by_author("adams")] == ["Knightly Tales"]

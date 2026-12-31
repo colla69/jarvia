@@ -28,6 +28,18 @@ def test_an_abbreviation_does_not_end_a_sentence(text):
     assert sentences_in(text) == [text]
 
 
+@pytest.mark.parametrize(
+    ("text", "sentences"),
+    [
+        ('"No." He shook his head.', ['"No."', "He shook his head."]),
+        ("No. 5 is here.", ["No. 5 is here."]),
+        ("Then said I. He left.", ["Then said I.", "He left."]),
+    ],
+)
+def test_a_word_that_looks_like_an_abbreviation_can_still_end_a_sentence(text, sentences):
+    assert sentences_in(text) == sentences
+
+
 def test_a_quote_after_the_full_stop_stays_with_its_sentence():
     assert sentences_in('"Go home." She went.') == ['"Go home."', "She went."]
 

@@ -11,7 +11,7 @@ _POSSIBLE_BREAK = re.compile(r"(?<=[.!?…])[\"'”’)\]]*\s+")
 
 # Lower case, without the full stop. "etc." is missing on purpose: it often ends a sentence.
 _ABBREVIATIONS = frozenset(
-    {"dr", "mr", "mrs", "ms", "prof", "st", "jr", "sr", "vs", "e.g", "i.e", "cf", "no", "vol"}
+    {"dr", "mr", "mrs", "ms", "prof", "st", "jr", "sr", "vs", "e.g", "i.e", "cf", "vol"}
 )
 
 
@@ -35,10 +35,13 @@ def _ends_a_sentence(text_before: str, text_after: str) -> bool:
     # A sentence never starts with a small letter, as in "e.g. a hammer" or "no. and".
     if text_after[:1].islower():
         return False
-    last_word = text_before.split()[-1].rstrip("\"'”’)]").lower()
+    last_word = text_before.split()[-1].rstrip("\"'”’)]")
     if not last_word.endswith("."):
         return True
     word = last_word[:-1].lstrip("\"'“‘([")
-    # A single letter is an initial, as in "A. B. Sample".
-    is_initial = len(word) == 1 and word.isalpha()
-    return word not in _ABBREVIATIONS and not is_initial
+    # "No." is a number only before a digit, as in "No. 5". Otherwise it is the answer.
+    if word.lower() == "no":
+        return not text_after[:1].isdigit()
+    # A single capital is an initial, as in "A. B. Sample", but "I." is the word I.
+    is_initial = len(word) == 1 and word.isupper() and word != "I"
+    return word.lower() not in _ABBREVIATIONS and not is_initial

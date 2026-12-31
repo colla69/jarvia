@@ -115,3 +115,17 @@ def test_a_broken_epub_is_unreadable(files, tmp_path):
 
     with pytest.raises(UnreadableBook):
         EpubFormat().read_details(path)
+
+
+def test_an_epub_with_damaged_compressed_data_is_unreadable(tmp_path):
+    path = tmp_path / "damaged.epub"
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as epub:
+        epub.writestr("META-INF/container.xml", "<container>" + "x" * 5000 + "</container>")
+    content = bytearray(path.read_bytes())
+    # The compressed data begins after the 30 bytes of the local header and the file name.
+    start = 30 + len("META-INF/container.xml")
+    content[start : start + 20] = b"\xff" * 20
+    path.write_bytes(bytes(content))
+
+    with pytest.raises(UnreadableBook):
+        EpubFormat().read_details(path)

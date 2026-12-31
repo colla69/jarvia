@@ -8,6 +8,7 @@ page in EPUB 3 and an NCX file in EPUB 2.
 import posixpath
 import re
 import zipfile
+import zlib
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -81,7 +82,18 @@ def _open_epub(path: Path) -> Iterator[zipfile.ZipFile]:
     try:
         with zipfile.ZipFile(path) as epub:
             yield epub
-    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError, ValueError) as error:
+    # zipfile raises zlib.error or EOFError for damaged data, NotImplementedError for an unknown
+    # compression and RuntimeError for an encrypted file.
+    except (
+        zipfile.BadZipFile,
+        KeyError,
+        ElementTree.ParseError,
+        ValueError,
+        zlib.error,
+        EOFError,
+        NotImplementedError,
+        RuntimeError,
+    ) as error:
         raise UnreadableBook(f"not a readable EPUB: {error}") from error
     except OSError as error:
         raise UnreadableBook(f"the file cannot be read: {error.strerror or error}") from error
