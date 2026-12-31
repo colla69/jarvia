@@ -21,11 +21,51 @@ def test_a_new_folder_holds_the_template_files(folder):
     assert ensure_helper_folder(folder) is True
 
     created_files = {path.name for path in folder.iterdir()} - {".git"}
-    assert created_files == {"CLAUDE.md", "logbook.md", "projects.txt", ".gitignore"}
+    assert created_files == {
+        "CLAUDE.md",
+        "logbook.md",
+        "projects.txt",
+        "allowed-actions.txt",
+        ".gitignore",
+    }
     assert (folder / ".gitignore").read_text() == "sessions/\n"
     template = resources.files("jarvia") / "helper_template"
     for name in ["CLAUDE.md", "logbook.md", "projects.txt"]:
         assert (folder / name).read_text() == (template / name).read_text()
+
+
+@pytest.mark.parametrize(
+    ("system", "expected_actions"),
+    [
+        (
+            "Linux",
+            {
+                "wpctl set-volume *",
+                "wpctl set-mute *",
+                "wpctl set-default *",
+                "notify-send *",
+                "gtk-launch *",
+                "jarvia session *",
+            },
+        ),
+        ("Darwin", {"osascript -e *", "open -a *", "jarvia session *"}),
+        ("Made-up", {"jarvia session *"}),
+    ],
+)
+def test_the_allowed_actions_depend_on_the_system(folder, monkeypatch, system, expected_actions):
+    monkeypatch.setattr("jarvia.helper.platform.system", lambda: system)
+
+    ensure_helper_folder(folder)
+
+    lines = (folder / "allowed-actions.txt").read_text().splitlines()
+    comments = [line for line in lines if line.startswith("#")]
+    assert lines[: len(comments)] == comments
+    assert "add a line" in " ".join(comments)
+    assert "chaining" in " ".join(comments)
+    actions = lines[len(comments) :]
+    assert len(actions) == len(expected_actions)
+    assert set(actions) == expected_actions
+    assert git(folder, "status", "--porcelain") == ""
 
 
 def test_the_template_has_the_content_a_new_helper_needs():
@@ -34,7 +74,7 @@ def test_the_template_has_the_content_a_new_helper_needs():
     instructions = (template / "CLAUDE.md").read_text()
     assert instructions.startswith("# Jarvia's helper\n")
     assert instructions.endswith("## This machine\n\nNot surveyed yet.\n")
-    # Nothing else holds a new helper back yet, so these rules must not get lost.
+    # The guard refuses, but only these rules keep the helper from trying another way.
     for rule in [
         "It never gets a git remote.",
         "Change nothing outside this folder unless the action is in `allowed-actions.txt`.",

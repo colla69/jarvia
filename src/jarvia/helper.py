@@ -1,15 +1,30 @@
 """Creates the private folder in which the helper session runs."""
 
 import os
+import platform
 import shutil
 import subprocess
 from importlib import resources
 from pathlib import Path
 
+from jarvia.guard import ALLOWED_ACTIONS_NAME
+
 DEFAULT_HELPER_FOLDER = "~/jarvia-helper"
 
 # The template holds this file without its dot. With the dot, git would apply it to the template.
 GITIGNORE_TEMPLATE_NAME = "gitignore"
+
+# What a new helper may do in addition to the template's list, by the name of the system.
+_ALLOWED_ACTIONS_BY_SYSTEM = {
+    "Linux": (
+        "wpctl set-volume *",
+        "wpctl set-mute *",
+        "wpctl set-default *",
+        "notify-send *",
+        "gtk-launch *",
+    ),
+    "Darwin": ("osascript -e *", "open -a *"),
+}
 
 
 class HelperError(Exception):
@@ -30,6 +45,7 @@ def ensure_helper_folder(folder: Path) -> bool:
         raise _creation_error(folder, error.strerror) from error
     try:
         _write_template_files(folder)
+        _add_allowed_actions_of_this_system(folder)
         _commit_everything(folder)
     except BaseException as error:
         # This includes Ctrl+C: the next start would take a half-made folder for a finished one.
@@ -46,6 +62,12 @@ def _write_template_files(folder: Path) -> None:
         is_gitignore = template_file.name == GITIGNORE_TEMPLATE_NAME
         name = ".gitignore" if is_gitignore else template_file.name
         (folder / name).write_bytes(template_file.read_bytes())
+
+
+def _add_allowed_actions_of_this_system(folder: Path) -> None:
+    actions = _ALLOWED_ACTIONS_BY_SYSTEM.get(platform.system(), ())
+    with (folder / ALLOWED_ACTIONS_NAME).open("a", encoding="utf-8") as actions_file:
+        actions_file.writelines(f"{action}\n" for action in actions)
 
 
 def _commit_everything(folder: Path) -> None:

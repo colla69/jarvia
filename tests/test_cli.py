@@ -9,6 +9,7 @@ from jarvia import __version__
 from jarvia.character import character_prompt
 from jarvia.cli import main
 from jarvia.config import EXAMPLE_CONFIG
+from jarvia.guard import settings_with_guard
 
 
 @pytest.fixture
@@ -68,7 +69,8 @@ def test_chat_passes_the_settings_to_the_claude_command(
     assert capsys.readouterr().out == "It is done.\n"
     start = json.loads(report_path.read_text().splitlines()[0])
     assert start["folder"] == str(tmp_path.resolve())
-    assert start["arguments"][-1] == "--made-up"
+    guard_arguments = ["--settings", settings_with_guard(tmp_path)]
+    assert start["arguments"][-3:] == [*guard_arguments, "--made-up"]
 
 
 def test_chat_hands_the_character_to_the_brain_factory(config_path, tmp_path, monkeypatch):

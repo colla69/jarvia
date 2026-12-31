@@ -1,0 +1,5 @@
+# The commands this helper may run in addition to those that only read.
+# Only the owner changes this file. To allow one more command, add a line.
+# Each line is a pattern for one whole command, and * stands for any text.
+# A pattern never covers chaining, redirection or substitution, such as ; && > or $( ).
+jarvia session *

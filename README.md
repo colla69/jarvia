@@ -22,6 +22,13 @@ You need Python 3.12 or later, git, and Claude Code installed and signed in.
 On the first start, Jarvia creates its helper folder, `~/jarvia-helper`, and starts Claude
 Code there. The folder is a private git repository without a remote.
 
+The helper may look at everything on your machine, change its own notes, and run the
+commands in `allowed-actions.txt` in its folder. A guard refuses everything else. It does
+not hold an action until you say yes: Jarvia tells you what it wanted to do, and you can
+allow that with a line in `allowed-actions.txt`. The guard also covers a folder that existed
+before. If that folder has no `allowed-actions.txt`, you can create the file. A `--settings`
+argument in your `extra_args` can switch the guard off, so do not use one there.
+
 ### Settings
 
 Jarvia needs no config file. To change a setting, write it to

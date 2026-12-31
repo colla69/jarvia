@@ -18,8 +18,8 @@ exists there is one more session Jarvia can see and message. Jarvia never depend
 
 | Piece | Holds | Lives in |
 |---|---|---|
-| Jarvia | Ears, mouth, the conversation loop | This repository |
-| The abilities | What every helper needs: sessions, status, named routines, the guard, and one pack per system | This repository, as a plugin that Jarvia hands to the brain |
+| Jarvia | Ears, mouth, the conversation loop, the guard | This repository |
+| The abilities | What every helper needs: sessions, status, named routines, and one pack per system | This repository, as a plugin that Jarvia hands to the brain |
 | The machine's helper | What is true only on that machine: hardware, audio devices, project folders, the allowed actions, local skills, a logbook | A private folder on that machine, never published |
 
 The abilities stay apart from the machine's facts. Otherwise each machine's copy drifts
@@ -44,22 +44,25 @@ Safe before capable. The template holds:
 |---|---|
 | `CLAUDE.md` | Who the helper is, its rules, and an empty "This machine" section that the survey fills in |
 | A logbook | One dated line for each change the helper makes to the machine or to itself |
-| The allowed actions | The list of the few harmless things that need no yes: volume, opening an app, a notification, listing and opening sessions |
+| The allowed actions | The list of the few harmless things the helper may do by itself: volume, opening an app, a notification, listing and opening sessions |
 
-The guard is a hook that lets read-only commands and the allowed actions run, and makes
-everything else wait for the owner's yes. It lives in the plugin only, so a fix to it
-reaches every helper. It reads the allowed actions from the helper folder.
+The guard is a hook that lets read-only commands and the allowed actions run, and refuses
+everything else. A brain without a keyboard cannot hold an action until the owner says
+yes. So the brain tells the owner what it wanted to do, and the owner can allow it with a
+line in the allowed actions. The guard is part of Jarvia, which hands it to the brain at
+each start through `--settings`, so a fix to it reaches every helper. It reads the allowed
+actions from the helper folder.
 
 The guard treats the helper's own folder like this:
 
-| Change | Needs a yes |
+| Change | The guard |
 |---|---|
-| `CLAUDE.md` and the logbook, and a local commit that holds only these two | No |
-| A new or changed local skill, since a skill can carry commands | Yes |
-| The allowed actions, the Claude Code settings, and anything that changes the guard or switches it off | Always. The list of allowed actions can never cover these. |
+| `CLAUDE.md`, the logbook and other notes, and a local commit | Allows it |
+| A new or changed local skill, since a skill can carry commands | Refuses it. The owner adds the skill. |
+| The allowed actions, the Claude Code settings and the git settings | Refuses it when the helper edits the file |
 
-A new helper can look at everything, does the small everyday things by itself, and asks
-before anything else. The owner widens the list per machine. Nothing that changes the
+A new helper can look at everything, does the small everyday things by itself, and is
+refused anything else. The owner widens the list per machine. Nothing that changes the
 system is in the template: no updates, drivers, backups or security work.
 
 ### 3. The abilities are a plugin in this repository
@@ -69,9 +72,10 @@ copied into the helper folder.
 
 | Layer | Example | Updated by |
 |---|---|---|
-| Jarvia's plugin | The guard, open and message sessions, status report, named routines | A new Jarvia version |
+| Jarvia itself | The guard | A new Jarvia version |
+| Jarvia's plugin | Open and message sessions, status report, named routines | A new Jarvia version |
 | Plugins the owner installs in the helper | The owner's own standards | Their marketplace |
-| The helper's own skills | A routine only this machine has | The owner, or the helper itself |
+| The helper's own skills | A routine only this machine has | The owner |
 
 A person who clones Jarvia gets a working assistant without any marketplace.
 
@@ -122,14 +126,12 @@ a time.
 | Step | Builds | Proven by |
 |---|---|---|
 | 1 | The helper folder: created from the template when missing, a local git repository, used by default | The agents |
-| 2 | The template: `CLAUDE.md`, the logbook and the allowed actions | The agents |
-| 3 | The plugin, handed to the brain, with the guard and the session abilities | The agents for the wiring; the owner for a real session |
+| 2 | The template: `CLAUDE.md`, the logbook and the allowed actions, with the guard | The agents; the owner for a real session |
+| 3 | The plugin, handed to the brain, with the session abilities | The agents for the wiring; the owner for a real session |
 | 4 | The first-start survey and its two questions | The agents with a fake brain; the owner for the real run |
 | 5 | The Linux pack | The owner, on a Linux machine |
 | 6 | The macOS pack | The owner, on a Mac |
 
-- The helper has no guard until step 3. Until then, the list of allowed actions has no
-  effect.
 - Each step ends in something the owner can try with `jarvia chat`.
 - Each issue says what its agent could not check, and gives the owner the exact
   sentence to try.
@@ -147,5 +149,6 @@ logic. That the volume changes, or that a survey reads a real machine, needs the
   permission that macOS asks for once.
 - Whether `--plugin-dir` gives a `claude -p` brain every skill of the plugin, as it does
   for an interactive session.
-- How the guard's "wait for a yes" reaches the owner in a spoken conversation. In text,
-  the brain asks and the next typed line answers.
+- Whether a real `claude` obeys the guard. The tests run the hook without it.
+- A spoken yes for one action. This is later work: today the guard refuses the action, and
+  the owner can only allow it for good.
