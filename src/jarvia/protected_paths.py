@@ -5,6 +5,7 @@ as `--file=.env` or in a line of code after `python -c`.
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -51,6 +52,10 @@ _HIDDEN_NAMES = (".ssh", ".gnupg", ".aws", ".env", ".netrc", ".claude", STATE_FO
 _REPLACED_BY_THE_SHELL = re.compile(r"\{[^}]*\}|\$\{[^}]*\}|\$\w+")
 _HOME = re.compile(r"^(~|\$HOME|\$\{HOME\})(?=/|$)")
 _END_OF_THE_TEXT_BEFORE_A_PATH = re.compile(r".*[\s'\"=:,(<>]", re.DOTALL)
+# In `~/x/{a.md,b.md`, the part `{a.md,`. The path of `b.md` is `~/x/b.md`.
+_OTHER_NAMES_IN_AN_OPEN_LIST = re.compile(r"(\{([^{}]*,)?)+(?=[^{},]*$)")
+# The part of an option before its value: `--file=x`, `-vt/tmp`, `-tfolder`.
+_BEGINNING_OF_AN_OPTION = re.compile(r"^(--[\w-]+=|-[a-zA-Z]+?(?=[./~])|-[a-zA-Z])")
 
 
 @dataclass(frozen=True)
@@ -109,16 +114,35 @@ class ProtectedPaths:
 
     def _names_settings_file(self, text: str, folder: Path | None) -> bool:
         """Many programs have a `config.toml`, and only the one of the helper is protected."""
-        settings_path = str((self.helper_folder / CONFIG_NAME).resolve()).casefold()
+        settings_path = (self.helper_folder / CONFIG_NAME).resolve()
         for name in _SETTINGS_FILE.finditer(text.casefold()):
             path = _path_that_ends_with(name, text, folder)
-            if path is None:
-                return True
-            # The shell could turn a pattern such as `~/jarv*/config.toml` into the settings file.
-            pattern = _REPLACED_BY_THE_SHELL.sub("*", str(path)).casefold()
-            if str(path).casefold() == settings_path or fnmatchcase(settings_path, pattern):
+            if path is None or _may_become(path, settings_path):
                 return True
         return f"{self.helper_folder}/{CONFIG_NAME}".casefold() in text.casefold()
+
+    def may_put_settings_file_in_helper_folder(
+        self, words: Sequence[str], folder: Path | None
+    ) -> bool:
+        """Say whether the words name the file and the folder apart: `cp /tmp/config.toml .`"""
+        if not any(map(mentions_settings_name, words)):
+            return False
+        values = [_BEGINNING_OF_AN_OPTION.sub("", word) for word in words]
+        named_paths = [resolved_path(value, folder) for value in values if value]
+        helper_folder = self.helper_folder.resolve()
+        return any(path is not None and _may_become(path, helper_folder) for path in named_paths)
+
+
+def mentions_settings_name(text: str) -> bool:
+    """Say whether the text holds the name of the settings file, in whatever folder."""
+    return _SETTINGS_FILE.search(text.casefold()) is not None
+
+
+def _may_become(path: Path, protected_path: Path) -> bool:
+    """Say whether the two are the same, also after the shell replaced a pattern in the first."""
+    protected_text = str(protected_path).casefold()
+    pattern = _REPLACED_BY_THE_SHELL.sub("*", str(path)).casefold()
+    return str(path).casefold() == protected_text or fnmatchcase(protected_text, pattern)
 
 
 def may_match_owner_file(pattern: str) -> bool:
@@ -128,7 +152,7 @@ def may_match_owner_file(pattern: str) -> bool:
 
 def _path_that_ends_with(name: re.Match[str], text: str, folder: Path | None) -> Path | None:
     """The full path of a name that was found in the text, or None if only the shell knows it."""
-    before = text[: name.start()]
+    before = _OTHER_NAMES_IN_AN_OPEN_LIST.sub("", text[: name.start()])
     if not before.startswith(("/", "~", "$")):
         before = _END_OF_THE_TEXT_BEFORE_A_PATH.sub("", before)
     return resolved_path(before + name[0], folder)

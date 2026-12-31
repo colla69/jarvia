@@ -15,6 +15,7 @@ from jarvia.helper import ALLOWED_ACTIONS_NAME, BLOCKED_ACTIONS_NAME
 from jarvia.protected_paths import (
     ProtectedPaths,
     may_match_owner_file,
+    mentions_settings_name,
     resolved_path,
 )
 from jarvia.shell_commands import ShellPart, UnclearCommand, split_command
@@ -265,14 +266,42 @@ def _names_something_protected(
         and part.words[0].rsplit("/", 1)[-1] in _COMMANDS_THAT_MAY_SHOW_OWNER_FILES
     )
     targets = [target for _, target in part.redirections]
-    words_that_may_name_no_owner_file = [*targets, *([] if may_show_owner_files else part.words)]
     # `du -sh ~/.*` names hidden files, but it never shows what is in them.
     shows_only_names = len(commands) == 1 and commands[0][0] in {"du", "ls", "stat"}
     replaced_words = targets if shows_only_names else part.replaced_words
     return (
         any(paths.is_named_beside_owner_files(word, folder) for word in part.all_words())
         or any(paths.may_be_matched_by(word, folder) for word in replaced_words)
-        or any(paths.names_owner_file(word, folder) for word in words_that_may_name_no_owner_file)
+        or any(paths.names_owner_file(target, folder) for target in targets)
+        or (not may_show_owner_files and _uses_an_owner_file(part.words, commands, paths, folder))
+    )
+
+
+def _uses_an_owner_file(
+    words: Words, commands: Sequence[Words], paths: ProtectedPaths, folder: Path | None
+) -> bool:
+    folder_of_the_words = _folder_of_git(words, folder)
+    return (
+        any(paths.names_owner_file(word, folder_of_the_words) for word in words)
+        or paths.may_put_settings_file_in_helper_folder(words, folder_of_the_words)
+        or any(_downloads_a_settings_file(command, paths, folder) for command in commands)
+    )
+
+
+def _folder_of_git(words: Words, folder: Path | None) -> Path | None:
+    """The folder after `git -C`, where git looks for its files, or else the given one."""
+    if words[:2] == ["git", "-C"] and len(words) > 2 and "-C" not in words[3:]:
+        return resolved_path(words[2], folder)
+    return folder
+
+
+def _downloads_a_settings_file(words: Words, paths: ProtectedPaths, folder: Path | None) -> bool:
+    """`curl -O` and `wget` name the new file like the end of the address."""
+    may_land_in_helper_folder = folder is None or folder.resolve() == paths.helper_folder.resolve()
+    return (
+        words[0] in _DOWNLOADERS
+        and may_land_in_helper_folder
+        and any(map(mentions_settings_name, words))
     )
 
 
