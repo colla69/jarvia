@@ -9,6 +9,7 @@ from fakes import FakeBrain
 from jarvia.conversation import run_conversation
 from jarvia.desk.headset import Headset
 from jarvia.voice.audio_source import AudioSourceError
+from jarvia.voice.transcriber import TranscriberError
 
 WAIT_SECONDS = 5
 
@@ -106,13 +107,22 @@ def wait_until(condition):
         time.sleep(0.01)
 
 
+def voice_parts(listener, mouth, listener_problem=None, mouth_problem=None):
+    return SimpleNamespace(
+        listener=listener,
+        mouth=mouth,
+        listener_problem=listener_problem,
+        mouth_problem=mouth_problem,
+    )
+
+
 def started_headset(window, ears, mouth):
     """A headset whose voice parts are ready, after one heard line that is taken away again."""
 
     def build_parts(announce, on_utterance_started, on_utterance_ended):
         ears.on_started = on_utterance_started
         ears.on_ended = on_utterance_ended
-        return SimpleNamespace(listener=ears, mouth=mouth)
+        return voice_parts(listener=ears, mouth=mouth)
 
     headset = Headset(window, build_parts)
     headset.start()
@@ -240,7 +250,7 @@ def test_a_part_that_fails_at_the_start_leaves_jarvia_with_text_and_one_sentence
     assert window.spoken == ["It is done."]
 
 
-def test_a_microphone_that_stops_leaves_jarvia_with_text(window, ears):
+def test_a_microphone_that_stops_leaves_the_mouth_speaking(window, ears):
     mouth = FakeMouth()
     headset = started_headset(window, ears, mouth)
 
@@ -249,14 +259,30 @@ def test_a_microphone_that_stops_leaves_jarvia_with_text(window, ears):
     headset.say("It is done.")
 
     assert window.notes == [
-        "The voice does not work, so I go on with text only: "
+        "I cannot hear you, so type to me. I still speak: "
         "The microphone Headset gives no sound any more."
     ]
-    assert mouth.spoken == []
+    assert mouth.spoken == ["It is done."]
     assert window.spoken == ["It is done."]
 
 
-def test_a_mouth_that_fails_leaves_the_text_in_the_window(window, ears):
+def test_a_transcriber_that_stops_leaves_the_mouth_speaking(window, ears):
+    mouth = FakeMouth()
+    headset = started_headset(window, ears, mouth)
+
+    ears.fail(TranscriberError("The speech model stopped."))
+    headset.join(WAIT_SECONDS)
+    headset.say("It is done.")
+
+    assert window.notes == [
+        "I cannot hear you, so type to me. I still speak: The speech model stopped."
+    ]
+    assert mouth.spoken == ["It is done."]
+
+
+def test_a_mouth_that_fails_leaves_the_text_in_the_window_and_the_listener_going(
+    window, ears
+):
     class FailingMouth(FakeMouth):
         def say(self, text):
             raise OSError("the output is gone")
@@ -265,11 +291,53 @@ def test_a_mouth_that_fails_leaves_the_text_in_the_window(window, ears):
 
     headset.say("It is done.")
     headset.say("Tests pass.")
+    ears.hear("Thanks.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
 
     assert window.spoken == ["It is done.", "Tests pass."]
     assert window.notes == [
-        "The voice does not work, so I go on with text only: the output is gone"
+        "I cannot speak, so read my answers. I still hear you: the output is gone"
     ]
+    assert window.heard == ["Thanks."]
+
+
+def test_without_a_listener_the_mouth_speaks_and_the_window_says_why(window):
+    mouth = FakeMouth()
+
+    def build_parts(announce, on_utterance_started, on_utterance_ended):
+        return voice_parts(None, mouth, listener_problem="The speech model is broken.")
+
+    headset = Headset(window, build_parts)
+    headset.start()
+    headset.join(WAIT_SECONDS)
+    headset.say("It is done.")
+
+    assert window.notes == [
+        "I cannot hear you, so type to me. I still speak: The speech model is broken."
+    ]
+    assert mouth.spoken == ["It is done."]
+    assert window.spoken == ["It is done."]
+
+
+def test_without_a_mouth_heard_lines_reach_the_window_and_the_window_says_why(window, ears):
+    def build_parts(announce, on_utterance_started, on_utterance_ended):
+        ears.on_started = on_utterance_started
+        ears.on_ended = on_utterance_ended
+        return voice_parts(ears, None, mouth_problem="The voice is missing.")
+
+    headset = Headset(window, build_parts)
+    headset.start()
+    headset.say("It is done.")
+    ears.hear("Thanks.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert window.notes == [
+        "I cannot speak, so read my answers. I still hear you: The voice is missing."
+    ]
+    assert window.spoken == ["It is done."]
+    assert window.heard == ["Thanks."]
 
 
 def test_the_lines_about_a_fetched_model_go_away_when_the_voice_is_ready(window, ears):
@@ -277,7 +345,7 @@ def test_the_lines_about_a_fetched_model_go_away_when_the_voice_is_ready(window,
         announce("Fetching the speech model small, 488 MB.")
         ears.on_started = on_utterance_started
         ears.on_ended = on_utterance_ended
-        return SimpleNamespace(listener=ears, mouth=FakeMouth())
+        return voice_parts(listener=ears, mouth=FakeMouth())
 
     headset = Headset(window, build_parts)
     headset.start()
