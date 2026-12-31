@@ -30,8 +30,11 @@ def run_conversation(
     acknowledgement: str = "One moment.",
     # Quoted, because `threading.Lock` is a function in Python 3.12 and does not support `|`.
     speaking: "threading.Lock | None" = None,
+    opening: str | None = None,
 ) -> None:
     """Answer each utterance. With `attention`, answer only those meant for Jarvia.
+
+    With `opening`, ask the brain that text and speak the answer before listening.
 
     With `acknowledge_after`, speak `acknowledgement` when no answer has started after that
     many seconds.
@@ -49,12 +52,7 @@ def run_conversation(
             pieces, acknowledge_after, lambda: answer_speaker.say(acknowledgement)
         )
 
-    while (utterance := listener.next_utterance()) is not None:
-        if not utterance.strip():
-            continue
-        request = utterance if attention is None else attention.meant_for_me(utterance)
-        if request is None:
-            continue
+    def answer(request: str) -> None:
         with _UninterruptedSpeaker(speaker, speaking_lock) as answer_speaker:
             sentences = (
                 _answer_sentences(answer_pieces(request, answer_speaker))
@@ -65,6 +63,15 @@ def run_conversation(
                 answer_speaker.say(sentence)
         if attention is not None:
             attention.answered()
+
+    if opening is not None:
+        answer(opening)
+    while (utterance := listener.next_utterance()) is not None:
+        if not utterance.strip():
+            continue
+        request = utterance if attention is None else attention.meant_for_me(utterance)
+        if request is not None:
+            answer(request)
 
 
 class _UninterruptedSpeaker:

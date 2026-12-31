@@ -18,7 +18,7 @@ def skill_name(skill_file):
 
 def test_the_plugin_folder_holds_the_skills():
     assert plugin_folder().is_dir()
-    assert {"sessions", "status", "routines"} <= set(map(skill_name, SKILL_FILES))
+    assert {"sessions", "status", "routines", "survey"} <= set(map(skill_name, SKILL_FILES))
 
 
 def test_the_plugin_describes_itself_with_the_version_of_the_package():

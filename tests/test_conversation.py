@@ -293,6 +293,74 @@ def test_the_lock_is_held_from_the_acknowledgement_to_the_failure_message():
     assert not speaking.locked()
 
 
+def test_the_opening_is_asked_and_answered_before_the_first_utterance():
+    speaker = FakeSpeaker()
+    spoken_before_listening = []
+
+    class WatchingListener(FakeListener):
+        def next_utterance(self):
+            spoken_before_listening.append(list(speaker.spoken))
+            return super().next_utterance()
+
+    brain = FakeBrain([["A new machine. What do I", " call you?"], ["Noted."]])
+
+    run_conversation(WatchingListener(["Ada"]), brain, speaker, opening="Look around.")
+
+    assert brain.questions == ["Look around.", "Ada"]
+    assert spoken_before_listening[0] == ["A new machine.", "What do I call you?"]
+    assert speaker.spoken[2:] == ["Noted."]
+
+
+def test_neither_the_opening_nor_the_reply_to_it_needs_the_name():
+    brain = FakeBrain([["What do I call you?"], ["Noted."]])
+    attention = Attention(["jarvia"], 20, FakeClock())
+
+    run_conversation(
+        FakeListener(["Ada"]), brain, FakeSpeaker(), attention=attention, opening="Look around."
+    )
+
+    assert brain.questions == ["Look around.", "Ada"]
+
+
+def test_a_slow_opening_is_acknowledged_and_holds_the_lock():
+    speaking = threading.Lock()
+    acknowledged = threading.Event()
+
+    class SlowBrain:
+        def ask(self, text):
+            assert acknowledged.wait(5)
+            yield "Done."
+
+    class AcknowledgingSpeaker(LockWatchingSpeaker):
+        def say(self, text):
+            super().say(text)
+            acknowledged.set()
+
+    speaker = AcknowledgingSpeaker(speaking)
+
+    run_conversation(
+        FakeListener([]),
+        SlowBrain(),
+        speaker,
+        acknowledge_after=0.02,
+        speaking=speaking,
+        opening="Look around.",
+    )
+
+    assert speaker.spoken == ["One moment.", "Done."]
+    assert speaker.lock_was_held == [True, True]
+    assert not speaking.locked()
+
+
+def test_the_conversation_goes_on_after_a_failed_opening():
+    brain = FakeBrain([[RuntimeError("made-up failure")], ["Hello."]])
+    speaker = FakeSpeaker()
+
+    run_conversation(FakeListener(["Hi"]), brain, speaker, opening="Look around.")
+
+    assert speaker.spoken == [APOLOGY, "Hello."]
+
+
 def test_a_broken_speaker_releases_the_lock():
     speaking = threading.Lock()
 

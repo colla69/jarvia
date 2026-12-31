@@ -4,7 +4,7 @@ from importlib import resources
 
 import pytest
 
-from jarvia.helper import HelperError, ensure_helper_folder
+from jarvia.helper import HelperError, ensure_helper_folder, needs_survey
 
 
 @pytest.fixture
@@ -194,3 +194,37 @@ def test_ctrl_c_leaves_no_half_made_folder(folder, monkeypatch):
         ensure_helper_folder(folder)
 
     assert not folder.exists()
+
+
+def test_a_new_helper_needs_the_survey(folder):
+    ensure_helper_folder(folder)
+
+    assert needs_survey(folder)
+
+
+def test_a_surveyed_helper_does_not_need_the_survey(folder):
+    ensure_helper_folder(folder)
+    notes = folder / "CLAUDE.md"
+    notes.write_text(notes.read_text().replace("Not surveyed yet.", "- System: made up"))
+
+    assert not needs_survey(folder)
+
+
+def test_only_a_whole_line_asks_for_the_survey(folder):
+    folder.mkdir()
+    (folder / "CLAUDE.md").write_text("A new helper says `Not surveyed yet.` here.\n")
+
+    assert not needs_survey(folder)
+
+
+def test_a_folder_without_instructions_does_not_need_the_survey(folder):
+    folder.mkdir()
+
+    assert not needs_survey(folder)
+
+
+def test_instructions_that_are_not_utf_8_do_not_stop_the_start(folder):
+    folder.mkdir()
+    (folder / "CLAUDE.md").write_bytes(b"caf\xe9\n")
+
+    assert not needs_survey(folder)

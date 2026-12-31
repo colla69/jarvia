@@ -15,6 +15,9 @@ DEFAULT_HELPER_FOLDER = "~/jarvia-helper"
 # The template holds this file without its dot. With the dot, git would apply it to the template.
 GITIGNORE_TEMPLATE_NAME = "gitignore"
 
+# The template's CLAUDE.md holds this line, and the `survey` skill replaces it with its notes.
+NOT_SURVEYED_LINE = "Not surveyed yet."
+
 # What a new helper may do in addition to the template's list, by the name of the system.
 _ALLOWED_ACTIONS_BY_SYSTEM = {
     "Linux": (
@@ -55,6 +58,15 @@ def ensure_helper_folder(folder: Path) -> bool:
             raise _creation_error(folder, error.strerror) from error
         raise
     return True
+
+
+def needs_survey(folder: Path) -> bool:
+    """Say whether the helper in this folder still has to get to know its machine."""
+    try:
+        instructions = (folder / "CLAUDE.md").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return NOT_SURVEYED_LINE in instructions.splitlines()
 
 
 def _write_template_files(folder: Path) -> None:
