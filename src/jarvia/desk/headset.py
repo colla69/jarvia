@@ -19,6 +19,8 @@ from jarvia.voice.transcriber import TranscriberError
 # Said alone while Jarvia speaks, these words cut the speech off.
 STOP_WORDS = frozenset({"stop", "quiet"})
 VOICE_FAILED_NOTE = "The voice does not work, so I go on with text only: {problem}"
+HEARING_FAILED_NOTE = "I cannot hear you, so type to me. I still speak: {problem}"
+SPEAKING_FAILED_NOTE = "I cannot speak, so read my answers. I still hear you: {problem}"
 
 logger = logging.getLogger(__name__)
 
@@ -50,11 +52,19 @@ class HeardListener(Protocol):
 
 
 class VoiceParts(Protocol):
-    @property
-    def listener(self) -> HeardListener: ...
+    """The parts that started. A missing part is `None`, and its problem says why."""
 
     @property
-    def mouth(self) -> Mouth: ...
+    def listener(self) -> HeardListener | None: ...
+
+    @property
+    def mouth(self) -> Mouth | None: ...
+
+    @property
+    def listener_problem(self) -> str | None: ...
+
+    @property
+    def mouth_problem(self) -> str | None: ...
 
 
 # Gets the function for lines about fetched models, then the two for the listening state.
@@ -89,7 +99,8 @@ class Headset:
     """Listens and speaks for the conversation: through the window, and also by voice.
 
     A thread builds the voice parts, which can take minutes when a model is fetched. Until
-    then, and after a part has failed, the headset is only the window.
+    then the headset is only the window. Speaking and hearing are independent: when one of
+    them cannot start or stops, the window gets a note, and the other one goes on.
 
     Each heard line goes to the window, which hands it to the conversation. While Jarvia
     speaks, what the microphone hears is dropped, so that Jarvia does not hear itself. Only
@@ -146,7 +157,7 @@ class Headset:
         except Exception as error:
             logger.exception("mouth_failed")
             self._mouth = None
-            self._window.report_note(VOICE_FAILED_NOTE.format(problem=error))
+            self._window.report_note(SPEAKING_FAILED_NOTE.format(problem=error))
         finally:
             self._is_speaking = False
             self._last_speech_ended_at = self._clock()
@@ -172,13 +183,18 @@ class Headset:
         if announced:
             self._window.report_note("")
         self._mouth = parts.mouth
+        if parts.mouth is None:
+            self._window.report_note(SPEAKING_FAILED_NOTE.format(problem=parts.mouth_problem))
+        listener = parts.listener
+        if listener is None:
+            self._window.report_note(HEARING_FAILED_NOTE.format(problem=parts.listener_problem))
+            return
         try:
-            while (text := parts.listener.next_utterance()) is not None:
+            while (text := listener.next_utterance()) is not None:
                 self._pass_on(text)
         except (AudioSourceError, TranscriberError) as error:
-            logger.exception("voice_stopped")
-            self._mouth = None
-            self._window.report_note(VOICE_FAILED_NOTE.format(problem=error))
+            logger.exception("hearing_stopped")
+            self._window.report_note(HEARING_FAILED_NOTE.format(problem=error))
         finally:
             self._window.report_listening_ended()
 

@@ -21,13 +21,21 @@ from jarvia.voice.whisper_transcriber import WhisperTranscriber
 
 
 class VoicePartFailed(Exception):
-    """A part of the voice cannot start. The message names the part and the problem."""
+    """Neither speaking nor hearing can start. The message names both problems."""
+
+
+# The problems that stop one part from starting. Any other problem is a bug, and it shows.
+PART_PROBLEMS = (ModelFileError, VoiceMissing, PortAudioMissing, TranscriberError)
 
 
 @dataclass(frozen=True)
 class VoiceParts:
-    listener: MicrophoneListener
-    mouth: SpokenSpeaker
+    """The parts that started. A part that did not start is `None`, and its problem says why."""
+
+    listener: MicrophoneListener | None
+    mouth: SpokenSpeaker | None
+    listener_problem: str | None = None
+    mouth_problem: str | None = None
 
 
 def build_voice_parts(
@@ -39,21 +47,39 @@ def build_voice_parts(
 ) -> VoiceParts:
     """Fetch and load each model now, so that a problem shows at the start.
 
+    The mouth comes first, so that Jarvia can speak while the larger hearing model is still
+    fetched. A part that cannot start is `None`, and the other part still starts. Raise
+    `VoicePartFailed` only if neither part can start.
+
     `announce` gets a line before each model that is fetched. The microphone opens only at
-    the first `next_utterance`, which raises `AudioSourceError` if it cannot. Raise
-    `VoicePartFailed` if another part cannot start.
+    the first `next_utterance`, which raises `AudioSourceError` if it cannot.
 
         parts = build_voice_parts(config, print)
-        parts.mouth.say("Ready.")
-        heard = parts.listener.next_utterance()
+        if parts.mouth is not None:
+            parts.mouth.say("Ready.")
+        if parts.listener is not None:
+            heard = parts.listener.next_utterance()
     """
+    mouth, mouth_problem = None, None
     try:
-        return VoiceParts(
-            listener=_listener(config, announce, on_utterance_started, on_utterance_ended),
-            mouth=_mouth(config.section(MouthConfig), announce),
+        mouth = _mouth(config.section(MouthConfig), announce)
+    except PART_PROBLEMS as error:
+        mouth_problem = str(error)
+    listener, listener_problem = None, None
+    try:
+        listener = _listener(config, announce, on_utterance_started, on_utterance_ended)
+    except PART_PROBLEMS as error:
+        listener_problem = str(error)
+    if mouth is None and listener is None:
+        raise VoicePartFailed(
+            f"Speaking does not work: {mouth_problem} Hearing does not work: {listener_problem}"
         )
-    except (ModelFileError, VoiceMissing, PortAudioMissing, TranscriberError) as error:
-        raise VoicePartFailed(str(error)) from error
+    return VoiceParts(
+        listener=listener,
+        mouth=mouth,
+        listener_problem=listener_problem,
+        mouth_problem=mouth_problem,
+    )
 
 
 def _listener(

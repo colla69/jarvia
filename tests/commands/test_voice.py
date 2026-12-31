@@ -28,18 +28,21 @@ class FakeListener:
 
 
 class FakeParts:
-    def __init__(self, listener, mouth):
+    def __init__(self, listener, mouth, listener_problem=None, mouth_problem=None):
         self.listener = listener
         self.mouth = mouth
+        self.listener_problem = listener_problem
+        self.mouth_problem = mouth_problem
 
 
-def fake_voice_parts(monkeypatch, heard):
+def fake_voice_parts(monkeypatch, heard, *, listener_problem=None, mouth_problem=None):
     mouths = []
 
     def build(config, announce, *, on_utterance_ended):
-        mouth = FakeMouth()
+        mouth = None if mouth_problem else FakeMouth()
         mouths.append(mouth)
-        return FakeParts(FakeListener(heard, on_utterance_ended), mouth)
+        listener = None if listener_problem else FakeListener(heard, on_utterance_ended)
+        return FakeParts(listener, mouth, listener_problem, mouth_problem)
 
     monkeypatch.setattr("jarvia.voice.voice_parts.build_voice_parts", build)
     return mouths
@@ -96,7 +99,7 @@ def test_voice_test_with_a_failing_output_device_says_why_and_still_listens(
     fake_voice_parts(monkeypatch, "Can you hear me?")
     monkeypatch.setattr(FakeMouth, "say", say_into_a_missing_device)
 
-    assert main(["voice", "test"]) == 0
+    assert main(["voice", "test"]) == 1
 
     captured = capsys.readouterr()
     assert "The mouth does not work" in captured.err
@@ -132,6 +135,31 @@ def test_voice_test_with_a_part_that_fails_at_start_fails_with_the_reason(
     assert main(["voice", "test"]) == 1
 
     assert "The voice model is missing." in capsys.readouterr().err
+
+
+def test_voice_test_without_hearing_speaks_and_prints_the_hearing_problem(
+    config_path, monkeypatch, capsys
+):
+    mouths = fake_voice_parts(monkeypatch, None, listener_problem="The speech model is broken.")
+
+    assert main(["voice", "test"]) == 1
+
+    captured = capsys.readouterr()
+    assert mouths[0].said == ["This is Jarvia. Say one sentence, and I write down what I heard."]
+    assert "The hearing does not work: The speech model is broken." in captured.err
+    assert "Listening" not in captured.out
+
+
+def test_voice_test_without_speaking_prints_the_problem_and_still_listens(
+    config_path, monkeypatch, capsys
+):
+    fake_voice_parts(monkeypatch, "Can you hear me?", mouth_problem="The voice is missing.")
+
+    assert main(["voice", "test"]) == 1
+
+    captured = capsys.readouterr()
+    assert "The mouth does not work: The voice is missing." in captured.err
+    assert "Heard: Can you hear me?" in captured.out
 
 
 def test_voice_without_an_action_prints_help(capsys):
