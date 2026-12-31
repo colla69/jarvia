@@ -23,10 +23,12 @@ def library_folder(tmp_path, monkeypatch):
 def test_book_list_names_the_books_and_counts_them(library_folder, capsys):
     assert main(["book", "list"]) == 0
 
-    assert capsys.readouterr().out == (
-        "Mountains by Ada Example\nSea Songs by Ada Example\nSea Stories by Bea Sample\n"
-        "3 books.\n"
-    )
+    assert capsys.readouterr().out.splitlines() == [
+        "Mountains by Ada Example",
+        "Sea Songs by Ada Example",
+        "Sea Stories by Bea Sample",
+        "3 books.",
+    ]
     assert (library_folder.parent / "helper" / "library-index.json").is_file()
 
 
