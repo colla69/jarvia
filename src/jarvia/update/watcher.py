@@ -128,6 +128,7 @@ class UpdateWatcher:
         self._clock = clock or SystemClock()
         self._last_logged_problem: str | None = None
         self._failed_names_told: set[str] = set()
+        self._failed_restart_names: set[str] = set()
         self._must_stop = threading.Event()
         self._thread = threading.Thread(target=self._watch, name="update-watcher", daemon=True)
 
@@ -151,7 +152,8 @@ class UpdateWatcher:
             self._log_problem_once(str(error))
             return
         self._last_logged_problem = None
-        if new_version is None:
+        # After a failed restart, the version is already `current` and starts next time.
+        if new_version is None or new_version.name in self._failed_restart_names:
             return
         self._wait_until_idle()
         if self._must_stop.is_set():
@@ -183,6 +185,7 @@ class UpdateWatcher:
             try:
                 self._restart(new_version)
             except Exception:
+                self._failed_restart_names.add(new_version.name)
                 logger.exception("update_restart_failed")
 
     def _tell_failed_check_once(self, name: str) -> None:

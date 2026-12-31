@@ -192,7 +192,7 @@ def test_a_failing_network_is_never_heard_and_logged_once(make_watcher, speaker,
     assert "made-up network problem" in warnings[0].getMessage()
 
 
-def test_a_failing_restart_is_logged_and_the_watcher_goes_on(
+def test_a_failing_restart_is_logged_and_not_tried_again(
     clock, speaker, activity, news_path, caplog
 ):
     def failing_restart(new_version):
@@ -211,8 +211,10 @@ def test_a_failing_restart_is_logged_and_the_watcher_goes_on(
     )
 
     watcher.check_once()
+    watcher.check_once()
 
     assert "update_restart_failed" in caplog.text
+    assert speaker.lines == [UPDATING_LINE]
 
 
 @pytest.mark.parametrize(
@@ -268,9 +270,12 @@ def test_the_owner_is_busy_from_an_utterance_until_the_next_listen(clock, activi
 
 def test_the_watcher_checks_again_after_each_round(speaker, activity, news_path):
     checked = threading.Event()
+    rounds = []
 
     def build():
-        checked.set()
+        rounds.append(1)
+        if len(rounds) == 2:
+            checked.set()
         return None
 
     watcher = UpdateWatcher(
@@ -308,6 +313,18 @@ def started_watchers(monkeypatch, layout):
 
 def updating(config, activity):
     return _self_update.updating_by_itself(config, FakeSpeaker(), threading.Lock(), activity)
+
+
+def test_without_an_installed_copy_nothing_updates_itself(
+    started_watchers, activity, monkeypatch, layout
+):
+    monkeypatch.setattr(_self_update, "running_version", lambda layout: "abcdef0123")
+    layout.launcher.unlink()
+
+    with updating(UpdateConfig("/made-up/jarvia", "dev"), activity):
+        pass
+
+    assert started_watchers == []
 
 
 def test_a_jarvia_from_a_working_folder_never_updates_itself(started_watchers, activity):
