@@ -51,6 +51,22 @@ Jarvia brings new abilities to every helper folder.
 
 A folder that existed before has no `routines/` until you ask for the first routine.
 
+On Linux with PipeWire, the helper can also do these things on your desktop:
+
+| Ability | Say, for example |
+|---|---|
+| Change the volume, up to 100 percent | "Louder." or "Volume to 40." |
+| Mute and unmute the output or the microphone | "Mute." or "Mute the microphone." |
+| Name the audio outputs and switch between them | "Switch to the headphones." |
+| Open an app from `/usr/share/applications` | "Open the browser." |
+| Show a notification | "Send me a notification that says hello." |
+
+The helper uses `wpctl`, `gtk-launch` and `notify-send`, so these must be installed. It
+cannot list windows or switch between them yet. If your helper folder existed before, its
+`allowed-actions.txt` may lack these commands, and the guard then refuses them. To allow
+them, add the lines `wpctl set-volume *`, `wpctl set-mute *`, `wpctl set-default *`,
+`gtk-launch *` and `notify-send *`.
+
 To open sessions, Jarvia needs the folders that hold your projects in `projects.txt` in the
 helper folder, one per line, for example `~/code`. The first look at the machine fills it in,
 and you can change it at any time. A project is a folder directly inside one of
