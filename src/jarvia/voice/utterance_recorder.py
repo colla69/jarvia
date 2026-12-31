@@ -1,7 +1,7 @@
 """Cuts the sound of a source into utterances: one for each thing the owner said."""
 
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import numpy as np
 
@@ -16,10 +16,24 @@ LONGEST_UTTERANCE_SECONDS = 60
 
 
 class UtteranceRecorder:
-    def __init__(self, source: AudioSource, detector: SpeechDetector, pause_seconds: float) -> None:
+    """`on_utterance_started` and `on_utterance_ended` are called around each utterance, also
+    around one that is dropped as too short. The end comes before the utterance is yielded.
+    """
+
+    def __init__(
+        self,
+        source: AudioSource,
+        detector: SpeechDetector,
+        pause_seconds: float,
+        *,
+        on_utterance_started: Callable[[], None] = lambda: None,
+        on_utterance_ended: Callable[[], None] = lambda: None,
+    ) -> None:
         self._source = source
         self._detector = detector
         self._pause_frames = _frame_count(pause_seconds)
+        self._on_utterance_started = on_utterance_started
+        self._on_utterance_ended = on_utterance_ended
 
     def utterances(self) -> Iterator[Sound]:
         """Yield each utterance when it has ended. An error of the source goes to the caller."""
@@ -33,15 +47,19 @@ class UtteranceRecorder:
                     continue
                 utterance = _Utterance(frames_before)
                 frames_before.clear()
+                self._on_utterance_started()
             utterance.add(frame, is_speech)
             if utterance.silent_frames_at_end >= self._pause_frames or utterance.is_full():
+                self._on_utterance_ended()
                 if utterance.has_enough_speech():
                     yield utterance.sound()
                 # The next utterance may start within this silence.
                 frames_before.extend(utterance.silence_at_end())
                 utterance = None
-        if utterance is not None and utterance.has_enough_speech():
-            yield utterance.sound()
+        if utterance is not None:
+            self._on_utterance_ended()
+            if utterance.has_enough_speech():
+                yield utterance.sound()
 
 
 class _Utterance:

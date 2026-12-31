@@ -10,6 +10,7 @@ class DeskState(Enum):
     IDLE = "idle"
     THINKING = "thinking"
     SPEAKING = "speaking"
+    LISTENING = "listening"
     UNREAD = "unread"
     FAILED = "failed"
 
@@ -18,6 +19,7 @@ STATE_DESCRIPTIONS = {
     DeskState.IDLE: "waiting for you",
     DeskState.THINKING: "thinking",
     DeskState.SPEAKING: "answering",
+    DeskState.LISTENING: "listening",
     DeskState.UNREAD: "said something while the window was hidden",
     DeskState.FAILED: "the brain could not be started or died",
 }
@@ -26,8 +28,9 @@ STATE_DESCRIPTIONS = {
 class DeskStatus:
     """Follows the conversation and tells which state the tray icon shows.
 
-    A failed brain wins over an unread line, and an unread line wins over the phase of the
-    answer. Sending a new line clears the failure, because the brain gets another try.
+    A failed brain wins over listening, listening wins over an unread line, and an unread line
+    wins over the phase of the answer. Listening means that the microphone records an
+    utterance. Sending a new line clears the failure, because the brain gets another try.
 
     Example:
         status = DeskStatus()
@@ -39,11 +42,14 @@ class DeskStatus:
         self._phase = DeskState.IDLE
         self._has_unread = False
         self._has_failed = False
+        self._is_listening = False
 
     @property
     def state(self) -> DeskState:
         if self._has_failed:
             return DeskState.FAILED
+        if self._is_listening:
+            return DeskState.LISTENING
         if self._has_unread:
             return DeskState.UNREAD
         return self._phase
@@ -66,6 +72,12 @@ class DeskStatus:
 
     def brain_failed(self) -> None:
         self._has_failed = True
+
+    def listening_started(self) -> None:
+        self._is_listening = True
+
+    def listening_ended(self) -> None:
+        self._is_listening = False
 
 
 class Transcript:

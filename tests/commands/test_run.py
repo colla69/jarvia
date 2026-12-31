@@ -1,6 +1,8 @@
 import contextlib
 import io
 import json
+import subprocess
+import sys
 
 import pytest
 
@@ -126,3 +128,48 @@ def test_run_says_in_the_window_that_the_settings_are_in_the_old_place(
         f"Your settings are still in {old_config_path}. Move them to {config_path}; "
         "the old file is not read any more."
     ]
+
+
+VOICE_PACKAGES = ("sounddevice", "onnxruntime", "pywhispercpp", "piper")
+
+
+def test_with_the_voice_off_run_imports_no_voice_package(tmp_path):
+    script = (
+        "import sys\n"
+        "from pathlib import Path\n"
+        "from jarvia.commands.run import ears_and_mouth_of\n"
+        "from jarvia.config import load_config\n"
+        "config = load_config(Path(sys.argv[1]))\n"
+        "window = object()\n"
+        "assert ears_and_mouth_of(config, window) is window\n"
+        f"loaded = [name for name in {VOICE_PACKAGES!r} if name in sys.modules]\n"
+        "print(loaded)\n"
+    )
+    config_file = tmp_path / "config.toml"
+    config_file.write_text("[voice]\nenabled = false\n")
+
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(config_file)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert result.stdout.strip() == "[]"
+
+
+def test_with_the_voice_on_run_hears_through_the_headset(config_path, desk, monkeypatch):
+    config_path.write_text("[brain]\n[voice]\nenabled = true\n")
+    headset_windows = []
+
+    def fake_start_headset(config, window):
+        headset_windows.append(window)
+        return window
+
+    monkeypatch.setattr("jarvia.desk.headset.start_headset", fake_start_headset)
+    desk.utterances = ["How is the build?"]
+
+    assert main(["run"], lambda config: FakeBrain([["It is done."]])) == 0
+
+    assert headset_windows == desk.windows
+    assert "It is done." in desk.windows[0].spoken

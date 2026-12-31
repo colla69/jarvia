@@ -86,6 +86,27 @@ def test_a_failed_brain_stays_until_the_owner_sends_again():
     assert status.state == DeskState.THINKING
 
 
+def test_jarvia_is_listening_while_an_utterance_is_recorded():
+    status = DeskStatus()
+
+    status.listening_started()
+
+    assert status.state == DeskState.LISTENING
+    status.listening_ended()
+    assert status.state == DeskState.IDLE
+
+
+def test_listening_wins_over_an_unread_line_but_not_over_a_failed_brain():
+    status = DeskStatus()
+    status.jarvia_said(window_is_visible=False)
+
+    status.listening_started()
+
+    assert status.state == DeskState.LISTENING
+    status.brain_failed()
+    assert status.state == DeskState.FAILED
+
+
 def test_the_transcript_puts_an_empty_line_between_two_blocks():
     transcript = Transcript("Friday")
 

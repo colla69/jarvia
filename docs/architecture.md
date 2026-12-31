@@ -38,8 +38,13 @@ contains, and how Jarvia gets to know a machine.
   signs in to Claude Code as usual.
 - **Jarvia speaks up.** It runs beside the sessions, so it can say that a job finished.
 - **Text first, in the background.** `jarvia run` sits in the tray with a small text
-  window, decided on 31 December 2026. The voice comes later and replaces the window.
-  The conversation runs in a worker thread; only the Qt main thread touches Qt objects.
+  window, decided on 31 December 2026. With `[voice] enabled = true` it also hears
+  through the microphone and speaks its answers; the window stays, shows what Jarvia heard
+  and said, and still takes typed lines. While Jarvia speaks, it ignores the microphone,
+  except for "stop" or "quiet" alone, which cut the speech off. When a voice part fails at
+  start, Jarvia says so in the window and goes on with text only. With the voice off, no
+  voice package is imported. The conversation runs in a worker thread, and the microphone
+  in another; only the Qt main thread touches Qt objects.
 - **An installed copy that can go back.** `jarvia update` keeps finished versions side by side
   in `install/versions/` of the helper folder, one per commit, each with its own `venv`. The
   link `current` names the one that runs, so a switch is one rename, and a failed build
@@ -72,3 +77,5 @@ change to the rest. None of the engines has been run on the owner's machines yet
 - **Speaking up.** How a finished job reaches the helper session.
 - **Speed.** How long each step takes on a real machine.
 - **Mute from the headset's call button.** Later.
+- **Speaking over Jarvia.** Only "stop" and "quiet" cut the speech off so far. Interrupting
+  with any other words, a wake word and speaker recognition are not built.

@@ -58,6 +58,17 @@ def test_the_settings_reach_the_engine(model_file):
     assert whisper.loads == [(model_file, "auto", "Jarvia, Ada")]
 
 
+def test_load_loads_the_model_before_the_first_utterance_and_only_once(model_file):
+    whisper = FakeWhisper()
+    transcriber = transcriber_with(whisper, model_file.parent)
+
+    transcriber.load()
+    assert len(whisper.loads) == 1
+    transcriber.transcribe(ONE_SECOND)
+
+    assert len(whisper.loads) == 1
+
+
 def test_the_model_is_loaded_once_and_only_when_it_is_needed(model_file):
     whisper = FakeWhisper()
     transcriber = transcriber_with(whisper, model_file.parent)

@@ -13,6 +13,7 @@ STATE_COLOURS = {
     DeskState.IDLE: "#4a7bd0",
     DeskState.THINKING: "#d09a2a",
     DeskState.SPEAKING: "#3aa05a",
+    DeskState.LISTENING: "#2a9fb0",
     DeskState.UNREAD: "#b44fc0",
     DeskState.FAILED: "#c83c3c",
 }

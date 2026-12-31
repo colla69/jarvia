@@ -3,8 +3,8 @@
 Jarvia takes sound from the microphone and cuts it into utterances, one for each thing you said.
 All of this happens on your machine, and no sound leaves it.
 
-This is the first part of the ears. No command uses it yet, and Jarvia does not turn the
-utterances into text yet.
+`jarvia run` uses the ears when the voice is on, and `jarvia voice test` tries them; see
+[the voice](voice.md).
 
 ## What you need
 

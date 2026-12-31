@@ -114,3 +114,31 @@ def test_a_source_that_fails_raises_its_error_once():
     with pytest.raises(AudioSourceError, match="Headset"):
         next(utterances)
     assert list(utterances) == []
+
+
+class ListOfFrames:
+    def __init__(self, count):
+        self._count = count
+
+    def frames(self):
+        for _ in range(self._count):
+            yield np.zeros(FRAME_SAMPLES, dtype=np.int16)
+
+
+def test_tells_when_an_utterance_starts_and_ends_also_for_one_that_is_dropped():
+    too_short = [SPEECH] * (SHORTEST_SPEECH_FRAMES - 1) + [SILENCE] * 30
+    long_enough = [SPEECH] * SHORTEST_SPEECH_FRAMES + [SILENCE] * 30
+    probabilities = too_short + long_enough
+    events = []
+    recorder = UtteranceRecorder(
+        ListOfFrames(len(probabilities)),
+        FakeDetector(probabilities),
+        0.8,
+        on_utterance_started=lambda: events.append("started"),
+        on_utterance_ended=lambda: events.append("ended"),
+    )
+
+    for _ in recorder.utterances():
+        events.append("utterance")
+
+    assert events == ["started", "ended", "started", "ended", "utterance"]

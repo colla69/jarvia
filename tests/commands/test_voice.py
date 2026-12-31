@@ -1,0 +1,140 @@
+from jarvia.cli import main
+from jarvia.voice.audio_source import AudioSourceError
+from jarvia.voice.sound_library import PortAudioMissing, SoundDevices
+from jarvia.voice.voice_parts import VoicePartFailed
+
+
+class FakeMouth:
+    def __init__(self):
+        self.said = []
+
+    def say(self, text):
+        self.said.append(text)
+
+    def stop(self):
+        pass
+
+
+class FakeListener:
+    def __init__(self, heard, on_ended):
+        self.heard = heard
+        self.on_ended = on_ended
+
+    def next_utterance(self):
+        if isinstance(self.heard, Exception):
+            raise self.heard
+        self.on_ended()
+        return self.heard
+
+
+class FakeParts:
+    def __init__(self, listener, mouth):
+        self.listener = listener
+        self.mouth = mouth
+
+
+def fake_voice_parts(monkeypatch, heard):
+    mouths = []
+
+    def build(config, announce, *, on_utterance_ended):
+        mouth = FakeMouth()
+        mouths.append(mouth)
+        return FakeParts(FakeListener(heard, on_utterance_ended), mouth)
+
+    monkeypatch.setattr("jarvia.voice.voice_parts.build_voice_parts", build)
+    return mouths
+
+
+def test_voice_devices_lists_the_inputs_and_outputs_by_name(monkeypatch, capsys):
+    devices = SoundDevices(inputs=["Desk headset"], outputs=["Desk headset", "Speakers"])
+    monkeypatch.setattr("jarvia.voice.sound_library.sound_devices", lambda: devices)
+
+    assert main(["voice", "devices"]) == 0
+
+    assert capsys.readouterr().out == (
+        "Inputs:\n  Desk headset\nOutputs:\n  Desk headset\n  Speakers\n"
+    )
+
+
+def test_voice_devices_says_none_when_there_is_no_device(monkeypatch, capsys):
+    devices = SoundDevices(inputs=[], outputs=["Speakers"])
+    monkeypatch.setattr("jarvia.voice.sound_library.sound_devices", lambda: devices)
+
+    assert main(["voice", "devices"]) == 0
+
+    assert capsys.readouterr().out == "Inputs:\n  (none)\nOutputs:\n  Speakers\n"
+
+
+def test_voice_devices_without_portaudio_fails_with_the_reason(monkeypatch, capsys):
+    def missing():
+        raise PortAudioMissing("PortAudio is missing.")
+
+    monkeypatch.setattr("jarvia.voice.sound_library.sound_devices", missing)
+
+    assert main(["voice", "devices"]) == 1
+
+    assert "PortAudio is missing." in capsys.readouterr().err
+
+
+def test_voice_test_speaks_a_sentence_and_prints_what_it_heard(config_path, monkeypatch, capsys):
+    mouths = fake_voice_parts(monkeypatch, "The build is green.")
+
+    assert main(["voice", "test"]) == 0
+
+    output = capsys.readouterr().out
+    assert mouths[0].said == ["This is Jarvia. Say one sentence, and I write down what I heard."]
+    assert "Heard: The build is green." in output
+    assert "Hearing took 0.0 seconds." in output
+
+
+def test_voice_test_with_a_failing_output_device_says_why_and_still_listens(
+    config_path, monkeypatch, capsys
+):
+    def say_into_a_missing_device(mouth, text):
+        raise ValueError("No output device matching 'Gone headset'")
+
+    fake_voice_parts(monkeypatch, "Can you hear me?")
+    monkeypatch.setattr(FakeMouth, "say", say_into_a_missing_device)
+
+    assert main(["voice", "test"]) == 0
+
+    captured = capsys.readouterr()
+    assert "The mouth does not work" in captured.err
+    assert "Heard: Can you hear me?" in captured.out
+
+
+def test_voice_test_says_when_it_heard_nothing(config_path, monkeypatch, capsys):
+    fake_voice_parts(monkeypatch, None)
+
+    assert main(["voice", "test"]) == 0
+
+    assert "Heard nothing." in capsys.readouterr().out
+
+
+def test_voice_test_with_a_failing_microphone_fails_with_the_reason(
+    config_path, monkeypatch, capsys
+):
+    fake_voice_parts(monkeypatch, AudioSourceError("The microphone is gone."))
+
+    assert main(["voice", "test"]) == 1
+
+    assert "The microphone is gone." in capsys.readouterr().err
+
+
+def test_voice_test_with_a_part_that_fails_at_start_fails_with_the_reason(
+    config_path, monkeypatch, capsys
+):
+    def failing(config, announce, *, on_utterance_ended):
+        raise VoicePartFailed("The voice model is missing.")
+
+    monkeypatch.setattr("jarvia.voice.voice_parts.build_voice_parts", failing)
+
+    assert main(["voice", "test"]) == 1
+
+    assert "The voice model is missing." in capsys.readouterr().err
+
+
+def test_voice_without_an_action_prints_help(capsys):
+    assert main(["voice"]) == 0
+
+    assert "voice" in capsys.readouterr().out

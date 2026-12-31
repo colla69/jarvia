@@ -1,8 +1,8 @@
 # Hearing
 
 Jarvia turns what you say into text with [whisper.cpp](https://github.com/ggml-org/whisper.cpp).
-This runs on your machine, and no sound leaves it. The microphone is not connected yet, so
-`jarvia run` does not use this part so far.
+This runs on your machine, and no sound leaves it. `jarvia run` uses this part when the voice is
+on; see [the voice](voice.md).
 
 ## Setting it up
 

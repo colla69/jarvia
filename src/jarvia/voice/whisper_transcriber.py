@@ -90,6 +90,10 @@ class WhisperTranscriber:
         self._load_model = load_model
         self._check_processor = check_processor
 
+    def load(self) -> None:
+        """Fetch and load the model now, so that a problem shows before the first utterance."""
+        _ = self._hear
+
     def transcribe(self, sound: Sound) -> str:
         if sound.dtype != numpy.int16:
             raise ValueError(f"the sound must be in whole numbers of 16 bits, not {sound.dtype}")

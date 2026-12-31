@@ -3,7 +3,7 @@
 Jarvia speaks text aloud with [Piper](https://github.com/OHF-Voice/piper1-gpl). Piper runs on
 this machine: no text and no sound leaves it.
 
-The mouth is not yet connected to `jarvia run`. That comes in a later change.
+`jarvia run` speaks through the mouth when the voice is on; see [the voice](voice.md).
 
 ## What it does
 

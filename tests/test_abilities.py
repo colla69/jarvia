@@ -118,6 +118,7 @@ def test_a_new_helper_may_run_every_command_of_a_skill(skill_file, tmp_path):
     assert commands_with_question <= {
         "jarvia session stop NAME",
         "jarvia settings set SECTION.KEY 'VALUE'",
+        "jarvia settings set voice.enabled true",
     }
 
 
@@ -136,6 +137,7 @@ def test_the_setup_skill_asks_only_before_it_changes_a_setting(tmp_path):
         "jarvia settings list": Answer.FREE,
         "jarvia settings set SECTION.KEY 'VALUE'": Answer.CONFIRM,
         "date +%F": Answer.FREE,
+        "jarvia settings set voice.enabled true": Answer.CONFIRM,
     }
 
 
