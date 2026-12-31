@@ -7,6 +7,7 @@ from types import ModuleType
 from typing import Any
 
 from jarvia.voice.audio_source import FRAME_SAMPLES, SAMPLE_RATE, AudioSourceError, Sound
+from jarvia.voice.sound_library import PortAudioMissing, load_sounddevice
 
 # A muted microphone still gives frames of silence. Only a lost one gives none for this long.
 LONGEST_WAIT_SECONDS = 5.0
@@ -80,16 +81,10 @@ class Microphone:
 
 
 def _load_sounddevice() -> ModuleType:
-    # Not at the top of the file: on Linux this import fails without the PortAudio library, and
-    # every part of Jarvia that needs no microphone must work there too.
     try:
-        import sounddevice
-    except OSError as error:
-        raise AudioSourceError(
-            "The microphone needs the PortAudio library. Install the package libportaudio2, "
-            "or portaudio on some systems."
-        ) from error
-    return sounddevice
+        return load_sounddevice()
+    except PortAudioMissing as error:
+        raise AudioSourceError(f"The microphone cannot work. {error}") from error
 
 
 def _cannot_be_opened(name: str, error: Exception) -> AudioSourceError:

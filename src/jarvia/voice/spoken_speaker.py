@@ -1,0 +1,106 @@
+"""The mouth: speaks text aloud, one sentence after the other, and can be cut off."""
+
+import queue
+import threading
+
+from jarvia.sentences import split_into_sentences
+from jarvia.voice.audio_sink import AudioSink
+from jarvia.voice.speakable_text import speakable_text
+from jarvia.voice.speech_engine import SpeechEngine, SpokenSound
+
+# How often `say` looks whether `stop` was called while it waits for the next sound.
+STOP_CHECK_SECONDS = 0.05
+
+# Marks the end of the sounds of one text in the queue between synthesis and playback.
+_NO_MORE_SOUND = None
+
+
+class SpokenSpeaker:
+    """A `Speaker` that speaks through a speech engine and an audio sink.
+
+    A second thread synthesizes the sentences while the first one is played, so the first
+    sentence starts before the last one is ready.
+    """
+
+    def __init__(self, engine: SpeechEngine, sink: AudioSink) -> None:
+        self._engine = engine
+        self._sink = sink
+        # One text at a time uses the engine. A cut-off text may still finish its sentence.
+        self._engine_lock = threading.Lock()
+        self._current_stop_request = threading.Event()
+
+    def say(self, text: str) -> None:
+        stop_request = threading.Event()
+        self._current_stop_request = stop_request
+        sentences = list(split_into_sentences([speakable_text(text)]))
+        if not sentences:
+            return
+        sounds: queue.Queue[SpokenSound | Exception | None] = queue.Queue()
+        threading.Thread(
+            target=self._synthesize_sentences,
+            args=(sentences, sounds, stop_request),
+            daemon=True,
+        ).start()
+        try:
+            self._play_sounds(sounds, stop_request)
+        finally:
+            # When the sink fails, `say` ends early. This frees the engine for the next text.
+            stop_request.set()
+
+    def stop(self) -> None:
+        """End the text being spoken. `say` then returns within 0.2 seconds."""
+        self._current_stop_request.set()
+        self._sink.stop()
+
+    def _synthesize_sentences(
+        self, sentences: list[str], sounds: queue.Queue, stop_request: threading.Event
+    ) -> None:
+        try:
+            with self._engine_lock:
+                for sentence in sentences:
+                    for sound in self._engine.synthesize(sentence):
+                        if stop_request.is_set():
+                            return
+                        sounds.put(sound)
+        except Exception as error:
+            # The error belongs to `say`, which waits on the other thread.
+            sounds.put(error)
+        finally:
+            sounds.put(_NO_MORE_SOUND)
+
+    def _play_sounds(self, sounds: queue.Queue, stop_request: threading.Event) -> None:
+        while not stop_request.is_set():
+            try:
+                sound = sounds.get(timeout=STOP_CHECK_SECONDS)
+            except queue.Empty:
+                continue
+            if isinstance(sound, Exception):
+                raise sound
+            if sound is _NO_MORE_SOUND or stop_request.is_set():
+                return
+            self._play_until_done_or_stopped(sound, stop_request)
+
+    def _play_until_done_or_stopped(
+        self, sound: SpokenSound, stop_request: threading.Event
+    ) -> None:
+        # A stop can come in the instant before the sink starts the sound, when the sink has
+        # nothing to stop yet. So the sink plays in its own thread, and after a stop this thread
+        # tells the sink again and again to stop, until the sound has ended.
+        playback_errors: list[Exception] = []
+        player = threading.Thread(
+            target=self._play_noting_errors, args=(sound, playback_errors), daemon=True
+        )
+        player.start()
+        player.join(timeout=STOP_CHECK_SECONDS)
+        while player.is_alive():
+            if stop_request.is_set():
+                self._sink.stop()
+            player.join(timeout=STOP_CHECK_SECONDS)
+        if playback_errors:
+            raise playback_errors[0]
+
+    def _play_noting_errors(self, sound: SpokenSound, playback_errors: list[Exception]) -> None:
+        try:
+            self._sink.play(sound)
+        except Exception as error:
+            playback_errors.append(error)

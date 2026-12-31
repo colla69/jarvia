@@ -1,0 +1,75 @@
+"""A fake speech engine and a fake audio sink, so tests load no voice and open no device."""
+
+import threading
+from collections.abc import Callable, Iterator
+
+import numpy
+
+from jarvia.voice.speech_engine import SpokenSound
+
+FAKE_SAMPLE_RATE = 16000
+
+
+def sound_of(text: str) -> SpokenSound:
+    """A made-up sound that remembers its text in its length, so a test can tell sounds apart."""
+    return SpokenSound(
+        samples=numpy.zeros(len(text), dtype=numpy.float32), sample_rate=FAKE_SAMPLE_RATE
+    )
+
+
+class FakeEngine:
+    """Turns each text into one sound and notes what it synthesized.
+
+    A test that sets `hold_back` makes the engine wait before the text that `hold_back` names,
+    until the test calls `release`.
+    """
+
+    def __init__(self, hold_back: str | None = None) -> None:
+        self.synthesized_texts: list[str] = []
+        self.hold_back = hold_back
+        self.held_back = threading.Event()
+        self._released = threading.Event()
+
+    def synthesize(self, text: str) -> Iterator[SpokenSound]:
+        if text == self.hold_back:
+            self.held_back.set()
+            self._released.wait(timeout=5)
+        self.synthesized_texts.append(text)
+        yield sound_of(text)
+
+    def release(self) -> None:
+        self._released.set()
+
+
+class FakeSink:
+    """Notes each sound it plays, with what the engine had synthesized by then.
+
+    With `play_until_stopped`, each `play` lasts until `stop` is called, like a long sentence.
+    """
+
+    def __init__(self, engine: FakeEngine, play_until_stopped: bool = False) -> None:
+        self.played_sounds: list[SpokenSound] = []
+        # A test can set this to act in the instant before the sound starts.
+        self.just_before_playing: Callable[[], None] = lambda: None
+        self.synthesized_when_played: list[list[str]] = []
+        self.playing = threading.Event()
+        self.stop_calls = 0
+        self._engine = engine
+        self._play_until_stopped = play_until_stopped
+        self._stopped = threading.Event()
+
+    def play(self, sound: SpokenSound) -> None:
+        self.just_before_playing()
+        self.played_sounds.append(sound)
+        self.synthesized_when_played.append(list(self._engine.synthesized_texts))
+        self._stopped.clear()
+        self.playing.set()
+        if self._play_until_stopped:
+            self._stopped.wait(timeout=5)
+
+    def stop(self) -> None:
+        self.stop_calls += 1
+        self._stopped.set()
+
+    def played_lengths(self) -> list[int]:
+        return [len(sound.samples) for sound in self.played_sounds]
