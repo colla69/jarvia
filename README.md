@@ -47,6 +47,15 @@ The menu of the icon has `Open`, `What did I miss?`, `Open the helper folder` an
 Only `Quit` ends Jarvia. On a desktop without a system tray, the window stays open, and
 closing it or pressing Escape ends Jarvia.
 
+Only one Jarvia runs for each user. A second `jarvia run` shows the window of the first one
+and ends. `.venv/bin/jarvia show` brings the window to the front, ready for typing. Put it on
+a keyboard shortcut of your desktop, with the full path to `.venv/bin/jarvia`:
+
+- **KDE Plasma:** open System Settings, then Keyboard, then Shortcuts. Choose
+  `Add New`, then `Command or Script`, enter `/path/to/jarvia show`, and set a key.
+- **macOS:** in the Shortcuts app, make a shortcut with the action `Run Shell Script`
+  and the text `/path/to/jarvia show`. In its details, choose `Add Keyboard Shortcut`.
+
 On the first start, Jarvia creates its helper folder, `~/jarvia-helper`, and starts Claude
 Code there. The folder is a private git repository without a remote.
 

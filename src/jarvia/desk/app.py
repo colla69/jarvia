@@ -9,6 +9,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
+from jarvia.desk.single_instance import ShowRequests, ask_running_jarvia_to_show, instance_name
 from jarvia.desk.tray import DeskTray
 from jarvia.desk.window import ConversationWindow
 
@@ -36,12 +37,15 @@ def run_desk(name: str, helper_folder: Path, converse: Callable[[ConversationWin
         window.show_note(NO_TRAY_NOTE)
         window.open()
 
+    show_requests = ShowRequests(instance_name(), window.open)
+
     worker = threading.Thread(
         target=_converse_in_worker, args=(converse, window), name="conversation", daemon=True
     )
     worker.start()
     application.exec()
 
+    show_requests.close()
     window.end_conversation()
     worker.join(CONVERSATION_END_TIMEOUT_SECONDS)
     if worker.is_alive():
@@ -50,6 +54,13 @@ def run_desk(name: str, helper_folder: Path, converse: Callable[[ConversationWin
     if tray is not None:
         tray.hide()
     return EXIT_OK
+
+
+def show_running_jarvia() -> bool:
+    """Ask the Jarvia of this user to show its window. Return False when none runs."""
+    # A Qt socket without an application prints warnings. `run_desk` reuses this one.
+    _application()
+    return ask_running_jarvia_to_show(instance_name())
 
 
 def show_start_error(message: str) -> None:
