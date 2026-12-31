@@ -8,13 +8,14 @@ import plistlib
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 from jarvia.config import EXIT_CONFIG_ERROR, user_settings_folder
-from jarvia.helper import HELPER_FOLDER_VARIABLE
+from jarvia.helper import HELPER_FOLDER_VARIABLE, HelperError
+from jarvia.update.layout import installed_layout
 
 UNIT_NAME = "jarvia.service"
 AGENT_LABEL = "io.github.jarvia"
@@ -44,6 +45,9 @@ class Autostart(Protocol):
     def install(self) -> None:
         """Start Jarvia now and at each login. If it is installed, write it anew and restart it."""
 
+    def restart(self) -> None:
+        """Restart the installed service, for example after an update."""
+
     def uninstall(self) -> None: ...
 
     def status(self) -> AutostartStatus: ...
@@ -57,16 +61,29 @@ def run_system_command(command: list[str]) -> subprocess.CompletedProcess[str]:
 
 def system_autostart(run_command: RunCommand = run_system_command) -> Autostart:
     """The way to start at login on this system. Raise `UnsupportedSystem` if there is none."""
+    start_command = _start_command()
     environment = _environment_of_the_service()
     if sys.platform == "linux":
         unit_path = user_settings_folder() / "systemd" / "user" / UNIT_NAME
-        return SystemdAutostart(unit_path, sys.executable, environment, run_command)
+        return SystemdAutostart(unit_path, start_command, environment, run_command)
     if sys.platform == "darwin":
         plist_path = Path.home() / "Library" / "LaunchAgents" / f"{AGENT_LABEL}.plist"
         return LaunchAgentAutostart(
-            plist_path, sys.executable, environment, os.getuid(), run_command
+            plist_path, start_command, environment, os.getuid(), run_command
         )
     raise UnsupportedSystem()
+
+
+def _start_command() -> list[str]:
+    """The launcher of the installed copy, or this Python when there is no such copy."""
+    try:
+        layout = installed_layout()
+    except HelperError:
+        # `service uninstall` must work also when JARVIA_HOME is wrong.
+        return [sys.executable, *JARVIA_ARGUMENTS]
+    if layout.is_installed():
+        return ["/bin/sh", str(layout.launcher)]
+    return [sys.executable, *JARVIA_ARGUMENTS]
 
 
 def _environment_of_the_service() -> dict[str, str]:
@@ -92,7 +109,7 @@ PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
-ExecStart={program} {arguments}
+ExecStart={start_command}
 Environment={environment}
 Restart=on-failure
 RestartSec=5
@@ -108,12 +125,12 @@ class SystemdAutostart:
     def __init__(
         self,
         unit_path: Path,
-        python: str,
+        start_command: Sequence[str],
         environment: Mapping[str, str],
         run_command: RunCommand,
     ) -> None:
         self._unit_path = unit_path
-        self._python = python
+        self._start_command = start_command
         self._environment = environment
         self._run_command = run_command
 
@@ -128,6 +145,9 @@ class SystemdAutostart:
             self._systemctl("restart", UNIT_NAME)
         else:
             self._systemctl("enable", "--now", UNIT_NAME)
+
+    def restart(self) -> None:
+        self._systemctl("restart", UNIT_NAME)
 
     def uninstall(self) -> None:
         if not self._unit_path.exists():
@@ -149,8 +169,7 @@ class SystemdAutostart:
 
     def _unit(self) -> str:
         return _UNIT_TEMPLATE.format(
-            program=_quoted_for_systemd(self._python),
-            arguments=" ".join(JARVIA_ARGUMENTS),
+            start_command=" ".join(map(_quoted_for_systemd, self._start_command)),
             environment=" ".join(
                 _quoted_for_systemd(f"{name}={text}") for name, text in self._environment.items()
             ),
@@ -174,14 +193,14 @@ class LaunchAgentAutostart:
     def __init__(
         self,
         plist_path: Path,
-        python: str,
+        start_command: Sequence[str],
         environment: Mapping[str, str],
         user_id: int,
         run_command: RunCommand,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._plist_path = plist_path
-        self._python = python
+        self._start_command = start_command
         self._environment = environment
         self._domain = f"gui/{user_id}"
         self._target = f"{self._domain}/{AGENT_LABEL}"
@@ -193,6 +212,10 @@ class LaunchAgentAutostart:
         self._plist_path.parent.mkdir(parents=True, exist_ok=True)
         self._plist_path.write_bytes(plistlib.dumps(self._agent()))
         self._launchctl("bootstrap", self._domain, str(self._plist_path))
+
+    def restart(self) -> None:
+        # launchd stops and starts by itself, so this also works when Jarvia runs this command.
+        self._launchctl("kickstart", "-k", self._target)
 
     def uninstall(self) -> None:
         self._unload()
@@ -208,7 +231,7 @@ class LaunchAgentAutostart:
     def _agent(self) -> dict[str, object]:
         return {
             "Label": AGENT_LABEL,
-            "ProgramArguments": [self._python, *JARVIA_ARGUMENTS],
+            "ProgramArguments": list(self._start_command),
             "EnvironmentVariables": dict(self._environment),
             "RunAtLoad": True,
             "KeepAlive": {"Crashed": True},

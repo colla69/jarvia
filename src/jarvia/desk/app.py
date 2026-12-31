@@ -5,7 +5,7 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
@@ -28,11 +28,13 @@ def run_desk(
     converse: Callable[[ConversationWindow], None],
     *,
     start_note: str | None = None,
+    on_ready: Callable[[], None] = lambda: None,
 ) -> int:
     """Run `converse` in a worker thread, with the window as its listener and speaker.
 
-    The window shows `start_note` from the beginning. Return when the owner chooses Quit, after
-    the conversation has ended.
+    The window shows `start_note` from the beginning. `on_ready` is called once, when the tray
+    icon or the window is up. Return when the owner chooses Quit, after the conversation has
+    ended.
     """
     application = _application()
     application.setQuitOnLastWindowClosed(False)
@@ -52,6 +54,8 @@ def run_desk(
         target=_converse_in_worker, args=(converse, window), name="conversation", daemon=True
     )
     worker.start()
+    # The first thing that the running application does.
+    QTimer.singleShot(0, on_ready)
     application.exec()
 
     show_requests.close()

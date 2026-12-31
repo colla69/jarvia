@@ -58,6 +58,8 @@ only what failed, so the output stays out of the session.
   repository. It is public.
 - No audio leaves the machine. Speech to text and text to speech run locally.
 - Jarvia opens no network port.
-- GitHub never controls a machine: no automatic deployment and no self-hosted runner.
+- GitHub never reaches into a machine: no self-hosted runner, no webhook, no deployment that
+  GitHub starts. Jarvia fetches its own updates from the public repository, by the owner's
+  decision; see `[update]`.
 - Never open the same Claude Code session in two places. Work on a fork of it.
 - Repeat back anything that changes something before doing it. Silence means no.
