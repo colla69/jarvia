@@ -10,6 +10,11 @@ import numpy
 
 from jarvia.settings.hearing import HearingConfig
 from jarvia.voice.audio_source import SAMPLE_RATE, Sound
+from jarvia.voice.engine_libraries import (
+    engine_library_folder,
+    load_engine_libraries,
+    load_library_for_everyone,
+)
 from jarvia.voice.heard_text import clean_heard_text
 from jarvia.voice.transcriber import TranscriberError
 from jarvia.voice.whisper_model_file import ensure_model_file
@@ -30,6 +35,7 @@ LoadModel = Callable[[Path, str, str], Hear]
 def load_whisper(model_file: Path, language: str, initial_prompt: str) -> Hear:
     """Load the model and return the function that turns sound into raw text."""
     # Not at the top of the file: no code of the engine may run before the processor is checked.
+    load_engine_libraries(engine_library_folder(), load_library_for_everyone)
     from _pywhispercpp import whisper_log_set
     from pywhispercpp.model import Model
 

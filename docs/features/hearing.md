@@ -36,7 +36,8 @@ model, and stops with a clear error if it is missing.
 
 In that case, run `jarvia engine build` once on this machine. It needs a C++ compiler and CMake,
 builds the package into `wheels/` in the helper folder, and installs it. Each later update installs
-the same package into its new environment, so you build it only once. The build uses one core,
+the same package into its new environment, so you build it only once. A built package keeps its
+libraries beside it, and Jarvia loads them itself. The build uses one core,
 because an old processor gets too hot on more; `--cores N` lets it use more. On Linux, the build
 keeps to the first N cores. `--graphics-card` builds for a graphics card through Vulkan, which
 needs the Vulkan and SPIR-V headers, for example the packages `vulkan-headers` and `spirv-headers`.
