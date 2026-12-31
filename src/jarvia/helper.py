@@ -91,16 +91,20 @@ def _add_allowed_actions_of_this_system(folder: Path) -> None:
 
 def _commit_everything(folder: Path) -> None:
     _run_git(folder, "init")
+    # Kept in the repository, so the helper can commit its notes on a machine where git has no
+    # name for the owner, or where each commit asks for a passphrase to sign it.
+    _run_git(folder, "config", "user.name", "Jarvia")
+    _run_git(folder, "config", "user.email", "jarvia@localhost")
+    _run_git(folder, "config", "commit.gpgsign", "false")
     # --force, because the owner's own ignore file still applies and may name CLAUDE.md.
     _run_git(folder, "add", "--force", ".")
     _run_git(folder, "commit", "--message", "chore: create the helper")
 
 
 def _run_git(folder: Path, *arguments: str) -> None:
-    identity = ["-c", "user.name=Jarvia", "-c", "user.email=jarvia@localhost"]
     try:
         completed = subprocess.run(
-            ["git", "-C", str(folder), *identity, *arguments],
+            ["git", "-C", str(folder), *arguments],
             env=_environment_without_git_settings(),
             stdin=subprocess.DEVNULL,
             capture_output=True,

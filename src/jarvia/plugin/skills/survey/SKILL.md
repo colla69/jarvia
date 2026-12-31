@@ -67,7 +67,7 @@ system_profiler SPDisplaysDataType
 system_profiler SPAudioDataType
 ```
 
-On every machine, run these for the tools. Remember only whether `gh` is signed in, not the account:
+On every machine, run these for the tools. Here a failure is an answer, so note it: if `which` fails, the tool is missing, and if `gh auth status` fails, `gh` is not signed in. If the guard refuses one of these commands, that is no answer. Remember only whether `gh` is signed in, not the account:
 
 ```bash
 which claude
@@ -87,6 +87,8 @@ On macOS, find them like this, without the `Library` folder:
 ```bash
 find ~ -maxdepth 4 -name Library -prune -o -name '.?*' -prune -name .git -print
 ```
+
+If `find` reports folders that it may not read, use the lines that it printed anyway.
 
 Each line ends with `.git`. The folder before it is the project, and the folder before that holds projects. For `/home/ada/code/website/.git`, the folder that holds projects is `~/code`. Leave out projects that are directly in the home folder, because the home folder itself is not a folder of projects.
 

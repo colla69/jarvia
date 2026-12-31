@@ -121,6 +121,25 @@ def test_the_git_settings_of_the_owner_do_not_matter(folder, tmp_path, monkeypat
     assert "CLAUDE.md" in git(folder, "ls-files").splitlines()
 
 
+def test_the_helper_can_commit_its_notes_whatever_the_git_settings_of_the_owner(
+    folder, tmp_path, monkeypatch
+):
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".gitconfig").write_text(
+        "[commit]\ngpgsign = true\n[gpg]\nprogram = /made-up/gpg\n[user]\nuseConfigOnly = true\n"
+    )
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    ensure_helper_folder(folder)
+    (folder / "logbook.md").write_text("made up\n")
+
+    git(folder, "add", "logbook.md")
+    git(folder, "commit", "-m", "docs: survey this machine")
+
+    assert git(folder, "log", "-1", "--format=%an <%ae>") == "Jarvia <jarvia@localhost>\n"
+
+
 def test_creates_the_parent_folders_too(tmp_path):
     folder = tmp_path / "made" / "up"
 
