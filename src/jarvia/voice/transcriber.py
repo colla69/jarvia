@@ -2,9 +2,7 @@
 
 from typing import Protocol
 
-import numpy
-
-SAMPLES_PER_SECOND = 16_000
+from jarvia.voice.audio_source import Sound
 
 
 class TranscriberError(Exception):
@@ -12,9 +10,9 @@ class TranscriberError(Exception):
 
 
 class Transcriber(Protocol):
-    def transcribe(self, sound: numpy.ndarray) -> str:
+    def transcribe(self, sound: Sound) -> str:
         """Return the text of one utterance, or "" if nobody said anything.
 
-        `sound` has one dimension: 16 kHz mono, as decimal numbers from -1 to 1.
+        `sound` has one dimension, with `SAMPLE_RATE` samples per second.
         """
         ...

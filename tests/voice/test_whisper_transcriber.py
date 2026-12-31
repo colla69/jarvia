@@ -11,7 +11,7 @@ from jarvia.voice import whisper_transcriber
 from jarvia.voice.transcriber import TranscriberError
 from jarvia.voice.whisper_transcriber import WhisperTranscriber
 
-ONE_SECOND = numpy.zeros(16_000, dtype=numpy.float32)
+ONE_SECOND = numpy.zeros(16_000, dtype=numpy.int16)
 
 
 class FakeWhisper:
@@ -77,19 +77,21 @@ def test_the_text_is_cleaned_by_the_length_of_the_sound(model_file):
     assert transcriber.transcribe(numpy.tile(ONE_SECOND, 2)) == "Thank you."
 
 
-def test_whisper_gets_32_bit_sound(model_file):
+def test_whisper_gets_the_sound_of_the_microphone_as_decimal_numbers(model_file):
     whisper = FakeWhisper()
+    loudest_and_silent = numpy.array([-32_768, 0, 16_384], dtype=numpy.int16)
 
-    transcriber_with(whisper, model_file.parent).transcribe(ONE_SECOND.astype(numpy.float64))
+    transcriber_with(whisper, model_file.parent).transcribe(loudest_and_silent)
 
     assert whisper.sounds[0].dtype == numpy.float32
+    assert whisper.sounds[0].tolist() == [-1.0, 0.0, 0.5]
 
 
-def test_sound_in_whole_numbers_is_refused(model_file):
+def test_sound_in_another_format_is_refused(model_file):
     transcriber = transcriber_with(FakeWhisper(), model_file.parent)
 
-    with pytest.raises(ValueError, match="int16"):
-        transcriber.transcribe(ONE_SECOND.astype(numpy.int16))
+    with pytest.raises(ValueError, match="float32"):
+        transcriber.transcribe(ONE_SECOND.astype(numpy.float32))
 
 
 def test_a_processor_that_whisper_would_crash_on_stops_before_the_fetch(tmp_path):

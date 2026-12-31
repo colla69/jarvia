@@ -1,0 +1,96 @@
+"""The microphone, through `sounddevice`, which uses the PortAudio library."""
+
+import contextlib
+import queue
+from collections.abc import Iterator
+from types import ModuleType
+from typing import Any
+
+from jarvia.voice.audio_source import FRAME_SAMPLES, SAMPLE_RATE, AudioSourceError, Sound
+
+# A muted microphone still gives frames of silence. Only a lost one gives none for this long.
+LONGEST_WAIT_SECONDS = 5.0
+# The sound that waits while the listener is busy: two minutes. Later sound is lost.
+_MOST_WAITING_FRAMES = 120 * SAMPLE_RATE // FRAME_SAMPLES
+# 16 kHz, or else 48 kHz. On Linux, a device that is named reaches PortAudio without the sound
+# system in between, so nothing converts the sound for a headset that only knows 48 kHz.
+_RECORDED_SAMPLES_PER_SAMPLE = (1, 3)
+
+
+class Microphone:
+    """Listens to the named input device, or to the default one of the system without a name."""
+
+    def __init__(self, device: str = "", longest_wait_seconds: float = LONGEST_WAIT_SECONDS):
+        self._device = device or None
+        self._longest_wait_seconds = longest_wait_seconds
+
+    def frames(self) -> Iterator[Sound]:
+        sounddevice = _load_sounddevice()
+        waiting_frames: queue.Queue[Sound] = queue.Queue(maxsize=_MOST_WAITING_FRAMES)
+        name = self._device or "of the system"
+        try:
+            name = sounddevice.query_devices(self._device, "input")["name"]
+            stream = self._open_stream(sounddevice, waiting_frames)
+        except (sounddevice.PortAudioError, ValueError) as error:
+            raise _cannot_be_opened(name, error) from error
+        try:
+            try:
+                stream.start()
+            except sounddevice.PortAudioError as error:
+                raise _cannot_be_opened(name, error) from error
+            while True:
+                yield self._next_frame(waiting_frames, name)
+        finally:
+            stream.close()
+
+    def _open_stream(self, sounddevice: ModuleType, waiting_frames: queue.Queue[Sound]) -> Any:
+        *first_choices, last_choice = _RECORDED_SAMPLES_PER_SAMPLE
+        for recorded_samples in first_choices:
+            with contextlib.suppress(sounddevice.PortAudioError):
+                return self._open_stream_at(sounddevice, waiting_frames, recorded_samples)
+        return self._open_stream_at(sounddevice, waiting_frames, last_choice)
+
+    def _open_stream_at(
+        self, sounddevice: ModuleType, waiting_frames: queue.Queue[Sound], recorded_samples: int
+    ) -> Any:
+        """Open the device so that it records this many samples for each one in a frame."""
+
+        def keep_frame(recorded, *_) -> None:
+            # The mean makes new memory. The library uses the recorded memory again.
+            frame = recorded[:, 0].reshape(-1, recorded_samples).mean(axis=1).astype("int16")
+            with contextlib.suppress(queue.Full):
+                waiting_frames.put_nowait(frame)
+
+        return sounddevice.InputStream(
+            device=self._device,
+            samplerate=SAMPLE_RATE * recorded_samples,
+            blocksize=FRAME_SAMPLES * recorded_samples,
+            channels=1,
+            dtype="int16",
+            callback=keep_frame,
+        )
+
+    def _next_frame(self, waiting_frames: queue.Queue[Sound], name: str) -> Sound:
+        try:
+            return waiting_frames.get(timeout=self._longest_wait_seconds)
+        except queue.Empty:
+            raise AudioSourceError(
+                f"The microphone {name} gives no sound any more. Is it still connected?"
+            ) from None
+
+
+def _load_sounddevice() -> ModuleType:
+    # Not at the top of the file: on Linux this import fails without the PortAudio library, and
+    # every part of Jarvia that needs no microphone must work there too.
+    try:
+        import sounddevice
+    except OSError as error:
+        raise AudioSourceError(
+            "The microphone needs the PortAudio library. Install the package libportaudio2, "
+            "or portaudio on some systems."
+        ) from error
+    return sounddevice
+
+
+def _cannot_be_opened(name: str, error: Exception) -> AudioSourceError:
+    return AudioSourceError(f"The microphone {name} cannot be opened: {error}")

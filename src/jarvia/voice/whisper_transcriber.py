@@ -9,14 +9,16 @@ from pathlib import Path
 import numpy
 
 from jarvia.settings.hearing import HearingConfig
+from jarvia.voice.audio_source import SAMPLE_RATE, Sound
 from jarvia.voice.heard_text import clean_heard_text
-from jarvia.voice.transcriber import SAMPLES_PER_SECOND, TranscriberError
+from jarvia.voice.transcriber import TranscriberError
 from jarvia.voice.whisper_model_file import ensure_model_file
 from jarvia.voice.whisper_processor import ensure_processor_runs_whisper
 
 logger = logging.getLogger(__name__)
 
-MODELS_FOLDER_NAME = "models"
+# whisper.cpp wants decimal numbers from -1 to 1, and this is the loudest 16-bit sample.
+_LOUDEST_SAMPLE = 32_768
 
 # GGML_LOG_LEVEL_ERROR in whisper.cpp
 _ENGINE_ERROR_LEVEL = 4
@@ -69,7 +71,7 @@ class WhisperTranscriber:
 
     Example:
         transcriber = WhisperTranscriber(
-            config.section(HearingConfig), helper_folder() / MODELS_FOLDER_NAME, announce=print
+            config.section(HearingConfig), models_folder(), announce=print
         )
         text = transcriber.transcribe(sound)
     """
@@ -88,14 +90,14 @@ class WhisperTranscriber:
         self._load_model = load_model
         self._check_processor = check_processor
 
-    def transcribe(self, sound: numpy.ndarray) -> str:
-        if not numpy.issubdtype(sound.dtype, numpy.floating):
-            raise ValueError(f"the sound must be decimal numbers from -1 to 1, not {sound.dtype}")
-        sound_seconds = len(sound) / SAMPLES_PER_SECOND
+    def transcribe(self, sound: Sound) -> str:
+        if sound.dtype != numpy.int16:
+            raise ValueError(f"the sound must be in whole numbers of 16 bits, not {sound.dtype}")
+        sound_seconds = len(sound) / SAMPLE_RATE
         # The first use loads the model, and that is not a part of the measured time.
         hear = self._hear
         started_at = time.perf_counter()
-        raw_text = hear(sound.astype(numpy.float32))
+        raw_text = hear(sound.astype(numpy.float32) / _LOUDEST_SAMPLE)
         logger.info(
             "speech_transcribed: %.1f seconds for %.1f seconds of sound with the model %s",
             time.perf_counter() - started_at,
