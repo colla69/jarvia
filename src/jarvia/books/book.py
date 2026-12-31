@@ -15,7 +15,11 @@ SCAN_CHARACTERS = 200
 
 
 class UnreadableBook(Exception):
-    """A file cannot be read as a book. The message says why, in words for the owner."""
+    """A file cannot be read as a book. The message says why, in words for the log."""
+
+
+class RefusedBook(UnreadableBook):
+    """Jarvia knows why it cannot read the book. The message is a sentence to say to the owner."""
 
 
 @dataclass(frozen=True)

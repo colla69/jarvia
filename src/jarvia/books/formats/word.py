@@ -3,7 +3,14 @@
 from pathlib import Path
 from xml.etree import ElementTree
 
-from jarvia.books.book import PROTECTED_BOOK, BookDetails, Chapter, UnreadableBook, clean_paragraphs
+from jarvia.books.book import (
+    PROTECTED_BOOK,
+    BookDetails,
+    Chapter,
+    RefusedBook,
+    UnreadableBook,
+    clean_paragraphs,
+)
 from jarvia.books.formats._office import is_password_file, open_office_file, read_xml, text_of
 
 EXTENSIONS = (".docx",)
@@ -31,7 +38,7 @@ class WordFormat:
 
     def read_chapters(self, path: Path) -> list[Chapter]:
         if is_password_file(path):
-            raise UnreadableBook(PROTECTED_BOOK)
+            raise RefusedBook(PROTECTED_BOOK)
         with open_office_file(path) as archive:
             document = read_xml(archive, "word/document.xml")
             styles = read_xml(archive, "word/styles.xml")

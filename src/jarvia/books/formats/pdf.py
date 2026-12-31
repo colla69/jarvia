@@ -20,6 +20,7 @@ from jarvia.books.book import (
     SCANNED_BOOK,
     BookDetails,
     Chapter,
+    RefusedBook,
     UnreadableBook,
     clean_paragraphs,
 )
@@ -56,14 +57,14 @@ class PdfFormat:
     def read_chapters(self, path: Path) -> list[Chapter]:
         reader = _open(path)
         if reader.is_encrypted and not _opens_without_password(reader):
-            raise UnreadableBook(PROTECTED_BOOK)
+            raise RefusedBook(PROTECTED_BOOK)
         try:
             pages = [page.extract_text() or "" for page in reader.pages]
             starts = _outline_starts(reader)
         except _BROKEN_FILE_ERRORS as error:
             raise UnreadableBook(f"not a readable PDF: {error}") from error
         if _is_scan(pages):
-            raise UnreadableBook(SCANNED_BOOK)
+            raise RefusedBook(SCANNED_BOOK)
         page_lines = _without_headers_and_footers([page.splitlines() for page in pages])
         if not starts:
             starts = _every_twenty_pages(len(pages))

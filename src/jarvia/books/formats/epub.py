@@ -21,6 +21,7 @@ from jarvia.books.book import (
     PROTECTED_BOOK,
     BookDetails,
     Chapter,
+    RefusedBook,
     UnreadableBook,
     clean_paragraphs,
 )
@@ -84,7 +85,7 @@ class EpubFormat:
     def read_chapters(self, path: Path) -> list[Chapter]:
         with _open_epub(path) as epub:
             if _is_copy_protected(epub):
-                raise UnreadableBook(PROTECTED_BOOK)
+                raise RefusedBook(PROTECTED_BOOK)
             package = _Package.read(epub)
             titles_from_contents = package.titles_from_contents(epub)
             chapters = []

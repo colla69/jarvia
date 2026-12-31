@@ -11,7 +11,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from jarvia.books.book import PROTECTED_BOOK, BookDetails, BookFormat, Chapter, UnreadableBook
+from jarvia.books.book import (
+    PROTECTED_BOOK,
+    BookDetails,
+    BookFormat,
+    Chapter,
+    RefusedBook,
+    UnreadableBook,
+)
 from jarvia.books.formats.epub import EpubFormat
 from jarvia.books.formats.html import HtmlFormat
 from jarvia.books.formats.pdf import PdfFormat
@@ -46,7 +53,7 @@ class KindleFormat:
 
     def read_chapters(self, path: Path) -> list[Chapter]:
         if _Header.read(path).is_copy_protected:
-            raise UnreadableBook(PROTECTED_BOOK)
+            raise RefusedBook(PROTECTED_BOOK)
         folder, unpacked_book = self._unpack(path)
         try:
             return _reader_for(unpacked_book).read_chapters(unpacked_book)

@@ -18,6 +18,7 @@ from jarvia.books.book import (
     SCANNED_BOOK,
     BookDetails,
     Chapter,
+    RefusedBook,
     UnreadableBook,
 )
 from jarvia.books.formats.epub import EpubFormat
@@ -57,10 +58,10 @@ class ConvertedFormat:
     def read_chapters(self, path: Path) -> list[Chapter]:
         converter = self._find_converter()
         if converter is None:
-            raise UnreadableBook(NEEDS_CALIBRE)
+            raise RefusedBook(NEEDS_CALIBRE)
         chapters = EpubFormat().read_chapters(self._converted_copy(path, converter))
         if path.suffix.lower() in _SCANNED_FORMATS and _character_count(chapters) < SCAN_CHARACTERS:
-            raise UnreadableBook(SCANNED_BOOK)
+            raise RefusedBook(SCANNED_BOOK)
         return chapters
 
     def _converted_copy(self, path: Path, converter: str) -> Path:
@@ -75,8 +76,8 @@ class ConvertedFormat:
         if result.returncode != 0 or not unfinished_copy.is_file():
             unfinished_copy.unlink(missing_ok=True)
             if "DRM" in output:
-                raise UnreadableBook(PROTECTED_BOOK)
-            raise UnreadableBook("Calibre could not convert this book.")
+                raise RefusedBook(PROTECTED_BOOK)
+            raise RefusedBook("Calibre could not convert this book.")
         os.replace(unfinished_copy, copy)
         return copy
 
@@ -100,7 +101,7 @@ def run_command_with_timeout(command: list[str]) -> subprocess.CompletedProcess:
             check=False,
         )
     except subprocess.TimeoutExpired as error:
-        raise UnreadableBook("Calibre took too long to convert this book.") from error
+        raise RefusedBook("Calibre took too long to convert this book.") from error
     except OSError as error:
         raise UnreadableBook(f"Calibre could not be started: {error.strerror}") from error
 

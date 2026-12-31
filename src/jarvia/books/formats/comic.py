@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from jarvia.books.book import BookDetails, Chapter, UnreadableBook
+from jarvia.books.book import BookDetails, Chapter, RefusedBook
 
 EXTENSIONS = (".cbz", ".cbr")
 COMIC_NOTE = "a comic, which I cannot read aloud"
@@ -17,7 +17,7 @@ class ComicFormat:
         return BookDetails(title=path.stem, author="", note=COMIC_NOTE)
 
     def read_chapters(self, path: Path) -> list[Chapter]:
-        raise UnreadableBook(f"This is {COMIC_NOTE}.")
+        raise RefusedBook(f"This is {COMIC_NOTE}.")
 
 
 BOOK_FORMAT = ComicFormat
