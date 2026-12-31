@@ -12,9 +12,8 @@ import subprocess
 from pathlib import Path
 
 from jarvia.claude_brain import environment_without_credentials
+from jarvia.guard import PROJECTS_FILE_NAME, SESSIONS_FOLDER_NAME
 
-PROJECTS_FILE_NAME = "projects.txt"
-SESSIONS_FOLDER_NAME = "sessions"
 CLOSEST_NAMES_TO_SHOW = 5
 
 # A spoken name has spaces where a folder name may have a dash, an underscore or nothing.
@@ -125,7 +124,9 @@ def _projects(helper_folder: Path) -> list[Path]:
 
 
 def _visible_folders_in(parent: Path) -> list[Path]:
-    return [child for child in parent.iterdir() if child.is_dir() and not child.name.startswith(".")]
+    return [
+        child for child in parent.iterdir() if child.is_dir() and not child.name.startswith(".")
+    ]
 
 
 def _project_parent_folders(helper_folder: Path) -> list[Path]:
