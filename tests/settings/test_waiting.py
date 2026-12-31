@@ -30,9 +30,7 @@ def test_reads_changed_waiting_settings(config_path):
         ("update_every = 120", "unknown key waiting.update_every"),
     ],
 )
-def test_a_wrong_waiting_setting_is_an_error_that_names_the_key(
-    config_path, waiting_line, problem
-):
+def test_a_wrong_waiting_setting_is_an_error_that_names_the_key(config_path, waiting_line, problem):
     config_path.write_text(f"[waiting]\n{waiting_line}\n")
 
     with pytest.raises(ConfigError, match=problem):
