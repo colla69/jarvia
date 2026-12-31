@@ -139,6 +139,29 @@ def test_returns_none_at_the_end_of_input(screen, keyboard, key):
     assert screen.next_utterance() is None
 
 
+def test_shows_the_waiting_lines_below_the_prompt(keyboard, screen_output):
+    screen = ChatScreen(
+        "Jarvia",
+        input=keyboard,
+        output=screen_output,
+        waiting_lines=lambda: ["Waiting for alpha, 3 min"],
+    )
+    keyboard.send_text("hello\n")
+
+    screen.next_utterance()
+
+    assert "Waiting for alpha, 3 min" in screen_output.text()
+
+
+def test_shows_no_waiting_line_without_a_wait(keyboard, screen_output):
+    screen = ChatScreen("Jarvia", input=keyboard, output=screen_output, waiting_lines=lambda: [])
+    keyboard.send_text("hello\n")
+
+    screen.next_utterance()
+
+    assert "Waiting for" not in screen_output.text()
+
+
 def _wait_until_the_prompt_runs() -> None:
     _wait_until(lambda: (app := get_app_or_none()) is not None and app.is_running)
 

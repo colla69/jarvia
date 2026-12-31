@@ -224,8 +224,15 @@ gets a label. Name the repositories under `[watch]` in the settings below. Jarvi
 through the `gh` command, so install it and sign in with `gh auth login` first. Jarvia never
 reads your login. It watches the newest 1000 issues of each repository.
 
+When the helper sends a message to another session and expects a reply, it runs
+`jarvia wait start NAME`. Jarvia then shows `Waiting for NAME, 3 min` below the prompt or
+above the typing line, says from time to time that it still waits, and after a while asks
+whether to keep waiting. `jarvia wait end NAME` ends the wait, and `jarvia wait list` names
+the open waits. Each wait is a file in `waits/` in the helper folder.
+
 Jarvia adds everything it says unasked to `notices.log` in the helper folder. If your helper
-folder existed before, add the lines `notices/` and `notices.log` to its `.gitignore`.
+folder existed before, add the lines `notices/`, `waits/` and `notices.log` to its
+`.gitignore`.
 
 ### Settings
 
@@ -261,6 +268,10 @@ check_every_minutes = 15              # how often to look for a new version, 5 o
 repositories = []                     # for example ["ada/engine", "ada/loom"]
 labels = ["on-dev", "needs-input"]    # Jarvia says when an issue gets one of these
 every_seconds = 60                    # how often to ask GitHub, 30 or more
+
+[waiting]                             # while Jarvia waits for the reply of another session
+update_every_seconds = 120            # how often it says that it still waits, 0 for never
+ask_after_seconds = 900               # when it asks whether to keep waiting, 0 for never
 ```
 
 To move the helper folder, set the environment variable `JARVIA_HOME` to a full path or to one

@@ -29,17 +29,18 @@ def run_desk(
     *,
     start_note: str | None = None,
     on_ready: Callable[[], None] = lambda: None,
+    waiting_lines: Callable[[], list[str]] | None = None,
 ) -> int:
     """Run `converse` in a worker thread, with the window as its listener and speaker.
 
-    The window shows `start_note` from the beginning. `on_ready` is called once, when the tray
-    icon or the window is up. Return when the owner chooses Quit, after the conversation has
-    ended.
+    The window shows `start_note` from the beginning, and the lines of `waiting_lines` above
+    the input line. `on_ready` is called once, when the tray icon or the window is up. Return
+    when the owner chooses Quit, after the conversation has ended.
     """
     application = _application()
     application.setQuitOnLastWindowClosed(False)
     has_tray = QSystemTrayIcon.isSystemTrayAvailable()
-    window = ConversationWindow(name, closing_quits=not has_tray)
+    window = ConversationWindow(name, closing_quits=not has_tray, waiting_lines=waiting_lines)
     window.quit_requested.connect(application.quit)
     tray = _tray(name, window, helper_folder, application) if has_tray else None
     notes = [note for note in (start_note, None if has_tray else NO_TRAY_NOTE) if note]

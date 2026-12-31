@@ -3,6 +3,7 @@
 import contextlib
 import logging
 import threading
+import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,7 +34,9 @@ from jarvia.settings.brain import BrainConfig
 from jarvia.settings.character import CharacterConfig
 from jarvia.settings.conversation import ConversationConfig
 from jarvia.settings.library import LibraryConfig
+from jarvia.settings.waiting import WaitingConfig
 from jarvia.settings.watch import WatchConfig
+from jarvia.waits import WAITS_FOLDER_NAME, WaitWatch, clear_waits, open_waits, waiting_line
 
 EXIT_HELPER_ERROR = 2
 
@@ -162,10 +165,15 @@ def _utterance_recorder(folder: Path) -> Callable[[str], None]:
 def _announcing_notices(
     config: Config, brain: Brain, speaker: Speaker, speaking: threading.Lock
 ) -> Iterator[None]:
-    """Speak the notices of the brain, the inbox and GitHub during the `with` block."""
+    """Speak the notices of the brain, the inbox, the waits and GitHub during the `with` block."""
     folder = helper_folder()
+    waits_folder = folder / WAITS_FOLDER_NAME
+    # A new helper session expects no reply that an earlier one waited for.
+    clear_waits(waits_folder)
+    waiting = config.section(WaitingConfig)
+    wait_watch = WaitWatch(waits_folder, waiting.update_every_seconds, waiting.ask_after_seconds)
     with _watching_github(config.section(WatchConfig)) as github_sources:
-        sources = [NoticeInbox(folder / INBOX_FOLDER_NAME), *github_sources]
+        sources = [NoticeInbox(folder / INBOX_FOLDER_NAME), wait_watch, *github_sources]
         if isinstance(brain, NoticeSource):
             sources.append(brain)
         joined_source = SeveralSources(sources, folder / NOTICE_LOG_NAME)
@@ -175,6 +183,17 @@ def _announcing_notices(
             yield
         finally:
             announcer.stop()
+
+
+def current_waiting_lines() -> list[str]:
+    """The lines on the screen for the waits that run now, the oldest first."""
+    try:
+        waits = open_waits(helper_folder() / WAITS_FOLDER_NAME)
+    except OSError:
+        # The screen goes on without the lines. The spoken updates report the problem.
+        return []
+    now = time.time()
+    return [waiting_line(wait, now) for wait in waits]
 
 
 @contextlib.contextmanager

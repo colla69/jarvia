@@ -251,3 +251,24 @@ def test_the_window_shows_listening_while_an_utterance_is_recorded(window):
 
     window.report_listening_ended()
     wait_until(lambda: window.state == DeskState.IDLE)
+
+
+def test_the_waiting_lines_appear_with_a_wait_and_are_gone_without_one(application):
+    lines = ["Waiting for alpha, 3 min"]
+    window = ConversationWindow("Friday", waiting_lines=lambda: list(lines))
+    window.show()
+    shown_with_a_wait = window.shown_waiting_text
+
+    lines.clear()
+    window.refresh_waiting_lines()
+
+    assert shown_with_a_wait == "Waiting for alpha, 3 min"
+    assert window.shown_waiting_text == ""
+    window.end_conversation()
+    window.deleteLater()
+
+
+def test_without_waiting_lines_the_window_shows_none(window):
+    window.show()
+
+    assert window.shown_waiting_text == ""

@@ -1,14 +1,17 @@
 """The text window: the conversation above, one input line below."""
 
 import queue
+from collections.abc import Callable
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QKeyEvent, QShowEvent
-from PySide6.QtWidgets import QLineEdit, QPlainTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QLabel, QLineEdit, QPlainTextEdit, QVBoxLayout, QWidget
 
 from jarvia.desk.state import DeskState, DeskStatus, Transcript, notification_text
 
 WINDOW_SIZE = (520, 420)
+# The waiting lines change by the minute, so a new look every few seconds is enough.
+WAITING_LINES_REFRESH_MILLISECONDS = 5000
 
 
 class ConversationWindow(QWidget):
@@ -42,7 +45,14 @@ class ConversationWindow(QWidget):
     _listening_started = Signal()
     _listening_ended = Signal()
 
-    def __init__(self, name: str, *, closing_quits: bool = False) -> None:
+    def __init__(
+        self,
+        name: str,
+        *,
+        closing_quits: bool = False,
+        waiting_lines: Callable[[], list[str]] | None = None,
+    ) -> None:
+        """`waiting_lines` gives the lines above the input line, such as `Waiting for alpha`."""
         super().__init__()
         self._name = name
         self._closing_quits = closing_quits
@@ -60,10 +70,19 @@ class ConversationWindow(QWidget):
         self._view.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._input = QLineEdit()
         self._input.returnPressed.connect(self._send_typed_line)
+        self._waiting_lines = waiting_lines
+        self._waiting_label = QLabel()
+        self._waiting_label.setVisible(False)
         layout = QVBoxLayout(self)
         layout.addWidget(self._view)
+        layout.addWidget(self._waiting_label)
         layout.addWidget(self._input)
         self._input.setFocus()
+        self._waiting_timer = QTimer(self)
+        if waiting_lines is not None:
+            self._waiting_timer.timeout.connect(self.refresh_waiting_lines)
+            self._waiting_timer.start(WAITING_LINES_REFRESH_MILLISECONDS)
+            self.refresh_waiting_lines()
 
         self._jarvia_line_arrived.connect(self._show_jarvia_line)
         self._owner_awaited.connect(self._wait_for_owner)
@@ -82,6 +101,17 @@ class ConversationWindow(QWidget):
     @property
     def shown_text(self) -> str:
         return self._view.toPlainText()
+
+    @property
+    def shown_waiting_text(self) -> str:
+        """The waiting lines on the screen, or an empty text when the label is hidden."""
+        return self._waiting_label.text() if self._waiting_label.isVisibleTo(self) else ""
+
+    def refresh_waiting_lines(self) -> None:
+        """Show the waiting lines as they are now. Only in the Qt main thread."""
+        lines = [] if self._waiting_lines is None else self._waiting_lines()
+        self._waiting_label.setText("\n".join(lines))
+        self._waiting_label.setVisible(bool(lines))
 
     def next_utterance(self) -> str | None:
         self._owner_awaited.emit()
