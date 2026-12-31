@@ -37,12 +37,16 @@ contains, and how Jarvia gets to know a machine.
 - **The unmodified `claude` command.** Jarvia never handles a Claude login. The owner
   signs in to Claude Code as usual.
 - **Jarvia speaks up.** It runs beside the sessions, so it can say that a job finished.
+- **Text first, in the background.** `jarvia run` sits in the tray with a small text
+  window, decided on 31 December 2026. The voice comes later and replaces the window.
+  The conversation runs in a worker thread; only the Qt main thread touches Qt objects.
 
 ## Stack
 
 | Job | Choice |
 |---|---|
 | Language | Python 3.12 or later |
+| Tray icon and text window | Qt, through `PySide6-Essentials` |
 | Microphone and playback | `sounddevice` |
 | End of speech | Silero VAD |
 | Speech to text | whisper.cpp |

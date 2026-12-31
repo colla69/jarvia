@@ -6,7 +6,7 @@ import threading
 
 import pytest
 
-from fakes import FakeBrain, FakeNoticeSource
+from fakes import FakeBrain, FakeListener, FakeNoticeSource, FakeSpeaker
 from jarvia import __version__
 from jarvia.abilities import plugin_folder
 from jarvia.character import character_prompt
@@ -539,3 +539,103 @@ def test_session_actions_refuse_another_config(session_config, arguments):
         main(arguments)
 
     assert refusal.value.code == 2
+
+
+class FakeDeskWindow(FakeListener, FakeSpeaker):
+    """The window of `jarvia run`, without Qt."""
+
+    def __init__(self, utterances):
+        FakeListener.__init__(self, utterances)
+        FakeSpeaker.__init__(self)
+        self.brain_failures = 0
+
+    def report_brain_failure(self):
+        self.brain_failures += 1
+
+
+class FakeDesk:
+    """Stands in for the Qt part of `jarvia run`. Each window hears `utterances`."""
+
+    def __init__(self):
+        self.utterances = []
+        self.windows = []
+        self.errors = []
+        self.names_and_folders = []
+
+    def run_desk(self, name, helper_folder, converse):
+        self.names_and_folders.append((name, helper_folder))
+        window = FakeDeskWindow(self.utterances)
+        self.windows.append(window)
+        converse(window)
+        return 0
+
+    def show_start_error(self, message):
+        self.errors.append(message)
+
+
+@pytest.fixture
+def desk(monkeypatch):
+    pytest.importorskip("PySide6.QtWidgets")
+    fake = FakeDesk()
+    monkeypatch.setattr("jarvia.desk.app.run_desk", fake.run_desk)
+    monkeypatch.setattr("jarvia.desk.app.show_start_error", fake.show_start_error)
+    return fake
+
+
+def test_chat_and_run_hold_the_same_conversation(config_path, tmp_path, monkeypatch, desk):
+    config_path.write_text(
+        config_path.read_text() + '[character]\nname = "Friday"\naddress = "boss"\n'
+    )
+    conversations = []
+
+    def recording_run_conversation(listener, brain, speaker, **settings):
+        settings["record_utterance"] = settings["record_utterance"] is not None
+        settings["speaking"] = settings["speaking"] is not None
+        conversations.append(settings)
+
+    monkeypatch.setattr("jarvia.cli.run_conversation", recording_run_conversation)
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+
+    assert main(["chat"], lambda config: FakeBrain([])) == 0
+    assert main(["run"], lambda config: FakeBrain([])) == 0
+
+    chat_conversation, run_conversation = conversations
+    assert run_conversation == chat_conversation
+    assert run_conversation["acknowledgement"] == "One moment, boss."
+    assert desk.names_and_folders == [("Friday", tmp_path)]
+
+
+def test_run_answers_in_the_window_and_closes_the_brain(config_path, tmp_path, desk):
+    desk.utterances = ["How is the build?"]
+    brain = FakeBrain([["It is done. Tests", " pass."]])
+
+    assert main(["run"], lambda config: brain) == 0
+
+    assert desk.windows[0].spoken == ["It is done.", "Tests pass."]
+    assert brain.questions == ["How is the build?"]
+    assert brain.is_closed
+    last_utterance = json.loads((tmp_path / ".jarvia" / "last-utterance.json").read_text())
+    assert last_utterance["text"] == "How is the build?"
+
+
+def test_run_reports_a_failing_brain_to_the_window(config_path, desk):
+    desk.utterances = ["How is the build?"]
+
+    assert main(["run"], lambda config: FakeBrain([[RuntimeError("the brain died")]])) == 0
+
+    window = desk.windows[0]
+    assert window.brain_failures == 1
+    assert window.spoken == ["Something went wrong. I could not get an answer."]
+
+
+def test_run_with_a_wrong_config_shows_the_error_and_fails(config_path, desk):
+    config_path.write_text("[brain\n")
+
+    def create_brain(config):
+        pytest.fail("the brain was created with a wrong config")
+
+    assert main(["run"], create_brain) == 2
+
+    [error] = desk.errors
+    assert "not valid TOML" in error
+    assert desk.windows == []

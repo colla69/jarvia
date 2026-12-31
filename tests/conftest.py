@@ -1,7 +1,11 @@
+import os
 import sys
 from pathlib import Path
 
 import pytest
+
+# Qt draws nothing on a screen in a test. This must be set before Qt is imported.
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 FAKE_CLAUDE_SCRIPT = Path(__file__).parent / "fixtures" / "fake_claude.py"
 
