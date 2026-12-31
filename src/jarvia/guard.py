@@ -30,7 +30,8 @@ _PATH_KEY_BY_WRITING_TOOL = {
     "NotebookEdit": "notebook_path",
 }
 # These can hold commands that Claude Code or git would run without asking the guard.
-_PROTECTED_NAMES = frozenset({".claude", ".git", ".mcp.json"})
+# With a file `HEAD`, git takes a folder for a repository and starts what its `config` names.
+_PROTECTED_NAMES = frozenset({".claude", ".git", ".mcp.json", "head"})
 
 _REFUSED_CHARACTERS = frozenset(";&><`$\n\\\r\0")
 _QUOTED_TEXT = re.compile(r"'[^']*'|\"[^\"]*\"")
@@ -63,7 +64,6 @@ _HARMLESS_COMMANDS = frozenset(
         "ps",
         "lscpu",
         "lsblk",
-        "lspci",
         "lsusb",
         "sw_vers",
         "system_profiler",
@@ -76,6 +76,8 @@ _REFUSED_WORD_BY_COMMAND = {
     "sort": re.compile(r"-(?!-).*o.*|--(o|co).*", re.DOTALL),
     "rg": re.compile(r"--pre(=.*)?|--hostname-bin.*", re.DOTALL),
     "file": re.compile(r"-(?!-).*C.*|--c.*", re.DOTALL),
+    # -q and -Q write a cache file, and -O can name any file as that cache.
+    "lspci": re.compile(r"-(?!-).*[OqQ].*", re.DOTALL),
     "sysctl": re.compile(r"-(?!-).*[wpf].*|--[lsw].*|.*=.*", re.DOTALL),
     "git": re.compile(r"-C|-c|--(git-dir|work-tree|ou).*", re.DOTALL),
 }

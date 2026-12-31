@@ -13,7 +13,8 @@ being built.
 
 ## Try it
 
-You need Python 3.12 or later, git, and Claude Code installed and signed in.
+You need Python 3.12 or later, git, and Claude Code 2.1.295 or later, installed and signed
+in. An older Claude Code goes on with an action when the guard described below cannot start.
 
 1. Run `scripts/setup.sh`.
 2. Run `.venv/bin/jarvia chat`, type a question and press Enter. To stop, press Ctrl+D or

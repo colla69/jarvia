@@ -82,6 +82,8 @@ def test_files_may_change_only_inside_the_helper_folder(tool_name, path_key, hel
         ".git/config",
         ".git/hooks/pre-commit",
         ".mcp.json",
+        "HEAD",
+        "new/HEAD",
     ],
 )
 def test_the_files_that_steer_the_helper_are_protected(protected_path, helper_folder):
@@ -265,6 +267,9 @@ def test_other_commands_are_denied(command, helper_folder):
         "rg --hostname-bin=made-up x",
         "file -C -m made-up",
         "file --compile -m made-up",
+        "lspci -O net.cache_name=notes.txt",
+        "lspci -vqq",
+        "lspci -Q",
     ],
 )
 def test_a_reading_command_may_not_write_a_file_or_start_a_program(command, helper_folder):
