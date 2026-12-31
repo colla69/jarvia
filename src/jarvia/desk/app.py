@@ -16,7 +16,7 @@ EXIT_OK = 0
 # An answer that is under way when the owner quits gets this long to end.
 CONVERSATION_END_TIMEOUT_SECONDS = 10
 NO_TRAY_NOTE = "There is no system tray here, so this window stays open. Closing it ends Jarvia."
-BRAIN_FAILURE_LINE = "I could not start the brain. Quit, and look at the log."
+CONVERSATION_FAILURE_NOTE = "The brain could not be started or died. Quit, and look at the log."
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +46,9 @@ def run_desk(
 
     window.end_conversation()
     worker.join(CONVERSATION_END_TIMEOUT_SECONDS)
+    if worker.is_alive():
+        # Only the worker closes the brain, so a `claude` process can be left behind.
+        logger.warning("conversation_did_not_end_in_time")
     if tray is not None:
         tray.hide()
     return EXIT_OK
@@ -90,5 +93,4 @@ def _converse_in_worker(
         converse(window)
     except Exception:
         logger.exception("conversation_failed")
-        window.report_brain_failure()
-        window.say(BRAIN_FAILURE_LINE)
+        window.report_conversation_failure(CONVERSATION_FAILURE_NOTE)

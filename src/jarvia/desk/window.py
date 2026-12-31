@@ -35,6 +35,7 @@ class ConversationWindow(QWidget):
     _jarvia_line_arrived = Signal(str)
     _owner_awaited = Signal()
     _brain_failure_arrived = Signal()
+    _conversation_failure_arrived = Signal(str)
 
     def __init__(self, name: str, *, closing_quits: bool = False) -> None:
         super().__init__()
@@ -43,6 +44,7 @@ class ConversationWindow(QWidget):
         self._status = DeskStatus()
         self._transcript = Transcript(name)
         self._note = ""
+        self._takes_lines = True
         # None in the queue means the conversation must end.
         self._sent_lines: queue.Queue[str | None] = queue.Queue()
 
@@ -61,6 +63,7 @@ class ConversationWindow(QWidget):
         self._jarvia_line_arrived.connect(self._show_jarvia_line)
         self._owner_awaited.connect(self._wait_for_owner)
         self._brain_failure_arrived.connect(self._show_brain_failure)
+        self._conversation_failure_arrived.connect(self._stop_taking_lines)
 
     @property
     def state(self) -> DeskState:
@@ -81,8 +84,17 @@ class ConversationWindow(QWidget):
         """Can be called from any thread."""
         self._brain_failure_arrived.emit()
 
+    def report_conversation_failure(self, note: str) -> None:
+        """The conversation has ended with an error. Can be called from any thread.
+
+        The window then takes no more lines, since nobody would answer them.
+        """
+        self._conversation_failure_arrived.emit(note)
+
     def send(self, text: str) -> None:
         """Send a line as if the owner had typed it. Only in the Qt main thread."""
+        if not self._takes_lines:
+            return
         self._transcript.add_owner_line(text)
         self._status.owner_sent()
         self._refresh()
@@ -108,17 +120,20 @@ class ConversationWindow(QWidget):
         self.activateWindow()
         self._input.setFocus()
 
-    def closeEvent(self, event: QCloseEvent) -> None:        event.ignore()
+    def closeEvent(self, event: QCloseEvent) -> None:
+        event.ignore()
         self.hide()
         if self._closing_quits:
             self.quit_requested.emit()
 
-    def keyPressEvent(self, event: QKeyEvent) -> None:        if event.key() == Qt.Key.Key_Escape:
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Escape:
             self.hide()
             return
         super().keyPressEvent(event)
 
-    def showEvent(self, event: QShowEvent) -> None:        super().showEvent(event)
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
         self._status.window_opened()
         self._refresh()
 
@@ -143,6 +158,12 @@ class ConversationWindow(QWidget):
     def _show_brain_failure(self) -> None:
         self._status.brain_failed()
         self._refresh()
+
+    def _stop_taking_lines(self, note: str) -> None:
+        self._takes_lines = False
+        self._input.setEnabled(False)
+        self._status.brain_failed()
+        self.show_note(note)
 
     def _refresh(self) -> None:
         lines = self._transcript.lines

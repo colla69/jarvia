@@ -175,6 +175,19 @@ def test_a_brain_failure_shows_the_failed_state(window):
     wait_until(lambda: window.state == DeskState.FAILED)
 
 
+def test_after_a_failed_conversation_the_window_takes_no_more_lines(window):
+    window.show()
+    window.report_conversation_failure("The brain could not be started.")
+    wait_until(lambda: "could not be started" in window.shown_text)
+
+    window.send("Hello?")
+    window.end_conversation()
+
+    assert window.next_utterance() is None
+    assert window.state == DeskState.FAILED
+    assert "You: Hello?" not in window.shown_text
+
+
 def test_quit_makes_next_utterance_return_none(window):
     answers = []
     listener = threading.Thread(target=lambda: answers.append(window.next_utterance()))
