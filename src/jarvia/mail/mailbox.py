@@ -164,7 +164,9 @@ class ImapMailbox:
     def _open_for_changes(self) -> None:
         # The inbox was opened read-only, so that reading marks nothing.
         if not self._is_open_for_changes:
-            self._command("opening of the inbox", lambda: self._connection.select(INBOX, readonly=False))
+            self._command(
+                "opening of the inbox", lambda: self._connection.select(INBOX, readonly=False)
+            )
             self._is_open_for_changes = True
 
     def _folder_marked(self, marks: Sequence[str], purpose: str) -> str:
