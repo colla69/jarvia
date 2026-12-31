@@ -14,6 +14,7 @@ from jarvia.character import character_prompt
 from jarvia.claude_brain import ClaudeBrain
 from jarvia.config import EXAMPLE_CONFIG, Config, ConfigError, default_config_path, load_config
 from jarvia.conversation import run_conversation
+from jarvia.guard import settings_with_guard
 from jarvia.helper import HelperError, ensure_helper_folder
 from jarvia.ports import Brain, NoticeSource, Speaker
 from jarvia.text_io import LineListener, PrintSpeaker
@@ -34,7 +35,7 @@ def create_claude_brain(config: Config) -> ClaudeBrain:
     return ClaudeBrain(
         config.brain.folder,
         config.brain.command,
-        config.brain.extra_args,
+        ("--settings", settings_with_guard(config.brain.folder), *config.brain.extra_args),
         system_prompt=character_prompt(config.character.name, config.character.address),
     )
 
