@@ -42,6 +42,10 @@ only what failed, so the output stays out of the session.
   imports an engine directly.
 - **The same code runs on Linux and macOS.** A part that must differ per system goes
   behind one interface with one implementation per system.
+- **A new command is a new file** in `src/jarvia/commands/`. It changes no other command
+  and not `cli.py`.
+- **A new settings section is a new file** in `src/jarvia/settings/`. It changes no other
+  section and not `config.py`.
 - **Plain, well-named Python.** The owner does not read Python daily. Prefer a longer
   clear name and a simple function to a clever construct.
 - **Start the unmodified `claude` command.** Never read, store or pass on a Claude
