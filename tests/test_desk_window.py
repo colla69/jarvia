@@ -230,3 +230,24 @@ def test_quit_makes_next_utterance_return_none(window):
     listener.join(WAIT_SECONDS)
 
     assert answers == [None]
+
+
+def test_a_heard_line_from_another_thread_reaches_the_conversation(window):
+    threading.Thread(target=window.hear, args=("Is the build green?",)).start()
+
+    assert window.next_utterance() == "Is the build green?"
+    wait_until(lambda: "You: Is the build green?" in window.shown_text)
+
+
+def test_a_note_from_another_thread_is_shown(window):
+    threading.Thread(target=window.report_note, args=("The voice does not work.",)).start()
+
+    wait_until(lambda: "The voice does not work." in window.shown_text)
+
+
+def test_the_window_shows_listening_while_an_utterance_is_recorded(window):
+    window.report_listening_started()
+    wait_until(lambda: window.state == DeskState.LISTENING)
+
+    window.report_listening_ended()
+    wait_until(lambda: window.state == DeskState.IDLE)

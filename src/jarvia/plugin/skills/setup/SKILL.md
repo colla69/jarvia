@@ -35,6 +35,16 @@ description: Changes one of Jarvia's own settings after a yes. Use when the owne
 
 8. Say the line that `jarvia settings set` printed. It tells the owner that a restart is needed.
 
+## When the owner says "turn the voice on" or "turn the voice off"
+
+The voice is one setting, `voice.enabled`. Follow steps 3 to 8 above with this command, with `true` to turn the voice on or `false` to turn it off:
+
+```bash
+jarvia settings set voice.enabled true
+```
+
+When the voice is on, Jarvia hears through the microphone and speaks its answers. When it is off, Jarvia works with text only.
+
 ## When the owner asks for the value of a setting
 
 Run `jarvia settings list`, and say the value in one sentence. Never read the whole list out loud.

@@ -1,0 +1,85 @@
+"""`jarvia voice`: tries the microphone and the mouth, and lists the sound devices."""
+
+import argparse
+import sys
+import time
+
+from jarvia.commands import EXIT_OK
+from jarvia.commands._conversation import StartFailed, ready_start
+from jarvia.commands._dependencies import Dependencies
+from jarvia.commands._options import add_config_option
+from jarvia.settings.character import CharacterConfig
+
+EXIT_VOICE_ERROR = 1
+
+TEST_SENTENCE = "This is {name}. Say one sentence, and I write down what I heard."
+LISTENING_LINE = "Listening …"
+
+
+def register(subcommands: argparse._SubParsersAction) -> None:
+    parser = subcommands.add_parser("voice", help="try the voice, or list the sound devices")
+    actions = parser.add_subparsers(dest="action", title="actions")
+    testing = actions.add_parser(
+        "test", help="speak one sentence, then print what the microphone heard"
+    )
+    add_config_option(testing)
+    actions.add_parser("devices", help="list the sound inputs and outputs by name")
+
+
+def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
+    if arguments.action is None:
+        arguments.print_jarvia_help()
+        return EXIT_OK
+    if arguments.action == "devices":
+        return _list_devices()
+    return _test_the_voice(arguments)
+
+
+def _list_devices() -> int:
+    # Not at the top of the file: every command module loads at each start of `jarvia`.
+    from jarvia.voice.sound_library import PortAudioMissing, sound_devices
+
+    try:
+        devices = sound_devices()
+    except PortAudioMissing as error:
+        print(error, file=sys.stderr)
+        return EXIT_VOICE_ERROR
+    lines = ["Inputs:", *_indented(devices.inputs), "Outputs:", *_indented(devices.outputs)]
+    print("\n".join(lines))
+    return EXIT_OK
+
+
+def _indented(names: list[str]) -> list[str]:
+    return [f"  {name}" for name in names] or ["  (none)"]
+
+
+def _test_the_voice(arguments: argparse.Namespace) -> int:
+    from jarvia.voice.audio_source import AudioSourceError
+    from jarvia.voice.transcriber import TranscriberError
+    from jarvia.voice.voice_parts import VoicePartFailed, build_voice_parts
+
+    try:
+        config = ready_start(arguments.config).config
+    except StartFailed as failure:
+        print(failure.message, end="", file=sys.stderr)
+        return failure.exit_code
+    utterance_ended_at = time.monotonic()
+
+    def note_the_end() -> None:
+        nonlocal utterance_ended_at
+        utterance_ended_at = time.monotonic()
+
+    try:
+        parts = build_voice_parts(config, print, on_utterance_ended=note_the_end)
+        sentence = TEST_SENTENCE.format(name=config.section(CharacterConfig).name)
+        print(sentence)
+        parts.mouth.say(sentence)
+        print(LISTENING_LINE, flush=True)
+        heard = parts.listener.next_utterance()
+    except (VoicePartFailed, AudioSourceError, TranscriberError) as error:
+        print(error, file=sys.stderr)
+        return EXIT_VOICE_ERROR
+    hearing_seconds = time.monotonic() - utterance_ended_at
+    print(f"Heard: {heard}" if heard else "Heard nothing.")
+    print(f"Hearing took {hearing_seconds:.1f} seconds.")
+    return EXIT_OK

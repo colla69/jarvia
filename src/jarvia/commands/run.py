@@ -11,11 +11,13 @@ from jarvia.commands._conversation import StartFailed, converse, ready_start
 from jarvia.commands._dependencies import Dependencies
 from jarvia.commands._options import add_config_option
 from jarvia.commands._self_update import updating_by_itself
+from jarvia.config import Config
 from jarvia.helper import helper_folder
 from jarvia.notices import INBOX_FOLDER_NAME
 from jarvia.ports import Listener, Speaker
 from jarvia.settings.character import CharacterConfig
 from jarvia.settings.update import UpdateConfig
+from jarvia.settings.voice import VoiceConfig
 from jarvia.update.layout import installed_layout, running_version
 from jarvia.update.switch import mark_healthy, report_rollback
 from jarvia.update.watcher import ActivityListener, OwnerActivity, SystemClock, report_news
@@ -57,12 +59,13 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
     def converse_in(window: DeskWindow) -> None:
         activity = OwnerActivity(SystemClock())
         speaking = threading.Lock()
-        with updating_by_itself(config.section(UpdateConfig), window, speaking, activity):
+        ears_and_mouth = ears_and_mouth_of(config, window)
+        with updating_by_itself(config.section(UpdateConfig), ears_and_mouth, speaking, activity):
             converse(
                 config,
                 dependencies.create_brain,
-                ActivityListener(window, activity),
-                window,
+                ActivityListener(ears_and_mouth, activity),
+                ears_and_mouth,
                 on_brain_failure=window.report_brain_failure,
                 speaking=speaking,
             )
@@ -74,6 +77,16 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         start_note=start.old_settings_note,
         on_ready=_report_healthy_start,
     )
+
+
+def ears_and_mouth_of(config: Config, window: DeskWindow) -> DeskWindow:
+    """The window, and with the voice on, also the microphone and the mouth."""
+    if not config.section(VoiceConfig).enabled:
+        return window
+    # Not at the top of the file: without the voice, no sound library may load.
+    from jarvia.desk.headset import start_headset
+
+    return start_headset(config, window)
 
 
 def _report_healthy_start() -> None:

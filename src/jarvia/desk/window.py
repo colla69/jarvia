@@ -37,6 +37,10 @@ class ConversationWindow(QWidget):
     _owner_line_taken = Signal()
     _brain_failure_arrived = Signal()
     _conversation_failure_arrived = Signal(str)
+    _heard_line_arrived = Signal(str)
+    _note_arrived = Signal(str)
+    _listening_started = Signal()
+    _listening_ended = Signal()
 
     def __init__(self, name: str, *, closing_quits: bool = False) -> None:
         super().__init__()
@@ -66,6 +70,10 @@ class ConversationWindow(QWidget):
         self._owner_line_taken.connect(self._show_thinking)
         self._brain_failure_arrived.connect(self._show_brain_failure)
         self._conversation_failure_arrived.connect(self._stop_taking_lines)
+        self._heard_line_arrived.connect(self.send)
+        self._note_arrived.connect(self.show_note)
+        self._listening_started.connect(self._show_listening)
+        self._listening_ended.connect(self._show_listening_ended)
 
     @property
     def state(self) -> DeskState:
@@ -95,6 +103,22 @@ class ConversationWindow(QWidget):
         The window then takes no more lines, since nobody would answer them.
         """
         self._conversation_failure_arrived.emit(note)
+
+    def hear(self, text: str) -> None:
+        """Send a line that the microphone heard. Can be called from any thread."""
+        self._heard_line_arrived.emit(text)
+
+    def report_note(self, text: str) -> None:
+        """Show `text` as the note. Can be called from any thread."""
+        self._note_arrived.emit(text)
+
+    def report_listening_started(self) -> None:
+        """The microphone records an utterance. Can be called from any thread."""
+        self._listening_started.emit()
+
+    def report_listening_ended(self) -> None:
+        """Can be called from any thread."""
+        self._listening_ended.emit()
 
     def send(self, text: str) -> None:
         """Send a line as if the owner had typed it. Only in the Qt main thread.
@@ -169,6 +193,14 @@ class ConversationWindow(QWidget):
 
     def _show_brain_failure(self) -> None:
         self._status.brain_failed()
+        self._refresh()
+
+    def _show_listening(self) -> None:
+        self._status.listening_started()
+        self._refresh()
+
+    def _show_listening_ended(self) -> None:
+        self._status.listening_ended()
         self._refresh()
 
     def _stop_taking_lines(self, note: str) -> None:
