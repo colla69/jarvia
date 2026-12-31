@@ -1,10 +1,15 @@
-"""The inbox of one mail account, read over IMAP with TLS. Nothing here changes a mail."""
+"""The inbox of one mail account, over IMAP with TLS.
+
+Reading never marks a mail as read. Each change touches one mail, and nothing here deletes a
+mail for good: `trash` moves it to the provider's trash folder.
+"""
 
 import email
 import email.policy
 import imaplib
 import re
 import ssl
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -17,6 +22,14 @@ from jarvia.settings.mail import MailAccount
 IMAP_TLS_PORT = 993
 NETWORK_TIMEOUT_SECONDS = 20
 INBOX = "INBOX"
+
+# The marks of RFC 6154 that a server gives its special folders in the list of folders.
+# Gmail marks its "All Mail" with \All: a mail moved there leaves the inbox and stays.
+ARCHIVE_FOLDER_MARKS = ("\\Archive", "\\All")
+TRASH_FOLDER_MARKS = ("\\Trash",)
+SENT_FOLDER_MARKS = ("\\Sent",)
+
+_LISTED_FOLDER = re.compile(r'\((?P<marks>[^)]*)\) (?:"[^"]*"|NIL) (?P<name>.+)')
 
 
 class MailboxError(Exception):
@@ -48,6 +61,24 @@ class Mailbox(Protocol):
         """The whole mail, or None if the inbox has no mail with this number."""
         ...
 
+    def has_message(self, number: int) -> bool: ...
+
+    def archive(self, number: int) -> None:
+        """Move the mail out of the inbox into the archive folder."""
+        ...
+
+    def trash(self, number: int) -> None:
+        """Move the mail into the trash folder. The provider deletes it later, not Jarvia."""
+        ...
+
+    def mark_read(self, number: int) -> None: ...
+
+    def mark_unread(self, number: int) -> None: ...
+
+    def save_sent(self, message: EmailMessage) -> None:
+        """Put a copy of a sent mail into the sent folder."""
+        ...
+
     def close(self) -> None: ...
 
 
@@ -77,6 +108,7 @@ def sign_in(account: MailAccount, password: str) -> "ImapMailbox":
 class ImapMailbox:
     def __init__(self, connection: imaplib.IMAP4) -> None:
         self._connection = connection
+        self._is_open_for_changes = False
 
     def unread_summaries(self, limit: int) -> list[MailSummary]:
         return self._summaries(self._search("UNSEEN"), limit)
@@ -93,8 +125,60 @@ class ImapMailbox:
             return None
         return _parsed(parts[0][1])
 
+    def has_message(self, number: int) -> bool:
+        return number in self._search("UID", str(number))
+
+    def archive(self, number: int) -> None:
+        self._move(number, self._folder_marked(ARCHIVE_FOLDER_MARKS, "archive"))
+
+    def trash(self, number: int) -> None:
+        self._move(number, self._folder_marked(TRASH_FOLDER_MARKS, "trash"))
+
+    def mark_read(self, number: int) -> None:
+        self._change_seen_mark(number, "+FLAGS")
+
+    def mark_unread(self, number: int) -> None:
+        self._change_seen_mark(number, "-FLAGS")
+
+    def save_sent(self, message: EmailMessage) -> None:
+        folder = self._folder_marked(SENT_FOLDER_MARKS, "sent")
+        content = message.as_bytes(policy=email.policy.SMTP)
+        self._command(
+            "copy to the sent folder",
+            lambda: self._connection.append(folder, "(\\Seen)", time.time(), content),
+        )
+
     def close(self) -> None:
         _logout_quietly(self._connection)
+
+    def _change_seen_mark(self, number: int, change: str) -> None:
+        self._open_for_changes()
+        self._command(
+            "mark", lambda: self._connection.uid("STORE", str(number), change, "(\\Seen)")
+        )
+
+    def _move(self, number: int, folder: str) -> None:
+        self._open_for_changes()
+        self._command("move", lambda: self._connection.uid("MOVE", str(number), folder))
+
+    def _open_for_changes(self) -> None:
+        # The inbox was opened read-only, so that reading marks nothing.
+        if not self._is_open_for_changes:
+            self._command(
+                "opening of the inbox", lambda: self._connection.select(INBOX, readonly=False)
+            )
+            self._is_open_for_changes = True
+
+    def _folder_marked(self, marks: Sequence[str], purpose: str) -> str:
+        """The quoted name of the folder that the server marks with one of the marks."""
+        listed = self._command("list of folders", lambda: self._connection.list())
+        for line in listed:
+            if not isinstance(line, bytes):
+                continue
+            folder = _LISTED_FOLDER.fullmatch(line.decode("utf-8", "replace"))
+            if folder and any(mark in folder["marks"].split() for mark in marks):
+                return _quoted(folder["name"])
+        raise MailboxError(f"the server names no {purpose} folder")
 
     def _search(self, *criteria: str) -> list[int]:
         data = self._command("search", lambda: self._connection.uid("SEARCH", *criteria))
@@ -166,6 +250,13 @@ def sent_at(message: EmailMessage) -> datetime:
     except (TypeError, ValueError):
         return datetime.fromtimestamp(0, UTC)
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def _quoted(folder_name: str) -> str:
+    """The folder name as IMAP wants it in a command. The list of folders may quote it already."""
+    if folder_name.startswith('"') and folder_name.endswith('"') and len(folder_name) > 1:
+        return folder_name
+    return '"' + folder_name.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def _parsed(data: bytes) -> EmailMessage:
