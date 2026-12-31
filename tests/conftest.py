@@ -17,3 +17,20 @@ def fake_claude(tmp_path_factory):
     command.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_CLAUDE_SCRIPT}" "$@"\n')
     command.chmod(0o755)
     return str(command)
+
+
+@pytest.fixture
+def add_module(tmp_path_factory, monkeypatch):
+    """A function that adds a made-up module to a package until the test ends."""
+    added_modules = []
+
+    def add(package, name, source):
+        folder = tmp_path_factory.mktemp("made-up-modules")
+        (folder / f"{name}.py").write_text(source)
+        monkeypatch.setattr(package, "__path__", [*package.__path__, str(folder)])
+        added_modules.append((package, name))
+
+    yield add
+    for package, name in added_modules:
+        sys.modules.pop(f"{package.__name__}.{name}", None)
+        vars(package).pop(name, None)
