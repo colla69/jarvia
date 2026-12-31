@@ -5,6 +5,7 @@ import platform
 import shutil
 import subprocess
 from importlib import resources
+from importlib.resources.abc import Traversable
 from pathlib import Path
 
 from jarvia.guard import ALLOWED_ACTIONS_NAME
@@ -57,11 +58,17 @@ def ensure_helper_folder(folder: Path) -> bool:
 
 
 def _write_template_files(folder: Path) -> None:
-    template = resources.files("jarvia") / "helper_template"
-    for template_file in template.iterdir():
-        is_gitignore = template_file.name == GITIGNORE_TEMPLATE_NAME
-        name = ".gitignore" if is_gitignore else template_file.name
-        (folder / name).write_bytes(template_file.read_bytes())
+    _copy_files(resources.files("jarvia") / "helper_template", folder)
+    (folder / GITIGNORE_TEMPLATE_NAME).rename(folder / ".gitignore")
+
+
+def _copy_files(source: Traversable, target: Path) -> None:
+    for entry in source.iterdir():
+        if entry.is_dir():
+            (target / entry.name).mkdir()
+            _copy_files(entry, target / entry.name)
+        else:
+            (target / entry.name).write_bytes(entry.read_bytes())
 
 
 def _add_allowed_actions_of_this_system(folder: Path) -> None:

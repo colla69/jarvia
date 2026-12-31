@@ -9,6 +9,7 @@ import logging
 import os
 import queue
 import subprocess
+import sys
 import tempfile
 import threading
 import uuid
@@ -93,7 +94,7 @@ class ClaudeBrain:
             self._child = subprocess.Popen(
                 self._command_line(),
                 cwd=self._folder,
-                env=_environment_without_credentials(),
+                env=_child_environment(),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=stderr_file,
@@ -289,8 +290,20 @@ class _OutputReader:
         self._arrivals.put(_TurnEnd(result_message))
 
 
-def _environment_without_credentials() -> dict[str, str]:
-    return {name: value for name, value in os.environ.items() if name not in _CREDENTIAL_VARIABLES}
+def _child_environment() -> dict[str, str]:
+    environment = {
+        name: value for name, value in os.environ.items() if name not in _CREDENTIAL_VARIABLES
+    }
+    environment["PATH"] = _path_with_own_commands_first(environment.get("PATH", os.defpath))
+    return environment
+
+
+def _path_with_own_commands_first(path: str) -> str:
+    """Let the brain run the `jarvia` command of this installation, also without an active venv."""
+    own_folder = str(Path(sys.executable).parent)
+    # An empty path must not leave a separator at the end: the shell would then also search the
+    # helper folder, where the helper may write.
+    return os.pathsep.join([own_folder, path]) if path else own_folder
 
 
 def _is_text(event: dict) -> bool:

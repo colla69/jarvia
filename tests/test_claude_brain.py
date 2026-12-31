@@ -1,5 +1,8 @@
 import json
+import os
+import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -81,6 +84,27 @@ def test_hides_api_credentials_from_claude(brain, report_path, monkeypatch):
     assert "ANTHROPIC_API_KEY" not in start["environment"]
     assert "ANTHROPIC_AUTH_TOKEN" not in start["environment"]
     assert start["environment"]["SOME_OTHER_SETTING"] == "kept"
+
+
+def test_the_child_finds_the_commands_of_this_installation_first(brain, report_path, monkeypatch):
+    monkeypatch.setenv("PATH", os.pathsep.join(["/made-up/bin", "/bin"]))
+
+    list(brain.ask("Hi"))
+
+    [start] = read_starts(report_path)
+    own_folder = str(Path(sys.executable).parent)
+    assert start["environment"]["PATH"].split(os.pathsep) == [own_folder, "/made-up/bin", "/bin"]
+
+
+def test_an_empty_path_does_not_make_the_child_search_its_working_folder(
+    brain, report_path, monkeypatch
+):
+    monkeypatch.setenv("PATH", "")
+
+    list(brain.ask("Hi"))
+
+    [start] = read_starts(report_path)
+    assert start["environment"]["PATH"] == str(Path(sys.executable).parent)
 
 
 def test_sends_the_question_as_a_user_message(brain, report_path):
