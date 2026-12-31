@@ -74,7 +74,7 @@ def test_the_text_is_cleaned_by_the_length_of_the_sound(model_file):
     transcriber = transcriber_with(FakeWhisper(" Thank you. "), model_file.parent)
 
     assert transcriber.transcribe(ONE_SECOND[:4_000]) == ""
-    assert transcriber.transcribe(numpy.tile(ONE_SECOND, 2)) == "Thank you."
+    assert transcriber.transcribe(numpy.tile(ONE_SECOND, 3)) == "Thank you."
 
 
 def test_whisper_gets_the_sound_of_the_microphone_as_decimal_numbers(model_file):
