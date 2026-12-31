@@ -50,7 +50,7 @@ action before it runs:
 | Action | What happens |
 |---|---|
 | Deleting files, installing packages, `sudo`, stopping a service, `git push`, writing a file outside the helper folder, and the like | Jarvia says what it will do and waits for your yes |
-| Reading keys and passwords, wiping your home folder, running a downloaded script, and the like | Never runs |
+| Reading keys and passwords, wiping your home folder, piping a download into a shell, and the like | Never runs |
 | Everything else | Runs at once |
 
 Your yes counts once, for exactly that action, and for five minutes. Say or type "yes", "go

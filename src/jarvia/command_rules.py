@@ -119,7 +119,22 @@ def judge_command(command: str, rules: Rules, folder: Path | None) -> Answer:
     if _runs_a_download(parts):
         return Answer.NEVER
     folder = _folder_of_the_parts(parts, folder)
+    answer = max(answer, _judge_here_documents(parts, rules, folder))
     return max([answer, *(_judge_part(part, rules, folder) for part in parts)])
+
+
+def _judge_here_documents(parts: Sequence[ShellPart], rules: Rules, folder: Path | None) -> Answer:
+    """Judge the lines after `<<EOF` if a program runs them. Elsewhere they are only text."""
+    texts = [text for part in parts for text in part.here_documents]
+    programs = {words[0] for part in parts for words in _started_commands(part.words)}
+    answers = [Answer.FREE]
+    if not _SHELLS.isdisjoint(programs):
+        answers += [judge_command(text, rules, folder) for text in texts]
+    if any(map(_PYTHON.fullmatch, programs)) and any(
+        rules.paths.is_named_in(text, folder) for text in texts
+    ):
+        answers.append(Answer.NEVER)
+    return max(answers)
 
 
 def _runs_a_download(parts: Sequence[ShellPart]) -> bool:
@@ -184,21 +199,15 @@ def _judge_part(part: ShellPart, rules: Rules, folder: Path | None) -> Answer:
 
 
 def _started_commands(words: Words) -> Iterator[Words]:
-    """The command itself, and those that it may start, such as `rm x` in `sudo -n rm x`.
-
-    Nobody knows which options of `sudo` take a value, so each further word may be a command.
-    """
+    """The command itself, and those that it may start, such as `rm x` in `sudo -n rm x`."""
     words = _without_beginning(words)
     if not words:
         return
     yield words
     if words[0] == "command" and words[1:2] in (["-v"], ["-V"]):
         return
-    start = _start_of_other_commands(words)
-    for index in range(start, len(words)):
-        started_words = _without_beginning(words[index:])
-        if started_words:
-            yield started_words
+    for index in _starts_of_other_commands(words):
+        yield from _started_commands(words[index:])
 
 
 def _without_beginning(words: Words) -> Words:
@@ -215,19 +224,28 @@ def _without_beginning(words: Words) -> Words:
     return [program, *words[index + 1 :]]
 
 
-def _start_of_other_commands(words: Words) -> int:
+def _starts_of_other_commands(words: Words) -> Iterator[int]:
     if words[0] in _COMMANDS_THAT_START_ANOTHER:
-        return 1
-    if words[0] == "find":
-        starts = [
-            index + 1
-            for index, word in enumerate(words)
-            if word in _FIND_OPTIONS_THAT_START_A_COMMAND
-        ]
-        return min(starts, default=len(words))
-    if _PYTHON.fullmatch(words[0]) and "-m" in words:
-        return words.index("-m") + 1
-    return len(words)
+        yield from _possible_starts_after_the_options(words)
+    elif words[0] == "find":
+        for index, word in enumerate(words):
+            if word in _FIND_OPTIONS_THAT_START_A_COMMAND:
+                yield index + 1
+    elif _PYTHON.fullmatch(words[0]) and "-m" in words:
+        yield words.index("-m") + 1
+
+
+def _possible_starts_after_the_options(words: Words) -> Iterator[int]:
+    """Nobody knows which options take a value, so a word after an option is only maybe a command.
+
+    A number, such as the one after `timeout`, is no command either.
+    """
+    for index in range(1, len(words)):
+        if words[index].startswith("-"):
+            continue
+        yield index
+        if not words[index - 1].startswith("-") and not words[index][:1].isdigit():
+            return
 
 
 def _commands_in_words(commands: Sequence[Words]) -> Iterator[str]:
@@ -248,9 +266,12 @@ def _names_something_protected(
         and part.words[0].rsplit("/", 1)[-1] in _COMMANDS_THAT_MAY_SHOW_ACTION_FILES
     )
     targets = [target for _, target in part.redirections]
+    # `du -sh ~/.*` names hidden files, but it never shows what is in them.
+    shows_only_names = len(commands) == 1 and commands[0][0] in {"du", "ls", "stat"}
+    replaced_words = targets if shows_only_names else part.replaced_words
     return (
         any(paths.is_named_beside_action_files(word, folder) for word in part.all_words())
-        or any(paths.may_be_matched_by(word, folder) for word in part.replaced_words)
+        or any(paths.may_be_matched_by(word, folder) for word in replaced_words)
         or any(map(names_action_file, targets))
         or (not may_show_action_files and any(map(names_action_file, part.words)))
     )
@@ -437,7 +458,11 @@ def _publishes_or_loses_git_work(words: Words) -> bool:
     if subcommand == "reset":
         return any(len(word) > 3 and "--hard".startswith(word) for word in command)
     if subcommand == "checkout":
-        return "--" in command
+        # `git checkout .` throws the same changes away as `git checkout -- .`.
+        return not {"--", "."}.isdisjoint(command) or _has_option(command, "f", "--force")
+    if subcommand == "restore":
+        only_unstages = _has_option(command, "S", "--staged")
+        return not only_unstages or _has_option(command, "W", "--worktree")
     if subcommand == "branch":
         is_forced = _has_option(command, "f", "--force")
         return _has_option(command, "D", "-D") or (
@@ -486,8 +511,10 @@ def _changes_rights_widely(words: Words, folder: Path | None) -> bool:
     if _has_option(words, "R", "--recursive"):
         return True
     home = Path.home().resolve()
-    # The first argument is the mode or the owner.
-    paths = [resolved_path(argument, folder) for argument in _arguments(words)[1:]]
+    # The first argument is the mode or the owner, but a mode such as `-x` looks like an option.
+    has_mode_like_option = any(re.fullmatch(r"-[rwxXst]+", word) for word in words[1:])
+    arguments = _arguments(words) if has_mode_like_option else _arguments(words)[1:]
+    paths = [resolved_path(argument, folder) for argument in arguments]
     return any(path is None or not path.is_relative_to(home) for path in paths)
 
 

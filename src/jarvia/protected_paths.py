@@ -25,8 +25,9 @@ _SECRET = re.compile(
             rf"\.config/gh{_NOT_IN_A_NAME_AFTER}",
             r"\.claude/.*(credential|token)",
             rf"{_NOT_IN_A_NAME_BEFORE}\.credentials\.json",
-            # Keyrings
-            r"/keyrings?(/|$)|\.keyring\b|/keychains(/|$)|\.keychain(-db)?\b|/kwalletd?(/|$)",
+            # Keyrings. Those of `apt` hold only public keys.
+            r"(?<!/etc/apt)(?<!/usr/share)/keyrings?(/|$)",
+            r"\.keyring\b|/keychains(/|$)|\.keychain(-db)?\b|/kwalletd?(/|$)",
             # Browser profiles
             rf"{_NOT_IN_A_NAME_BEFORE}\.(mozilla|librewolf){_NOT_IN_A_NAME_AFTER}",
             r"\.config/(mozilla|google-chrome|chromium|bravesoftware|microsoft-edge|vivaldi|opera)",

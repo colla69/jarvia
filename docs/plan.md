@@ -54,7 +54,7 @@ The guard is a hook that looks at each action before it runs. It has three answe
 |---|---|
 | The action runs | Everything that is not in the two rows below |
 | The action needs a yes | Deleting files, installing packages, `sudo`, stopping a service or a session, `git push`, writing a file outside the helper folder |
-| The action never runs | Reading a key or a password, wiping the home folder or a disk, running a downloaded script, changing the files that steer the helper |
+| The action never runs | Reading a key or a password, wiping the home folder or a disk, piping a download into a shell, changing the files that steer the helper |
 
 A command can have several parts, and the strictest answer counts for all of them. An
 allowed action needs no yes, but it never lifts a "never".

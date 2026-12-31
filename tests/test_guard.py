@@ -80,6 +80,11 @@ def test_the_reasons_tell_the_helper_what_to_do():
         "FOO=1 made-up-tool --force",
         "find . -name '*.py' -exec wc -l {} +",
         "bash -c 'ls -a'",
+        "python3 -m venv env",
+        "ls | xargs grep env",
+        "cat >> logbook.md <<'EOF'\n- Set the owner's volume; see .env\nEOF",
+        "du -sh ~/.*",
+        "ls /etc/apt/keyrings",
     ],
 )
 def test_everything_else_is_free(command, judge_bash):
@@ -152,6 +157,11 @@ def test_other_tools_are_free(tool_name, paths, helper_folder):
         ("cat ~/.config/jarvia/config.toml", None),
         ("jarvia chat", "jarvia notify hello"),
         ("echo $(cat ~/.ssh/id_made_up)", None),
+        ("sudo -u made-up env", "sudo-made-up env"),
+        ("bash <<EOF\nrm -rf /etc\nEOF", "bash <<EOF\nls\nEOF"),
+        ("cat <<EOF | sh\nrm -rf /etc\nEOF", "cat <<EOF | wc\nrm -rf /etc\nEOF"),
+        ("cat <<EOF\nx\nEOF\nrm -rf /etc", None),
+        ("python3 - <<EOF\nopen('.env')\nEOF", "python3 - <<EOF\nprint(1)\nEOF"),
     ],
 )
 def test_what_never_runs(caught, near_but_free, judge_bash):
@@ -213,6 +223,11 @@ def test_what_never_runs(caught, near_but_free, judge_bash):
         ("git reset --hard", "git reset notes.txt"),
         ("git clean -fd", "git status"),
         ("git checkout -- notes.txt", "git checkout main"),
+        ("git checkout .", "git checkout -b made-up"),
+        ("git restore notes.txt", "git restore --staged notes.txt"),
+        ("timeout 5 sudo -u made-up rm x", "timeout 5 ls"),
+        ("find . -exec wc {} \\; -exec rm {} +", "find . -exec wc {} +"),
+        ("chmod -x /made-up/x", "chmod -x script.sh"),
         ("git branch -D made-up", "git branch -a"),
         ("git rebase main", "git log"),
         ("gh pr merge 1", "gh pr view 1"),

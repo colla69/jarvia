@@ -13,7 +13,7 @@ _CHARACTERS_THE_SHELL_REPLACES = frozenset("*?[{$")
 
 
 class UnclearCommand(ValueError):
-    """The command holds quotes that this module cannot read."""
+    """The command holds quotes or a here-document that this module cannot read."""
 
 
 @dataclass
@@ -29,6 +29,8 @@ class ShellPart:
     replaced_words: set[str] = field(default_factory=set)
     # Pairs of an operator and a file name, such as (">", "files.txt").
     redirections: list[tuple[str, str]] = field(default_factory=list)
+    # The lines between `<<EOF` and `EOF`. They are the input of the command, not commands.
+    here_documents: list[str] = field(default_factory=list)
 
     def emptied_files(self) -> list[str]:
         """The files that this part overwrites with `>`."""
@@ -62,11 +64,15 @@ class _Splitter:
         self._word_is_replaced = False
         self._word_is_quoted = False
         self._waiting_redirection: str | None = None
+        # Pairs of a part and the word that ends its here-document.
+        self._expected_here_documents: list[tuple[ShellPart, str]] = []
 
     def split(self) -> list[ShellPart]:
         while self._position < len(self._command):
             self._read_next()
         self._end_part()
+        if self._expected_here_documents:
+            raise UnclearCommand("a here-document has no lines")
         return [part for part in self._parts if part.text or part.separator]
 
     def _read_next(self) -> None:
@@ -88,6 +94,8 @@ class _Splitter:
         elif separator := _SEPARATOR.match(self._command, self._position):
             self._end_part()
             self._position = separator.end()
+            if separator[0] == "\n":
+                self._read_here_documents()
             self._part_start = self._position
             self._parts.append(ShellPart(separator[0]))
         elif character.isspace():
@@ -97,6 +105,18 @@ class _Splitter:
             self._add_to_word(character)
             self._word_is_replaced |= character in _CHARACTERS_THE_SHELL_REPLACES
             self._position += 1
+
+    def _read_here_documents(self) -> None:
+        for part, last_line in self._expected_here_documents:
+            # `<<-` allows tabs before the last line.
+            end = re.compile(rf"^\t*{re.escape(last_line)}$", re.MULTILINE).search(
+                self._command, self._position
+            )
+            if end is None:
+                raise UnclearCommand("a here-document has no end")
+            part.here_documents.append(self._command[self._position : end.start()])
+            self._position = end.end()
+        self._expected_here_documents = []
 
     def _read_single_quotes(self) -> None:
         if self._command[self._position - 1 : self._position] == "$":
@@ -147,6 +167,8 @@ class _Splitter:
             part.words.append(self._word)
         else:
             part.redirections.append((self._waiting_redirection, self._word))
+            if self._waiting_redirection in {"<<", "<<-"}:
+                self._expected_here_documents.append((part, self._word))
             self._waiting_redirection = None
         if self._word_is_replaced:
             part.replaced_words.add(self._word)

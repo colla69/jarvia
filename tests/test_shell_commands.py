@@ -65,7 +65,17 @@ def test_the_words_in_which_the_shell_replaces_something():
     assert part.replaced_words == {"*.txt", "$x", "{}"}
 
 
-@pytest.mark.parametrize("command", ["echo 'a", 'echo "a', "echo $'\\x72m'"])
+def test_the_lines_of_a_here_document_are_no_commands():
+    parts = split_command("cat >> a <<'EOF' && ls\nthe owner's; rm x\nEOF x\nEOF\npwd")
+
+    assert [part.words for part in parts if part.words] == [["cat"], ["ls"], ["pwd"]]
+    assert parts[0].here_documents == ["the owner's; rm x\nEOF x\n"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["echo 'a", 'echo "a', "echo $'\\x72m'", "cat <<EOF", "echo $((1<<2))\nrm x"],
+)
 def test_unclear_quotes_are_an_error(command):
     with pytest.raises(UnclearCommand):
         split_command(command)
