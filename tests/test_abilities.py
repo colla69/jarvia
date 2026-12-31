@@ -18,7 +18,14 @@ def skill_name(skill_file):
 
 def test_the_plugin_folder_holds_the_skills():
     assert plugin_folder().is_dir()
-    expected_names = {"sessions", "status", "routines", "survey", "desktop-linux"}
+    expected_names = {
+        "sessions",
+        "status",
+        "routines",
+        "survey",
+        "desktop-linux",
+        "desktop-macos",
+    }
     assert expected_names <= set(map(skill_name, SKILL_FILES))
 
 
@@ -139,3 +146,25 @@ def test_the_linux_pack_never_raises_the_volume_above_100_percent():
 
     assert volume_commands
     assert all(command.endswith(" --limit 1.0") for command in volume_commands)
+
+
+def commands_of_the_macos_pack():
+    return commands_in_skill(plugin_folder() / "skills" / "desktop-macos" / "SKILL.md")
+
+
+@pytest.mark.parametrize(
+    "beginning",
+    [
+        'osascript -e "output volume of (get volume settings)"',
+        'osascript -e "set volume output volume ',
+        'osascript -e "set volume output muted true"',
+        'osascript -e "set volume output muted false"',
+        "system_profiler SPAudioDataType",
+        "ls /Applications ",
+        'open -a "',
+        "osascript -e 'display notification \"",
+        "osascript -e 'tell application \"NAME\" to activate'",
+    ],
+)
+def test_the_macos_pack_holds_each_everyday_ability(beginning):
+    assert any(command.startswith(beginning) for command in commands_of_the_macos_pack())

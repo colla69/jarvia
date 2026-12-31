@@ -67,6 +67,23 @@ cannot list windows or switch between them yet. If your helper folder existed be
 them, add the lines `wpctl set-volume *`, `wpctl set-mute *`, `wpctl set-default *`,
 `gtk-launch *` and `notify-send *`.
 
+On macOS, the helper can do these things on your desktop:
+
+| Ability | Say, for example |
+|---|---|
+| Change the volume, up to 100 percent | "Louder." or "Volume to 40." |
+| Mute and unmute the output | "Mute." |
+| Name the audio outputs | "Which outputs are there?" |
+| Open an app from the Applications folder | "Open the browser." |
+| Bring an app to the front | "Go to the mail app." |
+| Show a notification | "Send me a notification that says hello." |
+
+The helper uses only commands that macOS brings along. The first time it brings an app to the
+front, macOS may ask you for permission. It cannot switch the audio output, mute the
+microphone or list windows yet. If your helper folder existed before, its
+`allowed-actions.txt` may lack the lines `osascript -e *` and `open -a *`. Add them to allow
+these commands.
+
 To open sessions, Jarvia needs the folders that hold your projects in `projects.txt` in the
 helper folder, one per line, for example `~/code`. The first look at the machine fills it in,
 and you can change it at any time. A project is a folder directly inside one of
