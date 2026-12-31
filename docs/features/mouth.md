@@ -37,10 +37,11 @@ speed = 1.15
 device = ""            # empty means the system default
 ```
 
-- `voice`: the name of a Piper voice.
+- `voice`: the name of a Piper voice. Jarvia refuses a path.
 - `speed`: 1.0 is the voice's own speed. A higher number is faster. The default 1.15 is a
   little faster.
-- `device`: the name of the sound output. Empty means the system default.
+- `device`: the name of the sound output. Empty means the system default. When the output refuses
+  the sample rate of the voice, Jarvia converts the sound to the output's own rate.
 
 ## On Linux
 

@@ -48,9 +48,10 @@ class PiperEngine:
 def _how_to_fetch(model_path: Path) -> str:
     # The folder gets its `.gitignore` now, because the command below does not write one, and
     # the helper folder is a git repository. A helper folder that is not set up yet stays as it
-    # is: the message still names the command.
-    with contextlib.suppress(OSError):
-        create_models_folder(model_path.parent)
+    # is: the message still names the command. Any other folder may have its own `.gitignore`.
+    if model_path.parent == models_folder():
+        with contextlib.suppress(OSError):
+            create_models_folder(models_folder())
     voice = model_path.stem
     # The Python of Jarvia's own venv, which has `piper_tts`. The quotes keep a space in a path.
     command = shlex.join(

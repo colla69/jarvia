@@ -44,6 +44,16 @@ def test_a_missing_voice_keeps_the_models_folder_out_of_git(helper):
     assert (helper / "models" / ".gitignore").read_text(encoding="utf-8") == "*\n"
 
 
+def test_a_missing_voice_in_another_folder_leaves_its_gitignore_alone(tmp_path):
+    gitignore = tmp_path / ".gitignore"
+    gitignore.write_text("build/\n", encoding="utf-8")
+
+    with pytest.raises(VoiceMissing):
+        PiperEngine(tmp_path / "my-voice.onnx")
+
+    assert gitignore.read_text(encoding="utf-8") == "build/\n"
+
+
 def test_a_voice_without_its_settings_file_is_missing(helper):
     path = voice_model_path("en_GB-alan-medium")
     path.parent.mkdir()

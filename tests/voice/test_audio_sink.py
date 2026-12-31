@@ -34,14 +34,28 @@ class FakeStream:
         self.aborted = True
 
 
+class FakePortAudioError(Exception):
+    pass
+
+
 class FakeSoundDevice:
     """Behaves like the part of `sounddevice` that the sink uses."""
+
+    PortAudioError = FakePortAudioError
 
     def __init__(self):
         self.streams = []
         self.after_each_write = lambda: None
+        # The only sample rate that the output takes. None means that it takes every rate.
+        self.only_rate = None
+
+    def query_devices(self, device, kind):
+        assert kind == "output"
+        return {"name": device, "default_samplerate": float(self.only_rate)}
 
     def OutputStream(self, **settings):  # noqa: N802
+        if self.only_rate not in (None, settings["samplerate"]):
+            raise FakePortAudioError("Invalid sample rate")
         stream = FakeStream(self, **settings)
         self.streams.append(stream)
         return stream
@@ -75,6 +89,21 @@ def test_plays_on_the_named_output(library):
     SoundDeviceSink(device="Headset").play(a_sound(10))
 
     assert library.streams[0].settings["device"] == "Headset"
+
+
+def test_an_output_that_refuses_the_rate_of_the_voice_gets_the_sound_at_its_own_rate(library):
+    library.only_rate = 2 * SAMPLE_RATE
+
+    SoundDeviceSink(device="Headset").play(a_sound(120))
+
+    stream = library.streams[0]
+    assert stream.settings["device"] == "Headset"
+    assert stream.settings["samplerate"] == 2 * SAMPLE_RATE
+    # The same 0.12 seconds, still in blocks of 0.05 seconds.
+    assert [len(block) for block in stream.written_blocks] == [100, 100, 40]
+    written = numpy.concatenate(stream.written_blocks).ravel()
+    assert written.dtype == numpy.float32
+    assert written[:4].tolist() == [0, 0.5, 1, 1.5]
 
 
 def test_stop_ends_the_sound_after_the_current_block(library):

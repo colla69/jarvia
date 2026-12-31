@@ -1,7 +1,7 @@
 """The interface of a place that plays sound, and its implementation on `sounddevice`."""
 
 import threading
-from typing import Protocol
+from typing import Any, Protocol
 
 from jarvia.voice.sound_library import load_sounddevice
 from jarvia.voice.speech_engine import SpokenSound
@@ -36,10 +36,15 @@ class SoundDeviceSink:
         # Only this thread touches the stream. `stop` from another thread only sets the event,
         # because neither `sounddevice` nor PortAudio guards a stream that two threads use.
         self._stop_request.clear()
+        try:
+            stream = self._open_stream(sound.sample_rate)
+        except self._sounddevice.PortAudioError:
+            # On Linux, a device that is named reaches PortAudio without the sound system in
+            # between, so nothing converts the sound for a headset that only knows 48 kHz.
+            sound = sound.at_rate(self._rate_of_the_device())
+            stream = self._open_stream(sound.sample_rate)
         block_samples = max(1, int(sound.sample_rate * BLOCK_SECONDS))
-        with self._sounddevice.OutputStream(
-            samplerate=sound.sample_rate, channels=1, dtype="float32", device=self._device
-        ) as stream:
+        with stream:
             for start in range(0, len(sound.samples), block_samples):
                 if self._stop_request.is_set():
                     stream.abort()
@@ -48,3 +53,11 @@ class SoundDeviceSink:
 
     def stop(self) -> None:
         self._stop_request.set()
+
+    def _open_stream(self, sample_rate: int) -> Any:
+        return self._sounddevice.OutputStream(
+            samplerate=sample_rate, channels=1, dtype="float32", device=self._device
+        )
+
+    def _rate_of_the_device(self) -> int:
+        return int(self._sounddevice.query_devices(self._device, "output")["default_samplerate"])

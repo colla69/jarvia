@@ -27,10 +27,18 @@ class MouthConfig:
 def from_table(table: dict) -> MouthConfig:
     reject_unknown_keys(table, known_keys={"voice", "speed", "device"}, prefix="mouth.")
     return MouthConfig(
-        voice=non_empty_text(table.get("voice", DEFAULT_VOICE), key="mouth.voice"),
+        voice=_name_without_path(table.get("voice", DEFAULT_VOICE), key="mouth.voice"),
         speed=_positive_number(table.get("speed", DEFAULT_SPEED), key="mouth.speed"),
         device=_text(table.get("device", ""), key="mouth.device"),
     )
+
+
+def _name_without_path(setting: object, key: str) -> str:
+    name = non_empty_text(setting, key)
+    # The name becomes a file in the models folder. A path would lead out of that folder.
+    if "/" in name or "\\" in name:
+        raise ConfigError(f"{key} must be a name, not a path")
+    return name
 
 
 def _positive_number(setting: object, key: str) -> float:
