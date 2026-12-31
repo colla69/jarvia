@@ -177,7 +177,25 @@ def engine(monkeypatch):
     monkeypatch.setitem(sys.modules, "_pywhispercpp", fake_engine)
     monkeypatch.setitem(sys.modules, "pywhispercpp", SimpleNamespace())
     monkeypatch.setitem(sys.modules, "pywhispercpp.model", fake_engine)
+    monkeypatch.setattr(whisper_transcriber, "load_engine_libraries", lambda folder, load: [])
     return fake_engine
+
+
+def test_the_engine_libraries_are_loaded_before_the_engine_is_imported(
+    engine, model_file, monkeypatch
+):
+    # Until the libraries are loaded, the engine cannot be imported, as with a built package.
+    monkeypatch.setitem(sys.modules, "_pywhispercpp", None)
+
+    def load_libraries(folder, load):
+        sys.modules["_pywhispercpp"] = engine
+        return []
+
+    monkeypatch.setattr(whisper_transcriber, "load_engine_libraries", load_libraries)
+
+    hear = whisper_transcriber.load_whisper(model_file, "en", "")
+
+    assert hear(ONE_SECOND) == ""
 
 
 def test_the_engine_gets_the_settings_and_its_segments_are_joined(engine, model_file):
