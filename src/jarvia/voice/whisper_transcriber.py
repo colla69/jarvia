@@ -1,16 +1,20 @@
 """Turns speech into text with whisper.cpp, on this machine."""
 
+import logging
+import time
 from collections.abc import Callable
 from functools import cached_property
 from pathlib import Path
 
 import numpy
-from pywhispercpp.model import Model
 
 from jarvia.settings.hearing import HearingConfig
 from jarvia.voice.heard_text import clean_heard_text
 from jarvia.voice.transcriber import SAMPLES_PER_SECOND
 from jarvia.voice.whisper_model_file import ensure_model_file
+from jarvia.voice.whisper_processor import ensure_processor_runs_whisper
+
+logger = logging.getLogger(__name__)
 
 MODELS_FOLDER_NAME = "models"
 
@@ -20,6 +24,9 @@ LoadModel = Callable[[Path, str, str], Hear]
 
 def load_whisper(model_file: Path, language: str, initial_prompt: str) -> Hear:
     """Load the model and return the function that turns sound into raw text."""
+    # Not at the top of the file: no code of the engine may run before the processor is checked.
+    from pywhispercpp.model import Model
+
     model = Model(
         str(model_file),
         language=language,
@@ -51,19 +58,32 @@ class WhisperTranscriber:
         models_folder: Path,
         announce: Callable[[str], None],
         load_model: LoadModel = load_whisper,
+        check_processor: Callable[[], None] = ensure_processor_runs_whisper,
     ) -> None:
         self._config = config
         self._models_folder = models_folder
         self._announce = announce
         self._load_model = load_model
+        self._check_processor = check_processor
 
     def transcribe(self, sound: numpy.ndarray) -> str:
         if not numpy.issubdtype(sound.dtype, numpy.floating):
             raise ValueError(f"the sound must be decimal numbers from -1 to 1, not {sound.dtype}")
-        raw_text = self._hear(sound.astype(numpy.float32))
-        return clean_heard_text(raw_text, sound_seconds=len(sound) / SAMPLES_PER_SECOND)
+        sound_seconds = len(sound) / SAMPLES_PER_SECOND
+        # The first use loads the model, and that is not a part of the measured time.
+        hear = self._hear
+        started_at = time.perf_counter()
+        raw_text = hear(sound.astype(numpy.float32))
+        logger.info(
+            "speech_transcribed: %.1f seconds for %.1f seconds of sound with the model %s",
+            time.perf_counter() - started_at,
+            sound_seconds,
+            self._config.model,
+        )
+        return clean_heard_text(raw_text, sound_seconds)
 
     @cached_property
     def _hear(self) -> Hear:
+        self._check_processor()
         model_file = ensure_model_file(self._config.model, self._models_folder, self._announce)
         return self._load_model(model_file, self._config.language, ", ".join(self._config.hints))

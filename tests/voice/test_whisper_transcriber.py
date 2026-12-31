@@ -1,8 +1,14 @@
+import logging
+import subprocess
+import sys
+from types import SimpleNamespace
+
 import numpy
 import pytest
 
 from jarvia.settings.hearing import HearingConfig
 from jarvia.voice import whisper_transcriber
+from jarvia.voice.transcriber import TranscriberError
 from jarvia.voice.whisper_transcriber import WhisperTranscriber
 
 ONE_SECOND = numpy.zeros(16_000, dtype=numpy.float32)
@@ -33,12 +39,13 @@ def model_file(tmp_path):
     return path
 
 
-def transcriber_with(whisper, models_folder, config=None):
+def transcriber_with(whisper, models_folder, config=None, check_processor=lambda: None):
     return WhisperTranscriber(
         config or HearingConfig("small", "en", ("Jarvia",)),
         models_folder,
         announce=pytest.fail,
         load_model=whisper.load,
+        check_processor=check_processor,
     )
 
 
@@ -85,6 +92,45 @@ def test_sound_in_whole_numbers_is_refused(model_file):
         transcriber.transcribe(ONE_SECOND.astype(numpy.int16))
 
 
+def test_a_processor_that_whisper_would_crash_on_stops_before_the_fetch(tmp_path):
+    def refuse():
+        raise TranscriberError("made-up processor problem")
+
+    whisper = FakeWhisper()
+    # The folder holds no model, and `announce` fails the test if a fetch starts.
+    transcriber = transcriber_with(whisper, tmp_path, check_processor=refuse)
+
+    with pytest.raises(TranscriberError, match="made-up processor problem"):
+        transcriber.transcribe(ONE_SECOND)
+
+    assert whisper.loads == []
+
+
+def test_the_engine_is_not_imported_before_the_check():
+    """The import already runs machine code, which may not fit the processor."""
+    program = (
+        "import sys, jarvia.voice.whisper_transcriber\n"
+        "sys.exit('_pywhispercpp' in sys.modules or 'pywhispercpp' in sys.modules)"
+    )
+
+    assert subprocess.run([sys.executable, "-c", program]).returncode == 0
+
+
+def test_the_time_of_each_transcription_is_logged_without_the_words(model_file, caplog):
+    transcriber = transcriber_with(FakeWhisper("a private sentence"), model_file.parent)
+
+    with caplog.at_level(logging.INFO):
+        transcriber.transcribe(ONE_SECOND)
+        transcriber.transcribe(ONE_SECOND)
+
+    lines = [record.getMessage() for record in caplog.records]
+    assert len(lines) == 2
+    assert all(line.startswith("speech_transcribed") for line in lines)
+    assert "1.0 seconds of sound" in lines[0]
+    assert "small" in lines[0]
+    assert "a private sentence" not in caplog.text
+
+
 def test_the_real_engine_gets_the_settings_and_joins_its_segments(model_file, monkeypatch):
     class Segment:
         def __init__(self, text):
@@ -102,7 +148,8 @@ def test_the_real_engine_gets_the_settings_and_joins_its_segments(model_file, mo
         def transcribe(self, sound):
             return [Segment("Guten Tag."), Segment("Wie geht es?")]
 
-    monkeypatch.setattr(whisper_transcriber, "Model", FakeModel)
+    monkeypatch.setitem(sys.modules, "pywhispercpp", SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "pywhispercpp.model", SimpleNamespace(Model=FakeModel))
 
     hear = whisper_transcriber.load_whisper(model_file, "de", "Jarvia")
 
