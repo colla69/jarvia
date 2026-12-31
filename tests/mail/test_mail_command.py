@@ -6,7 +6,7 @@ import pytest
 
 from jarvia.cli import main
 from jarvia.commands.mail import NO_ACCOUNT_LINE, NO_TERMINAL_LINE
-from jarvia.mail.accounts import KEYRING_HOST_SERVICE, KEYRING_SERVICE
+from jarvia.mail.accounts import KEYRING_HOST_SERVICE, KEYRING_SERVICE, KEYRING_SMTP_HOST_SERVICE
 from mail.fakes import MADE_UP_PASSWORD, FakeMailbox, made_up_mail
 
 WORK_PASSWORD = "made-up-work-password-5678"
@@ -90,6 +90,7 @@ def test_add_checks_the_password_then_keeps_it_in_the_keyring_only(
     assert fake_keyring.passwords == {
         (KEYRING_SERVICE, "someone@example.com"): MADE_UP_PASSWORD,
         (KEYRING_HOST_SERVICE, "someone@example.com"): "imap.gmail.com",
+        (KEYRING_SMTP_HOST_SERVICE, "someone@example.com"): "smtp.gmail.com",
     }
     settings_text = (helper / "config.toml").read_text()
     assert MADE_UP_PASSWORD not in settings_text
@@ -108,6 +109,20 @@ def test_add_keeps_the_imap_host_of_another_provider(
 
     tables = tomllib.loads((helper / "config.toml").read_text())
     assert tables["mail"]["accounts"]["work"]["imap_host"] == "imap.example.com"
+
+
+def test_add_keeps_the_smtp_host_of_another_provider(
+    helper, fake_keyring, mail_server, typed_password
+):
+    mail_server.add_mailbox("someone@example.com", MADE_UP_PASSWORD, FakeMailbox())
+
+    main(["mail", "add", "work", "someone@example.com", "--smtp-host", "smtp.example.com"])
+
+    tables = tomllib.loads((helper / "config.toml").read_text())
+    assert tables["mail"]["accounts"]["work"]["smtp_host"] == "smtp.example.com"
+    assert fake_keyring.passwords[(KEYRING_SMTP_HOST_SERVICE, "someone@example.com")] == (
+        "smtp.example.com"
+    )
 
 
 def test_add_with_a_wrong_password_names_the_account_and_changes_nothing(

@@ -554,8 +554,24 @@ def _may_change_a_setting(words: Words) -> bool:
     return arguments[1:2] not in (["get"], ["list"])
 
 
+# Reading, drafting and marking mail is free. Sending, archiving and trashing need a yes.
+_FREE_MAIL_ACTIONS = frozenset({"accounts", "unread", "search", "read", "draft"})
+_FREE_MAIL_ACTIONS |= {"mark-read", "mark-unread"}
+
+
+def _may_send_or_file_mail(words: Words) -> bool:
+    arguments = _arguments(words)
+    if words[0] not in {"jarvia", "jarvia.cli"} or arguments[:1] != ["mail"]:
+        return False
+    # As for the settings: an action that the guard cannot see, such as one from `xargs`,
+    # needs a yes too.
+    action = arguments[1] if len(arguments) > 1 else None
+    return action not in _FREE_MAIL_ACTIONS
+
+
 _CONFIRM_CHECKS: tuple[Callable[[Words], bool], ...] = (
     _may_change_a_setting,
+    _may_send_or_file_mail,
     _changes_the_start_at_login,
     _is_risky_program,
     _changes_packages,
