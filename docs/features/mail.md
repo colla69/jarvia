@@ -1,8 +1,11 @@
 # Mail
 
 Jarvia reads the mail of one or more accounts over IMAP. It lists the unread mails, finds
-mails by their words and reads one mail aloud in short. It never marks a mail as read, and it
-does not write, send or delete mail.
+mails by their words and reads one mail aloud in short. Reading never marks a mail as read.
+
+Jarvia also answers and writes mail, and files it. It reads each mail aloud before it sends
+it, and it sends only after your yes. It archives a mail or moves it to the trash only after
+your yes too. It never deletes a mail for good: the provider empties the trash.
 
 Each account has a name, such as `private` or `work`. That is the word you say for it.
 
@@ -38,9 +41,27 @@ For a second account, repeat the steps with another name, such as `work`.
 
 ## Another provider
 
-An account at another provider needs the provider's IMAP server. Name it when you add the
-account, such as `jarvia mail add work you@example.com --imap-host imap.example.com`. Ask the
-provider for an app password the same way.
+An account at another provider needs the provider's IMAP server, and its SMTP server for
+sending. Name them when you add the account, such as
+`jarvia mail add work you@example.com --imap-host imap.example.com --smtp-host smtp.example.com`.
+Ask the provider for an app password the same way. Jarvia sends over SMTP with TLS on port 465.
+
+The keyring keeps both servers beside the password, and Jarvia hands the password only to
+them. An account that you added before Jarvia could send has no SMTP server in the keyring.
+It can send through Gmail only. For another provider, remove the account and add it again.
+
+## Answer a mail
+
+Say "answer the first mail and say I will call tomorrow". Jarvia makes a draft, reads you the
+recipient, the subject and the whole text, and asks for a yes. After the yes it sends exactly
+that draft. If you want a change, it makes a new draft and reads it again.
+
+A draft is a file in `mail-drafts/` of the helper folder. Its id comes from its content, so a
+draft that changes after you heard it gets a new id, and the yes no longer fits it. A sent
+draft is removed, so it cannot go out twice.
+
+Gmail keeps a copy of each sent mail in its sent folder by itself. For another provider,
+Jarvia puts the copy there.
 
 ## The commands
 
@@ -52,6 +73,13 @@ provider for an app password the same way.
 | `jarvia mail unread [--account <name>]` | Lists the unread mails of the inbox, at most 20 per account. |
 | `jarvia mail search <words> [--account <name>]` | Lists the mails of the inbox with these words. |
 | `jarvia mail read <id>` | Shows one mail, such as `private-4821`. |
+| `jarvia mail draft --to <address> --subject <text> --body <text> [--account <name>]` | Stores a draft of a new mail and prints it. Sends nothing. |
+| `jarvia mail draft --reply-to <id> --body <text>` | Stores a draft of an answer to the sender, in the same thread. |
+| `jarvia mail send <draft id>` | Sends the draft, unchanged, and removes it. |
+| `jarvia mail archive <id>` | Moves one mail out of the inbox into the archive. |
+| `jarvia mail trash <id>` | Moves one mail to the trash. |
+| `jarvia mail mark-read <id>`, `jarvia mail mark-unread <id>` | Marks one mail. |
 
-The helper session may run every command but `add` and `remove`. The guard refuses those two for
-it.
+Each command changes one mail at most. The helper session may run every command but `add` and
+`remove`. The guard refuses those two for it. For `send`, `archive` and `trash`, the guard waits
+for your yes, and one yes allows one unchanged call.

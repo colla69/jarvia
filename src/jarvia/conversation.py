@@ -2,12 +2,13 @@
 
 import logging
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from typing import Self
 
 from jarvia.attention import Attention
 from jarvia.patience import with_acknowledgement
 from jarvia.ports import Brain, Listener, Speaker
+from jarvia.reflexes import Reflex
 from jarvia.sentences import split_into_sentences
 
 FAILED_ANSWER = "Something went wrong. I could not get an answer."
@@ -32,6 +33,7 @@ def run_conversation(
     speaking: "threading.Lock | None" = None,
     opening: str | None = None,
     record_utterance: Callable[[str], None] | None = None,
+    reflexes: Sequence[Reflex] = (),
 ) -> None:
     """Answer each utterance. With `attention`, answer only those meant for Jarvia.
 
@@ -42,6 +44,9 @@ def run_conversation(
 
     `record_utterance` gets each request of the owner before the brain does, so the guard can
     look for a yes in it. The owner did not say the opening, so it is not recorded.
+
+    Each request is first offered to the `reflexes`, in order. The first that handles it ends
+    its way: it is not recorded either, so a "yes" to a reflex is no yes for the guard.
 
     `speaking` is held from the first spoken sentence of an answer to the last one, so another
     thread that takes the same lock never speaks in the middle of an answer.
@@ -76,9 +81,24 @@ def run_conversation(
         request = utterance if attention is None else attention.meant_for_me(utterance)
         if request is None:
             continue
+        if _is_handled(request, reflexes):
+            if attention is not None:
+                attention.answered()
+            continue
         if record_utterance is not None:
             record_utterance(request)
         answer(request)
+
+
+def _is_handled(request: str, reflexes: Sequence[Reflex]) -> bool:
+    for reflex in reflexes:
+        try:
+            if reflex.handle(request):
+                return True
+        except Exception:
+            # The request stays out of the log. The brain still gets it.
+            logger.exception("reflex_failed")
+    return False
 
 
 class _UninterruptedSpeaker:

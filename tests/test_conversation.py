@@ -388,6 +388,71 @@ def test_the_conversation_goes_on_after_a_failed_opening():
     assert speaker.spoken == [APOLOGY, "Hello."]
 
 
+class FakeReflex:
+    """Handles only the given utterances, and keeps what it was offered."""
+
+    def __init__(self, handled_utterances):
+        self._handled_utterances = handled_utterances
+        self.offered = []
+
+    def handle(self, utterance):
+        self.offered.append(utterance)
+        return utterance in self._handled_utterances
+
+
+def test_an_utterance_that_a_reflex_handles_reaches_neither_the_brain_nor_the_guard():
+    brain = FakeBrain([["Hello."]])
+    recorded = []
+    first, second = FakeReflex(["pause"]), FakeReflex(["pause", "stop"])
+
+    run_conversation(
+        FakeListener(["pause", "stop", "Hi"]),
+        brain,
+        FakeSpeaker(),
+        record_utterance=recorded.append,
+        reflexes=[first, second],
+    )
+
+    assert first.offered == ["pause", "stop", "Hi"]
+    assert second.offered == ["stop", "Hi"]
+    assert brain.questions == ["Hi"]
+    assert recorded == ["Hi"]
+
+
+def test_a_reflex_gets_only_what_is_meant_for_jarvia_and_keeps_the_window_open():
+    clock = FakeClock()
+
+    class SlowReflex(FakeReflex):
+        def handle(self, utterance):
+            clock.now += 15
+            return super().handle(utterance)
+
+    reflex = SlowReflex(["pause", "go on"])
+
+    run_conversation(
+        FakeListener(["what is on television", "Jarvia, pause", "go on"]),
+        FakeBrain([]),
+        FakeSpeaker(),
+        attention=Attention(["jarvia"], 10, clock),
+        reflexes=[reflex],
+    )
+
+    assert reflex.offered == ["pause", "go on"]
+
+
+def test_a_failing_reflex_is_logged_and_the_brain_gets_the_utterance(caplog):
+    class BrokenReflex:
+        def handle(self, utterance):
+            raise RuntimeError("made-up failure")
+
+    brain = FakeBrain([["Hello."]])
+
+    run_conversation(FakeListener(["Hi"]), brain, FakeSpeaker(), reflexes=[BrokenReflex()])
+
+    assert brain.questions == ["Hi"]
+    assert [record.message for record in caplog.records] == ["reflex_failed"]
+
+
 def test_a_broken_speaker_releases_the_lock():
     speaking = threading.Lock()
 
