@@ -45,6 +45,29 @@ def test_headings_start_chapters_and_notes_are_left_out(tmp_path):
     assert (second.title, second.sentences()) == ("Second", ["Second", "It was loud."])
 
 
+def test_text_that_the_writer_deleted_is_not_read(tmp_path):
+    content = (
+        f"<office:document-content {_OFFICE} {_TEXT}><office:body><office:text>"
+        "<text:tracked-changes><text:changed-region><text:deletion><text:p>Deleted.</text:p>"
+        "</text:deletion></text:changed-region></text:tracked-changes>"
+        "<text:p>Kept.</text:p></office:text></office:body></office:document-content>"
+    )
+    path = write_zip(tmp_path / "draft.odt", {"content.xml": content})
+
+    (chapter,) = OpenDocumentFormat().read_chapters(path)
+
+    assert chapter.sentences() == ["Kept."]
+
+
+@pytest.mark.parametrize("encoding", ["gb2312", "made-up-encoding"])
+def test_an_odd_encoding_is_unreadable(tmp_path, encoding):
+    meta = f'<?xml version="1.0" encoding="{encoding}"?><meta/>'
+    path = write_zip(tmp_path / "odd.odt", {"meta.xml": meta})
+
+    with pytest.raises(UnreadableBook):
+        OpenDocumentFormat().read_details(path)
+
+
 def test_an_encrypted_document_is_copy_protected(tmp_path):
     manifest = (
         '<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">'
@@ -53,8 +76,15 @@ def test_an_encrypted_document_is_copy_protected(tmp_path):
         "</manifest:manifest>"
     )
     path = write_zip(
-        tmp_path / "locked.odt", {"content.xml": "scrambled", "META-INF/manifest.xml": manifest}
+        tmp_path / "locked.odt",
+        {
+            "content.xml": "scrambled",
+            "meta.xml": "scrambled too",
+            "META-INF/manifest.xml": manifest,
+        },
     )
+
+    assert OpenDocumentFormat().read_details(path).title == "locked"
 
     with pytest.raises(UnreadableBook, match=PROTECTED_BOOK):
         OpenDocumentFormat().read_chapters(path)

@@ -1,11 +1,14 @@
 """A book, its chapters, and the interface that each book format implements."""
 
+import logging
 import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 from jarvia.books.sentences import sentences_in
+
+logger = logging.getLogger(__name__)
 
 PROTECTED_BOOK = "This book is copy protected, so I cannot read it."
 SCANNED_BOOK = "This book is a scan without text, so I cannot read it yet."
@@ -73,7 +76,14 @@ class Book:
     note: str = ""
 
     def chapters(self) -> list[Chapter]:
-        return self.book_format.read_chapters(self.path)
+        """Raise `UnreadableBook`, whatever goes wrong in the reader of the format."""
+        try:
+            return self.book_format.read_chapters(self.path)
+        except UnreadableBook:
+            raise
+        except Exception as error:
+            logger.warning("Could not open the book %s", self.path, exc_info=True)
+            raise UnreadableBook(f"the book cannot be read: {error}") from error
 
 
 # Only a small letter after the line break shows that the word goes on, as in "on-\nward".

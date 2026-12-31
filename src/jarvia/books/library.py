@@ -16,7 +16,7 @@ from pathlib import Path
 from types import ModuleType
 
 from jarvia.books import formats as formats_package
-from jarvia.books.book import Book, BookDetails, BookFormat, UnreadableBook
+from jarvia.books.book import Book, BookDetails, BookFormat
 from jarvia.books.converted import CONVERTED_FOLDER_NAME, ConvertedFormat
 
 logger = logging.getLogger(__name__)
@@ -187,7 +187,8 @@ def _entry(
     entry = {"size": status.st_size, "modified": status.st_mtime_ns}
     try:
         details = details_of(path, _format_of(path.name, formats_by_extension))
-    except UnreadableBook as error:
+    # A broken file can raise nearly any error, and one such file must not empty the library.
+    except Exception as error:
         # Kept in the index, so the next scan does not try the same broken file again.
         logger.warning("Skipped the book %s: %s", path, error)
         return {**entry, "is_readable": False, "title": "", "author": "", "note": ""}

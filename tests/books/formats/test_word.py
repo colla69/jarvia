@@ -67,6 +67,22 @@ def test_heading_styles_of_level_one_and_two_start_chapters(report):
     assert (end.title, end.sentences()) == ("The End", ["The End", "It ended."])
 
 
+def test_the_text_of_a_text_box_is_read_once(tmp_path):
+    box = f"<w:txbxContent>{paragraph('In the box.')}</w:txbxContent>"
+    body = (
+        "<w:p><w:r><w:t>Around the box.</w:t></w:r><w:r><mc:AlternateContent>"
+        f'<mc:Choice Requires="wps">{box}</mc:Choice><mc:Fallback>{box}</mc:Fallback>'
+        f"</mc:AlternateContent></w:r></w:p>{paragraph('After it.')}"
+    )
+    compatibility = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"'
+    document = f"<w:document {_WORD} {compatibility}><w:body>{body}</w:body></w:document>"
+    path = write_zip(tmp_path / "box.docx", {"word/document.xml": document})
+
+    (chapter,) = WordFormat().read_chapters(path)
+
+    assert chapter.sentences() == ["Around the box.", "In the box.", "After it."]
+
+
 def test_a_word_file_with_a_password_is_copy_protected(tmp_path):
     path = tmp_path / "locked.docx"
     path.write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 100)

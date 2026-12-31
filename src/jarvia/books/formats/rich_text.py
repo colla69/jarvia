@@ -12,6 +12,7 @@ EXTENSIONS = (".rtf",)
 _INFO_FIELD = r"\{{\\{field}\s+([^{{}}]*)\}}"
 _TITLE = re.compile(_INFO_FIELD.format(field="title"))
 _AUTHOR = re.compile(_INFO_FIELD.format(field="author"))
+_CODEPAGE = re.compile(r"\\ansicpg\d+")
 
 
 class RichTextFormat:
@@ -20,24 +21,39 @@ class RichTextFormat:
 
     def read_details(self, path: Path) -> BookDetails:
         source = _read_source(path)
-        title = _TITLE.search(source)
-        author = _AUTHOR.search(source)
         return BookDetails(
-            title=title[1].strip() if title else path.stem,
-            author=author[1].strip() if author else "",
+            title=_info_text(source, _TITLE) or path.stem,
+            author=_info_text(source, _AUTHOR),
         )
 
     def read_chapters(self, path: Path) -> list[Chapter]:
-        try:
-            text = rtf_to_text(_read_source(path), errors="replace")
-        except (ValueError, IndexError) as error:
-            raise UnreadableBook(f"not a readable rich text file: {error}") from error
+        text = _decoded(_read_source(path))
         # Each line of the text is a paragraph of the file.
         lines = [part for line in text.splitlines() for part in (line, "")]
         return chapters_from_lines(lines, plain_heading_title)
 
 
 BOOK_FORMAT = RichTextFormat
+
+
+def _info_text(source: str, field: re.Pattern[str]) -> str:
+    """The text of a field of the info group, which `rtf_to_text` leaves out of a whole file."""
+    match = field.search(source)
+    if match is None:
+        return ""
+    # The code page at the start of the file says which letters the codes stand for.
+    codepage = _CODEPAGE.search(source)
+    start = codepage[0] if codepage else ""
+    return " ".join(_decoded(rf"{{\rtf1{start} {match[1]}}}").split())
+
+
+def _decoded(source: str) -> str:
+    try:
+        text = rtf_to_text(source, errors="replace")
+    except (ValueError, IndexError) as error:
+        raise UnreadableBook(f"not a readable rich text file: {error}") from error
+    # Rich text writes a letter such as an emoji as two halves, which are no text on their own.
+    return text.encode("utf-16", "surrogatepass").decode("utf-16", errors="replace")
 
 
 def _read_source(path: Path) -> str:

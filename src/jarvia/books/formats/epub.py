@@ -117,12 +117,13 @@ def _open_epub(path: Path) -> Iterator[zipfile.ZipFile]:
         with zipfile.ZipFile(path) as epub:
             yield epub
     # zipfile raises zlib.error or EOFError for damaged data, NotImplementedError for an unknown
-    # compression and RuntimeError for an encrypted file.
+    # compression and RuntimeError for an encrypted file. ElementTree raises ValueError for a
+    # multi-byte encoding and LookupError for an unknown one.
     except (
         zipfile.BadZipFile,
-        KeyError,
         ElementTree.ParseError,
         ValueError,
+        LookupError,
         zlib.error,
         EOFError,
         NotImplementedError,

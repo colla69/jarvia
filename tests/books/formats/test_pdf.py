@@ -58,6 +58,24 @@ def test_headers_footers_and_page_numbers_that_repeat_are_removed(tmp_path):
     ]
 
 
+@pytest.mark.parametrize("position", ["top", "bottom"])
+def test_a_page_number_between_the_running_title_and_the_text_is_removed(tmp_path, position):
+    def lines_of(number):
+        if position == "top":
+            return ["The Made-Up Voyage", str(number), filler(number), FILLER, filler(number)]
+        return [filler(number), FILLER, filler(number), str(number), "The Made-Up Voyage"]
+
+    path = write_pdf(tmp_path / "voyage.pdf", [lines_of(number) for number in range(11, 15)])
+
+    (chapter,) = PdfFormat().read_chapters(path)
+
+    assert chapter.sentences() == [
+        sentence
+        for number in range(11, 15)
+        for sentence in (filler(number), FILLER, filler(number))
+    ]
+
+
 def test_without_outline_each_twenty_pages_are_a_chapter(tmp_path):
     pages = [[filler(number), FILLER] for number in range(1, 46)]
     path = write_pdf(tmp_path / "long.pdf", pages)

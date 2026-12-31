@@ -1,5 +1,6 @@
 """A book in an OpenDocument text file. A heading of level 1 or 2 starts a chapter."""
 
+import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -21,8 +22,8 @@ _META = "{urn:oasis:names:tc:opendocument:xmlns:meta:1.0}"
 _MANIFEST = "{urn:oasis:names:tc:opendocument:xmlns:manifest:1.0}"
 _DUBLIN_CORE = "{http://purl.org/dc/elements/1.1/}"
 _LOWEST_CHAPTER_LEVEL = 2
-# Footnotes and the like are not read aloud.
-_UNSPOKEN_TAGS = frozenset({f"{_TEXT}note", f"{_OFFICE}annotation"})
+# Footnotes, comments and the text that the writer deleted are not read aloud.
+_UNSPOKEN_TAGS = frozenset({f"{_TEXT}note", f"{_OFFICE}annotation", f"{_TEXT}tracked-changes"})
 _SPACE_TAGS = frozenset({f"{_TEXT}s", f"{_TEXT}tab", f"{_TEXT}line-break"})
 
 
@@ -34,7 +35,8 @@ class OpenDocumentFormat:
         if is_password_file(path):
             return BookDetails(title=path.stem, author="")
         with open_office_file(path) as archive:
-            meta = read_xml(archive, "meta.xml")
+            # The title and the author of an encrypted document are encrypted too.
+            meta = None if _is_encrypted(archive) else read_xml(archive, "meta.xml")
         if meta is None:
             return BookDetails(title=path.stem, author="")
         title = text_of(meta.find(f".//{_DUBLIN_CORE}title"))
@@ -47,11 +49,7 @@ class OpenDocumentFormat:
         if is_password_file(path):
             raise RefusedBook(PROTECTED_BOOK)
         with open_office_file(path) as archive:
-            manifest = read_xml(archive, "META-INF/manifest.xml")
-            is_encrypted = (
-                manifest is not None and manifest.find(f".//{_MANIFEST}encryption-data") is not None
-            )
-            if is_encrypted:
+            if _is_encrypted(archive):
                 raise RefusedBook(PROTECTED_BOOK)
             content = read_xml(archive, "content.xml")
         if content is None:
@@ -72,8 +70,13 @@ class OpenDocumentFormat:
 BOOK_FORMAT = OpenDocumentFormat
 
 
+def _is_encrypted(archive: zipfile.ZipFile) -> bool:
+    manifest = read_xml(archive, "META-INF/manifest.xml")
+    return manifest is not None and manifest.find(f".//{_MANIFEST}encryption-data") is not None
+
+
 def _blocks(element: ElementTree.Element) -> list[ElementTree.Element]:
-    """The headings and paragraphs in reading order, without the ones in notes."""
+    """The headings and paragraphs in reading order, without the ones that are not spoken."""
     blocks = []
     for child in element:
         if child.tag in {f"{_TEXT}h", f"{_TEXT}p"}:

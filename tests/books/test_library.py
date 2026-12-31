@@ -6,6 +6,8 @@ import zipfile
 import pytest
 
 from jarvia.books import library as library_module
+from jarvia.books.book import Book, UnreadableBook
+from jarvia.books.formats.plain_text import PlainTextFormat
 from jarvia.books.library import Library, discovered_formats, known_formats
 
 from .conftest import Page
@@ -134,6 +136,49 @@ def test_an_unreadable_file_is_named_in_the_log_and_skipped(folder, index_path, 
 
     assert [book.title for book in books] == ["fine"]
     assert "broken.epub" in caplog.text
+
+
+class BreakingFormat:
+    """A reader that fails in a way that it does not expect."""
+
+    extensions = (".odd",)
+    preference = 1
+
+    def read_details(self, path):
+        raise RecursionError("nested too deep")
+
+    def read_chapters(self, path):
+        raise RecursionError("nested too deep")
+
+
+def test_a_file_that_breaks_its_reader_does_not_stop_the_scan(folder, index_path, caplog):
+    (folder / "broken.odd").write_text("x")
+    (folder / "fine.txt").write_text("Fine.")
+
+    with caplog.at_level(logging.WARNING):
+        books = Library.scan(folder, index_path, (BreakingFormat(), PlainTextFormat())).books
+
+    assert [book.title for book in books] == ["fine"]
+    assert "broken.odd" in caplog.text
+
+
+@pytest.mark.parametrize("encoding", ["gb2312", "made-up-encoding"])
+def test_a_fiction_book_in_an_odd_encoding_is_skipped(folder, index_path, caplog, encoding):
+    (folder / "odd.fb2").write_text(f'<?xml version="1.0" encoding="{encoding}"?><FictionBook/>')
+    (folder / "fine.txt").write_text("Fine.")
+
+    with caplog.at_level(logging.WARNING):
+        books = Library.scan(folder, index_path).books
+
+    assert [book.title for book in books] == ["fine"]
+    assert "odd.fb2" in caplog.text
+
+
+def test_an_unexpected_error_while_a_book_opens_makes_it_unreadable(tmp_path):
+    book = Book(tmp_path / "broken.odd", "Broken", "", BreakingFormat())
+
+    with pytest.raises(UnreadableBook, match="nested too deep"):
+        book.chapters()
 
 
 def test_the_index_is_kept_and_only_changed_files_are_read_again(

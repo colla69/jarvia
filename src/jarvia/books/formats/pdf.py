@@ -156,7 +156,8 @@ def _without_headers_and_footers(page_lines: list[list[str]]) -> list[list[str]]
             else lines
             for lines in pages
         ]
-    return pages
+    # A page number between the running title and the text is at the edge of the page only now.
+    return [_without_page_number_lines(lines) for lines in pages]
 
 
 def _without_page_number_lines(lines: list[str]) -> list[str]:

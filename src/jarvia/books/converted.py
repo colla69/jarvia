@@ -32,6 +32,8 @@ _CONVERTER_NAME = "ebook-convert"
 # On macOS, Calibre is an app, and its commands are not on the search path.
 _MACOS_CONVERTER = Path("/Applications/calibre.app/Contents/MacOS/ebook-convert")
 _SCANNED_FORMATS = frozenset({".djvu"})
+# Calibre stops with "The DJVU file contains no text, only images, probably page scans."
+_CALIBRE_FOUND_NO_TEXT = "contains no text"
 
 ConverterFinder = Callable[[], str | None]
 CommandRunner = Callable[[list[str]], subprocess.CompletedProcess]
@@ -71,14 +73,14 @@ class ConvertedFormat:
         self._converted_folder.mkdir(parents=True, exist_ok=True)
         # Calibre picks the output format from the name, so the unfinished copy ends in ".epub".
         unfinished_copy = copy.with_name(f"unfinished-{copy.name}")
-        result = self._run_command([converter, str(path), str(unfinished_copy)])
-        output = f"{result.stdout or ''}{result.stderr or ''}"
-        if result.returncode != 0 or not unfinished_copy.is_file():
+        try:
+            result = self._run_command([converter, str(path), str(unfinished_copy)])
+            if result.returncode != 0 or not unfinished_copy.is_file():
+                raise RefusedBook(_failure_message(path, result))
+            os.replace(unfinished_copy, copy)
+        finally:
+            # Left behind by a failure or a timeout. After a success, the file has moved.
             unfinished_copy.unlink(missing_ok=True)
-            if "DRM" in output:
-                raise RefusedBook(PROTECTED_BOOK)
-            raise RefusedBook("Calibre could not convert this book.")
-        os.replace(unfinished_copy, copy)
         return copy
 
 
@@ -104,6 +106,16 @@ def run_command_with_timeout(command: list[str]) -> subprocess.CompletedProcess:
         raise RefusedBook("Calibre took too long to convert this book.") from error
     except OSError as error:
         raise UnreadableBook(f"Calibre could not be started: {error.strerror}") from error
+
+
+def _failure_message(path: Path, result: subprocess.CompletedProcess) -> str:
+    """The sentence for the owner about a conversion that failed."""
+    output = f"{result.stdout or ''}{result.stderr or ''}"
+    if "DRM" in output:
+        return PROTECTED_BOOK
+    if path.suffix.lower() in _SCANNED_FORMATS and _CALIBRE_FOUND_NO_TEXT in output:
+        return SCANNED_BOOK
+    return "Calibre could not convert this book."
 
 
 def _copy_name(path: Path) -> str:

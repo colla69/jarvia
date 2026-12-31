@@ -40,6 +40,29 @@ def test_each_section_of_the_first_body_is_a_chapter(forest):
     assert (two.title, two.sentences()) == ("Two", ["A nested part."])
 
 
+def test_poems_and_subtitles_are_read_in_document_order(tmp_path):
+    path = tmp_path / "songs.fb2"
+    path.write_text(
+        '<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0"><body><section>'
+        "<title><p>Songs</p></title><p>She sang.</p><subtitle>The First Song</subtitle>"
+        "<poem><stanza><v>The sea is <emphasis>wide</emphasis>,</v><v>the sky is high.</v>"
+        "</stanza><text-author>Ada Example</text-author></poem><p>He slept.</p>"
+        "</section></body></FictionBook>"
+    )
+
+    (chapter,) = FictionBookFormat().read_chapters(path)
+
+    assert chapter.title == "Songs"
+    assert chapter.paragraphs == (
+        "She sang.",
+        "The First Song",
+        "The sea is wide,",
+        "the sky is high.",
+        "Ada Example",
+        "He slept.",
+    )
+
+
 def test_a_zipped_book_is_read_too(tmp_path):
     path = tmp_path / "forest.fb2.zip"
     with zipfile.ZipFile(path, "w") as archive:

@@ -1,9 +1,11 @@
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-from jarvia.books.book import PROTECTED_BOOK, SCANNED_BOOK, UnreadableBook
+from jarvia.books import converted
+from jarvia.books.book import PROTECTED_BOOK, SCANNED_BOOK, RefusedBook, UnreadableBook
 from jarvia.books.converted import NEEDS_CALIBRE, ConvertedFormat, run_command_with_timeout
 
 from .conftest import Page
@@ -84,6 +86,33 @@ def test_a_djvu_without_text_is_a_scan(tmp_path, made_up_epub):
 
     with pytest.raises(UnreadableBook, match=SCANNED_BOOK):
         converted_format(tmp_path / "converted-books", converter).read_chapters(book)
+
+
+def test_a_djvu_that_calibre_refuses_for_its_missing_text_is_a_scan(tmp_path, made_up_epub):
+    book = tmp_path / "scan.djvu"
+    book.write_bytes(b"made up")
+    # The message comes from Calibre's DjVu input.
+    output = "ValueError: The DJVU file contains no text, only images, probably page scans."
+    converter = FakeEbookConvert(made_up_epub, returncode=1, output=output)
+
+    with pytest.raises(RefusedBook, match=SCANNED_BOOK):
+        converted_format(tmp_path / "converted-books", converter).read_chapters(book)
+
+
+def test_a_conversion_that_takes_too_long_is_stopped_and_leaves_no_copy(tmp_path, monkeypatch):
+    monkeypatch.setattr(converted, "CONVERSION_TIMEOUT_SECONDS", 0.2)
+    book = tmp_path / "endless.lit"
+    book.write_bytes(b"made up")
+
+    def write_half_a_copy_and_hang(command):
+        Path(command[2]).write_bytes(b"half a copy")
+        return run_command_with_timeout([sys.executable, "-c", "import time; time.sleep(60)"])
+
+    book_format = converted_format(tmp_path / "converted-books", write_half_a_copy_and_hang)
+
+    with pytest.raises(RefusedBook, match="Calibre took too long to convert this book."):
+        book_format.read_chapters(book)
+    assert list((tmp_path / "converted-books").iterdir()) == []
 
 
 def test_the_command_is_run_as_a_list_and_its_output_kept():

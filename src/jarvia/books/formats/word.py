@@ -1,5 +1,6 @@
 """A book in a Word file. A paragraph in a style "Heading 1" or "Heading 2" starts a chapter."""
 
+from collections.abc import Iterator
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -17,6 +18,8 @@ EXTENSIONS = (".docx",)
 
 _WORD = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _DUBLIN_CORE = "{http://purl.org/dc/elements/1.1/}"
+# A second copy of a text box or drawing, for old versions of Word.
+_FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
 # Word stores the English name of a built-in style in every language, such as "heading 1".
 _CHAPTER_STYLE_NAMES = frozenset({"heading 1", "heading 2"})
 
@@ -48,7 +51,7 @@ class WordFormat:
         chapters = []
         title = ""
         paragraphs: list[str] = []
-        for paragraph in document.iter(f"{_WORD}p"):
+        for paragraph in _paragraphs(document):
             text = _paragraph_text(paragraph)
             if _style_of(paragraph) in chapter_styles and text.strip():
                 chapters.append(Chapter(title, clean_paragraphs(paragraphs)))
@@ -77,11 +80,24 @@ def _style_of(paragraph: ElementTree.Element) -> str:
     return "" if style is None else style.get(f"{_WORD}val", "")
 
 
-def _paragraph_text(paragraph: ElementTree.Element) -> str:
+def _paragraphs(element: ElementTree.Element) -> Iterator[ElementTree.Element]:
+    """The paragraphs in reading order. The ones in a text box follow the one that holds it."""
+    for child in element:
+        if child.tag == _FALLBACK:
+            continue
+        if child.tag == f"{_WORD}p":
+            yield child
+        yield from _paragraphs(child)
+
+
+def _paragraph_text(element: ElementTree.Element) -> str:
+    """The text of a paragraph, without the paragraphs of a text box inside it."""
     parts = []
-    for element in paragraph.iter():
-        if element.tag == f"{_WORD}t":
-            parts.append(element.text or "")
-        elif element.tag in {f"{_WORD}tab", f"{_WORD}br"}:
+    for child in element:
+        if child.tag == f"{_WORD}t":
+            parts.append(child.text or "")
+        elif child.tag in {f"{_WORD}tab", f"{_WORD}br"}:
             parts.append(" ")
+        elif child.tag not in {f"{_WORD}p", _FALLBACK}:
+            parts.append(_paragraph_text(child))
     return "".join(parts)

@@ -19,6 +19,30 @@ def test_reads_title_and_author_from_the_info_group(tmp_path):
     assert (details.title, details.author) == ("A Made-Up Letter", "Ada Example")
 
 
+@pytest.mark.parametrize(
+    ("codepage", "title", "expected"),
+    [
+        ("", r"Caf\'e9", "Café"),
+        ("", r"Caf\u233?", "Café"),
+        ("", r"Smile \u-10179?\u-8704?", "Smile \U0001f600"),
+        (r"\ansicpg1251", r"\'cb\'e5\'f1", "Лес"),
+        ("", "", "The File Name"),
+    ],
+)
+def test_the_codes_in_a_title_are_decoded(tmp_path, codepage, title, expected):
+    path = tmp_path / "The File Name.rtf"
+    path.write_text(r"{\rtf1\ansi" + codepage + r"{\info{\title " + title + r"}}\pard Hi.\par}")
+
+    assert RichTextFormat().read_details(path).title == expected
+
+
+def test_the_codes_in_an_author_are_decoded(tmp_path):
+    path = tmp_path / "letter.rtf"
+    path.write_text(r"{\rtf1\ansi{\info{\author Zo\'eb Example}}\pard Hi.\par}")
+
+    assert RichTextFormat().read_details(path).author == "Zoë Example"
+
+
 def test_a_text_without_headings_is_one_chapter(tmp_path):
     path = tmp_path / "letter.rtf"
     path.write_text(LETTER)

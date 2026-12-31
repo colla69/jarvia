@@ -1,5 +1,7 @@
 """What Word and OpenDocument files share: a zip file of XML parts.
 
+FictionBook, which is XML too, uses `text_of`.
+
 The name starts with "_", so the library does not take this module for a format.
 """
 
@@ -31,11 +33,13 @@ def open_office_file(path: Path) -> Iterator[zipfile.ZipFile]:
         with zipfile.ZipFile(path) as archive:
             yield archive
     # zipfile raises NotImplementedError for an unknown compression and RuntimeError for an
-    # encrypted file.
+    # encrypted file. ElementTree raises ValueError for a multi-byte encoding and LookupError for
+    # an unknown one.
     except (
         zipfile.BadZipFile,
-        KeyError,
         ElementTree.ParseError,
+        ValueError,
+        LookupError,
         zlib.error,
         EOFError,
         NotImplementedError,
