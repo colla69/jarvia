@@ -46,6 +46,7 @@ def test_a_new_folder_holds_the_template_files(folder):
         "install/",
         "library-index.json",
         "library-index.json.new",
+        "converted-books/",
         "mail-drafts/",
     ]
     template = resources.files("jarvia") / "helper_template"

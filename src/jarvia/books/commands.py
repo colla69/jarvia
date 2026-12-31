@@ -6,7 +6,7 @@ from functools import partial
 from pathlib import Path
 from threading import Lock
 
-from jarvia.books.book import Book, UnreadableBook
+from jarvia.books.book import Book, RefusedBook, UnreadableBook
 from jarvia.books.library import Library
 from jarvia.books.numbers import number_in
 from jarvia.books.reader import Reader
@@ -159,6 +159,9 @@ class ReaderReflex:
         """Open the book. If that fails, tell the owner and return False."""
         try:
             self._reader.open(book)
+        except RefusedBook as refusal:
+            self._say(str(refusal))
+            return False
         except UnreadableBook:
             self._say("I can't open that book.")
             return False

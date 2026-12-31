@@ -2,10 +2,10 @@ import zipfile
 
 import pytest
 
-from jarvia.books.book import UnreadableBook
-from jarvia.books.epub import EpubFormat
+from jarvia.books.book import PROTECTED_BOOK, UnreadableBook
+from jarvia.books.formats.epub import EpubFormat
 
-from .conftest import Page
+from ..conftest import Page
 
 
 @pytest.fixture
@@ -129,3 +129,33 @@ def test_an_epub_with_damaged_compressed_data_is_unreadable(tmp_path):
 
     with pytest.raises(UnreadableBook):
         EpubFormat().read_details(path)
+
+
+def encryption_file(algorithm):
+    return (
+        '<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" '
+        'xmlns:enc="http://www.w3.org/2001/04/xmlenc#"><enc:EncryptedData>'
+        f'<enc:EncryptionMethod Algorithm="{algorithm}"/></enc:EncryptedData></encryption>'
+    )
+
+
+def test_a_book_with_copy_protection_is_listed_but_not_read(made_up_epub, tmp_path):
+    path = made_up_epub(pages=[Page("a.xhtml", "<p>Scrambled.</p>")]).write(tmp_path / "x.epub")
+    with zipfile.ZipFile(path, "a") as epub:
+        aes = "http://www.w3.org/2001/04/xmlenc#aes128-cbc"
+        epub.writestr("META-INF/encryption.xml", encryption_file(aes))
+
+    assert EpubFormat().read_details(path).title == "The Made-Up Voyage"
+    with pytest.raises(UnreadableBook, match=PROTECTED_BOOK):
+        EpubFormat().read_chapters(path)
+
+
+def test_a_book_with_only_scrambled_fonts_is_read(made_up_epub, tmp_path):
+    path = made_up_epub(pages=[Page("a.xhtml", "<p>Plain.</p>")]).write(tmp_path / "x.epub")
+    with zipfile.ZipFile(path, "a") as epub:
+        font_scrambling = "http://www.idpf.org/2008/embedding"
+        epub.writestr("META-INF/encryption.xml", encryption_file(font_scrambling))
+
+    (chapter,) = EpubFormat().read_chapters(path)
+
+    assert chapter.sentences() == ["Plain."]

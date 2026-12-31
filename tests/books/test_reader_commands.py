@@ -6,6 +6,8 @@ from books.made_up_books import VOYAGE, ReaderDesk, made_up_book
 from jarvia.books.book import Book, UnreadableBook
 from jarvia.books.bookmarks import Bookmarks, Place
 from jarvia.books.commands import ReaderReflex
+from jarvia.books.converted import NEEDS_CALIBRE, ConvertedFormat
+from jarvia.books.formats.comic import ComicFormat
 
 VOYAGE_HOME = made_up_book("The Voyage Home", "Ben Sample", {"Back": ["We sail."]})
 
@@ -67,6 +69,22 @@ def test_read_says_when_the_book_cannot_be_opened(tmp_path):
 
     assert desk.reply_to("read damaged") == ["I can't open that book."]
     assert desk.read(1) == []
+
+
+def test_read_says_why_a_comic_cannot_be_read(tmp_path):
+    comic = Book(tmp_path / "x.cbz", "Made-Up Comic", "", ComicFormat())
+    desk = ReaderDesk(tmp_path / "bookmarks.json", [comic])
+
+    assert desk.reply_to("read made-up comic") == ["This is a comic, which I cannot read aloud."]
+
+
+def test_read_says_that_a_format_needs_calibre(tmp_path):
+    path = tmp_path / "x.lit"
+    path.write_bytes(b"made up")
+    book_format = ConvertedFormat(tmp_path / "converted", find_converter=lambda: None)
+    desk = ReaderDesk(tmp_path / "bookmarks.json", [Book(path, "Old Format", "", book_format)])
+
+    assert desk.reply_to("read old format") == [NEEDS_CALIBRE]
 
 
 @pytest.mark.parametrize("choice", ["the second one", "two", "Voyage home", "The one by Ben."])

@@ -32,6 +32,25 @@ def test_book_list_names_the_books_and_counts_them(library_folder, capsys):
     assert (library_folder.parent / "helper" / "library-index.json").is_file()
 
 
+def test_book_list_says_which_books_are_comics(library_folder, capsys):
+    (library_folder / "Made-Up Heroes.cbz").write_bytes(b"never opened")
+
+    assert main(["book", "list"]) == 0
+
+    assert "Made-Up Heroes, a comic, which I cannot read aloud" in capsys.readouterr().out
+
+
+def test_opening_a_book_without_calibre_says_what_is_needed(library_folder, capsys, monkeypatch):
+    monkeypatch.setattr("jarvia.books.converted.find_ebook_convert", lambda: None)
+    (library_folder / "Old Lore.lit").write_bytes(b"made up")
+
+    assert main(["book", "chapters", "old", "lore"]) == 1
+
+    assert capsys.readouterr().err == (
+        "I need Calibre to read this format. Install it, and I can.\n"
+    )
+
+
 def test_book_list_by_author(library_folder, capsys):
     assert main(["book", "list", "--author", "ada"]) == 0
 
