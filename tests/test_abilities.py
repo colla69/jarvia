@@ -18,7 +18,8 @@ def skill_name(skill_file):
 
 def test_the_plugin_folder_holds_the_skills():
     assert plugin_folder().is_dir()
-    assert {"sessions", "status", "routines", "survey"} <= set(map(skill_name, SKILL_FILES))
+    expected_names = {"sessions", "status", "routines", "survey", "desktop-linux"}
+    assert expected_names <= set(map(skill_name, SKILL_FILES))
 
 
 def test_the_plugin_describes_itself_with_the_version_of_the_package():
@@ -105,3 +106,36 @@ def test_a_new_helper_may_run_every_command_of_a_skill(skill_file, tmp_path, mon
         ]
 
     assert [] in refused_commands_by_system.values(), refused_commands_by_system
+
+
+def commands_of_the_linux_pack():
+    return commands_in_skill(plugin_folder() / "skills" / "desktop-linux" / "SKILL.md")
+
+
+@pytest.mark.parametrize(
+    "beginning",
+    [
+        "wpctl set-volume @DEFAULT_AUDIO_SINK@ 10%+",
+        "wpctl set-volume @DEFAULT_AUDIO_SINK@ 10%-",
+        "wpctl set-mute @DEFAULT_AUDIO_SINK@ 1",
+        "wpctl set-mute @DEFAULT_AUDIO_SINK@ 0",
+        "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 1",
+        "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0",
+        "wpctl status",
+        "wpctl set-default ",
+        "ls /usr/share/applications",
+        "gtk-launch ",
+        'notify-send "Jarvia" ',
+    ],
+)
+def test_the_linux_pack_holds_each_everyday_ability(beginning):
+    assert any(command.startswith(beginning) for command in commands_of_the_linux_pack())
+
+
+def test_the_linux_pack_never_raises_the_volume_above_100_percent():
+    volume_commands = [
+        command for command in commands_of_the_linux_pack() if "set-volume" in command
+    ]
+
+    assert volume_commands
+    assert all(command.endswith(" --limit 1.0") for command in volume_commands)
