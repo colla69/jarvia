@@ -1,0 +1,39 @@
+from jarvia.books.formats.html import HtmlFormat
+
+PAGE = """<!DOCTYPE html>
+<html><head><title>The Made-Up Garden</title><meta name="author" content="Bea Sample">
+<style>p { color: green; }</style></head>
+<body>
+<p>A word before the first heading.</p>
+<h1>Spring</h1><p>The seeds were sown.</p><h3>A small part</h3><p>They grew.</p>
+<h2>Summer</h2><p>The sun &amp; the rain.</p><script>alert("no")</script>
+</body></html>
+"""
+
+
+def test_reads_title_and_author(tmp_path):
+    path = tmp_path / "garden.html"
+    path.write_text(PAGE)
+
+    details = HtmlFormat().read_details(path)
+
+    assert (details.title, details.author) == ("The Made-Up Garden", "Bea Sample")
+
+
+def test_h1_and_h2_start_chapters(tmp_path):
+    path = tmp_path / "garden.htm"
+    path.write_text(PAGE)
+
+    before, spring, summer = HtmlFormat().read_chapters(path)
+
+    assert before.title == ""
+    assert spring.title == "Spring"
+    assert spring.sentences() == ["Spring", "The seeds were sown.", "A small part", "They grew."]
+    assert (summer.title, summer.sentences()) == ("Summer", ["Summer", "The sun & the rain."])
+
+
+def test_a_page_without_title_takes_the_file_name(tmp_path):
+    path = tmp_path / "Plain Page.xhtml"
+    path.write_text("<p>Only text.</p>")
+
+    assert HtmlFormat().read_details(path).title == "Plain Page"

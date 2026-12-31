@@ -111,7 +111,8 @@ def _chapter_lines(library: Library, words: str) -> list[str]:
 
 
 def _book_line(book: Book) -> str:
-    return f"{book.title} by {book.author}" if book.author else book.title
+    line = f"{book.title} by {book.author}" if book.author else book.title
+    return f"{line}, {book.note}" if book.note else line
 
 
 def _count(number: int) -> str:

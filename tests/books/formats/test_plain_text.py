@@ -1,4 +1,4 @@
-from jarvia.books.plain_text import PlainTextFormat
+from jarvia.books.formats.plain_text import PlainTextFormat
 
 BOOK_TEXT = """\
 Title: A Made-Up Tale
@@ -64,3 +64,55 @@ def test_a_text_that_is_not_utf8_is_still_read(tmp_path):
     (chapter,) = PlainTextFormat().read_chapters(path)
 
     assert chapter.sentences() == ["Café au lait."]
+
+
+MARKDOWN = """\
+# The Made-Up Notes
+
+Some *intro* text with a [link](https://example.invalid) and `code`.
+
+![a picture](picture.png)
+
+## First Part
+
+- An **item** of a list.
+> A quote_like line.
+
+```
+print("never read aloud")
+```
+
+### A smaller heading
+
+Under_score_name stays.
+
+---
+
+## Second Part
+Text right after the heading.
+"""
+
+
+def test_markdown_marks_are_removed_and_its_headings_are_chapters(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_text(MARKDOWN)
+
+    notes, first, second = PlainTextFormat().read_chapters(path)
+
+    assert notes.title == "The Made-Up Notes"
+    assert notes.sentences() == ["Some intro text with a link and code."]
+    assert first.title == "First Part"
+    assert first.sentences() == [
+        "An item of a list.",
+        "A quote_like line.",
+        "A smaller heading",
+        "Under_score_name stays.",
+    ]
+    assert (second.title, second.sentences()) == ("Second Part", ["Text right after the heading."])
+
+
+def test_a_text_file_ending_in_text_is_read_like_txt(tmp_path):
+    path = tmp_path / "tale.text"
+    path.write_text(BOOK_TEXT)
+
+    assert len(PlainTextFormat().read_chapters(path)) == 3
