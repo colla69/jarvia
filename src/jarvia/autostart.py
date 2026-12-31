@@ -200,13 +200,16 @@ class LaunchAgentAutostart:
     def _unload(self) -> None:
         if not self._is_loaded():
             return
-        self._launchctl("bootout", self._target)
-        # The manual does not say whether `bootout` waits for the end of the agent, and a new
-        # one with the same label cannot be loaded before that.
+        bootout = self._run_command(["launchctl", "bootout", self._target])
+        # The manual does not say whether `bootout` waits for the end of the agent, or fails
+        # while the agent is still ending. A new one cannot be loaded before the old one is
+        # gone, so only that counts.
         for _ in range(AGENT_STOP_ATTEMPTS):
             if not self._is_loaded():
                 return
             self._sleep(SECONDS_BETWEEN_STOP_CHECKS)
+        if bootout.returncode != 0:
+            raise _command_error(bootout)
         raise AutostartError("The running Jarvia did not stop in time. Try again in a moment.")
 
     def _is_loaded(self) -> bool:

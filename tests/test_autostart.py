@@ -160,6 +160,20 @@ def test_a_second_linux_install_rewrites_the_unit_and_restarts(linux, systemd, u
     assert systemd.commands == [RELOAD, ENABLE, RESTART]
 
 
+def test_each_linux_install_reloads_the_new_unit(systemd, unit_path):
+    reloaded_commands = []
+
+    def run(command):
+        if command == RELOAD:
+            reloaded_commands.append(read_unit(unit_path)["Service"]["ExecStart"])
+        return systemd.run(command)
+
+    for python in ["/first/python", "/moved/python"]:
+        SystemdAutostart(unit_path, python, SEARCH_PATH, run).install()
+
+    assert reloaded_commands == ['"/first/python" -m jarvia run', '"/moved/python" -m jarvia run']
+
+
 def test_linux_uninstall_disables_removes_the_unit_and_reloads(linux, systemd, unit_path):
     linux.install()
     systemd.commands.clear()
@@ -274,6 +288,32 @@ def test_a_second_macos_install_waits_for_the_old_agent_to_end(
     assert launchd.is_loaded
 
 
+def test_each_macos_install_loads_the_new_file(launchd, plist_path):
+    loaded_programs = []
+
+    def run(command):
+        if command[1] == "bootstrap":
+            agent = plistlib.loads(plist_path.read_bytes())
+            loaded_programs.append(agent["ProgramArguments"][0])
+        return launchd.run(command)
+
+    for python in ["/first/python", "/moved/python"]:
+        LaunchAgentAutostart(plist_path, python, SEARCH_PATH, 501, run).install()
+
+    assert loaded_programs == ["/first/python", "/moved/python"]
+
+
+def test_a_bootout_that_reports_an_error_but_ends_the_agent_is_enough(macos, launchd, plist_path):
+    macos.install()
+    launchd.lingering_prints = 1
+    launchd.answer("bootout", 36, "", "Made-up: still in progress\n")
+
+    macos.uninstall()
+
+    assert not launchd.is_loaded
+    assert not plist_path.exists()
+
+
 def test_macos_install_gives_up_when_the_old_agent_does_not_end(macos, launchd, bootstrap):
     macos.install()
     launchd.commands.clear()
@@ -310,6 +350,7 @@ def test_macos_uninstall_removes_the_file_of_an_agent_that_is_not_loaded(
 
 def test_a_failing_launchctl_raises_its_error_and_keeps_the_file(macos, launchd, plist_path):
     macos.install()
+    launchd.lingering_prints = 1_000_000
     launchd.answer("bootout", 5, "", "Boot-out failed: 5: Made-up problem\n")
 
     with pytest.raises(AutostartError, match="^Boot-out failed: 5: Made-up problem$"):
