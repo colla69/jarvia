@@ -17,6 +17,7 @@ dependencies = [
     "prompt_toolkit>=3.0.40",
     "pypdf[crypto]>=5",
     "PySide6-Essentials>=6.8",
+    "pywhispercpp>=1.5.1",
     "sounddevice>=0.5.6",
     "striprtf>=0.0.26",
     "tomlkit>=0.13",
