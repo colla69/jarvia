@@ -86,6 +86,17 @@ def test_hides_api_credentials_from_claude(brain, report_path, monkeypatch):
     assert start["environment"]["SOME_OTHER_SETTING"] == "kept"
 
 
+def test_keeps_jarvias_own_sound_devices_from_claude(brain, report_path, monkeypatch):
+    monkeypatch.setenv("PULSE_SOURCE", "alsa_input.made-up-mic")
+    monkeypatch.setenv("PULSE_SINK", "alsa_output.made-up-headset")
+
+    list(brain.ask("Hi"))
+
+    [start] = read_starts(report_path)
+    assert "PULSE_SOURCE" not in start["environment"]
+    assert "PULSE_SINK" not in start["environment"]
+
+
 def test_the_child_finds_the_commands_of_this_installation_first(brain, report_path, monkeypatch):
     monkeypatch.setenv("PATH", os.pathsep.join(["/made-up/bin", "/bin"]))
 

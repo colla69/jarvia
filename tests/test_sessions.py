@@ -172,6 +172,8 @@ def test_open_starts_remote_control_in_the_project_folder(
 ):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "made-up-key")
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "made-up-token")
+    monkeypatch.setenv("PULSE_SOURCE", "alsa_input.made-up-mic")
+    monkeypatch.setenv("PULSE_SINK", "alsa_output.made-up-headset")
 
     assert open_session("make my taxes", helper_folder, fake_claude) == "makeMyTaxes"
 
@@ -180,6 +182,8 @@ def test_open_starts_remote_control_in_the_project_folder(
     assert start["folder"] == str((projects["work"] / "makeMyTaxes").resolve())
     assert "ANTHROPIC_API_KEY" not in start["environment"]
     assert "ANTHROPIC_AUTH_TOKEN" not in start["environment"]
+    assert "PULSE_SOURCE" not in start["environment"]
+    assert "PULSE_SINK" not in start["environment"]
     pid = int((helper_folder / "sessions" / "makeMyTaxes.pid").read_text())
     assert os.getpgid(pid) == pid, "the session must not end with Jarvia"
     assert (helper_folder / "sessions" / "makeMyTaxes.log").exists()

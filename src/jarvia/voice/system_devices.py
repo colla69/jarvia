@@ -16,6 +16,10 @@ RunCommand = Callable[[list[str]], subprocess.CompletedProcess[str]]
 SYSTEM_DEVICE_PREFIX = "system:"
 PORTAUDIO_DEVICE_OF_THE_SOUND_SYSTEM = "pulse"
 _MONITOR_SUFFIX = ".monitor"
+_INPUT_VARIABLE = "PULSE_SOURCE"
+_OUTPUT_VARIABLE = "PULSE_SINK"
+# Only Jarvia's own streams use them. A program that Jarvia starts must follow the system default.
+VARIABLES_FOR_JARVIA_ONLY = (_INPUT_VARIABLE, _OUTPUT_VARIABLE)
 
 
 @dataclass(frozen=True)
@@ -49,11 +53,11 @@ def system_device_name(name: str) -> str:
 
 
 def environment_for_input(name: str) -> dict[str, str]:
-    return {"PULSE_SOURCE": system_device_name(name)}
+    return {_INPUT_VARIABLE: system_device_name(name)}
 
 
 def environment_for_output(name: str) -> dict[str, str]:
-    return {"PULSE_SINK": system_device_name(name)}
+    return {_OUTPUT_VARIABLE: system_device_name(name)}
 
 
 def _names_listed_by_pactl(kind: str, run: RunCommand) -> list[str]:
