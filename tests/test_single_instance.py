@@ -85,3 +85,17 @@ def test_a_socket_left_by_a_jarvia_that_died_is_replaced(application, name):
     assert ask_running_jarvia_to_show(name)
     wait_until(lambda: shown == [True])
     requests.close()
+
+
+def test_a_second_jarvia_leaves_the_socket_of_a_running_one(application, name):
+    shown = []
+    first = ShowRequests(name, lambda: shown.append("first"))
+
+    second = ShowRequests(name, lambda: shown.append("second"))
+
+    assert not second.is_listening
+    assert ask_running_jarvia_to_show(name)
+    wait_until(lambda: len(shown) == 2)
+    assert shown == ["first", "first"]
+    first.close()
+    second.close()

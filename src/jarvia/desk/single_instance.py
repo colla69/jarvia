@@ -33,8 +33,8 @@ def ask_running_jarvia_to_show(name: str) -> bool:
 class ShowRequests:
     """Listens on `name` and calls `show_window` for each Jarvia that knocks.
 
-    Call it only after `ask_running_jarvia_to_show` found no Jarvia: a socket that is
-    left on `name` then belongs to one that died, and it is removed.
+    A socket on `name` that nobody answers belongs to a Jarvia that died, and it is
+    replaced. When a Jarvia answers, its socket stays, and this one does not listen.
     """
 
     def __init__(self, name: str, show_window: Callable[[], None]) -> None:
@@ -42,8 +42,11 @@ class ShowRequests:
         self._server = QLocalServer()
         self._server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         self._server.newConnection.connect(self._answer_connections)
-        QLocalServer.removeServer(name)
-        if not self._server.listen(name):
+        if not self._server.listen(name) and not ask_running_jarvia_to_show(name):
+            # A Jarvia that died left its socket behind. One that answers keeps its socket.
+            QLocalServer.removeServer(name)
+            self._server.listen(name)
+        if not self._server.isListening():
             reason = self._server.errorString()
             logger.warning("show_requests_not_heard", extra={"reason": reason})
 

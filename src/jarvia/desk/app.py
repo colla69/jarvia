@@ -58,6 +58,8 @@ def run_desk(name: str, helper_folder: Path, converse: Callable[[ConversationWin
 
 def show_running_jarvia() -> bool:
     """Ask the Jarvia of this user to show its window. Return False when none runs."""
+    # A Qt socket without an application prints warnings. `run_desk` reuses this one.
+    _application()
     return ask_running_jarvia_to_show(instance_name())
 
 
