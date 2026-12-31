@@ -57,7 +57,8 @@ a keyboard shortcut of your desktop, with the full path to `.venv/bin/jarvia`:
   and the text `/path/to/jarvia show`. In its details, choose `Add Keyboard Shortcut`.
 
 On the first start, Jarvia creates its helper folder, `~/jarvia-helper`, and starts Claude
-Code there. The folder is a private git repository without a remote.
+Code there. The folder is a private git repository without a remote. It also holds your
+[settings](#settings).
 
 Jarvia then gets to know the machine. It looks at the system, the hardware, the audio
 devices, the tools and the folders that hold git repositories, and changes nothing. It asks
@@ -79,8 +80,9 @@ ahead" or "do it". Any other answer means no.
 
 You can change this for your machine with two files in the helper folder. If an action should
 need no yes, add it to `allowed-actions.txt`. If an action should never run, add it to
-`blocked-actions.txt`. Both files explain how to write a line. The helper can read them, but
-it cannot change them. To see what the guard stopped, read `.jarvia/refused.log` there.
+`blocked-actions.txt`. Both files explain how to write a line. The helper can read them and
+your settings in `config.toml`, but it cannot change any of the three. To see what the guard
+stopped, read `.jarvia/refused.log` there.
 
 The guard protects against mistakes. It cannot see what a script does that the helper
 starts. A command that asks for a password, such as most `sudo` commands, fails, because you
@@ -104,8 +106,9 @@ Jarvia starts at once, and each time you log in to the desktop. It needs no `sud
 | `jarvia service uninstall` | Stops Jarvia and no longer starts it at login |
 
 After a crash, Jarvia starts again by itself. After `Quit`, it stays off until the next login.
-If you moved Jarvia or changed your `PATH`, run `jarvia service install` again. The service
-keeps the `PATH` of the terminal where you installed it, to find `claude` and `gh`.
+If you moved Jarvia or changed your `PATH` or `JARVIA_HOME`, run `jarvia service install`
+again. The service keeps both variables of the terminal where you installed it. It needs the
+`PATH` to find `claude` and `gh`, and `JARVIA_HOME` to find your helper folder.
 
 - **Linux:** the command writes `~/.config/systemd/user/jarvia.service`. It works on a desktop
   that starts `graphical-session.target` of systemd. To read the log, run
@@ -191,14 +194,14 @@ folder existed before, add the lines `notices/` and `notices.log` to its `.gitig
 
 ### Settings
 
-Jarvia needs no config file. To change a setting, write it to
-`~/.config/jarvia/config.toml`. If you set `XDG_CONFIG_HOME`, the file is
-`$XDG_CONFIG_HOME/jarvia/config.toml`. Every line is optional, and this example shows the
-defaults:
+Your settings are in `config.toml` in the helper folder, normally
+`~/jarvia-helper/config.toml`. A new helper folder gets this file with every setting
+commented out. To change a setting, remove the `#` in front of it, write your value and
+restart Jarvia. If your helper folder existed before, create the file yourself. Every line is
+optional, and this example shows the defaults:
 
 ```toml
 [brain]
-folder = "~/jarvia-helper"            # where Claude Code runs
 command = "claude"
 extra_args = []                       # more arguments for the command
 
@@ -219,14 +222,19 @@ labels = ["on-dev", "needs-input"]    # Jarvia says when an issue gets one of th
 every_seconds = 60                    # how often to ask GitHub, 30 or more
 ```
 
-If `folder` names a folder that exists, Jarvia uses it and never writes its template there.
-If the folder does not exist, Jarvia creates it.
+To move the helper folder, set the environment variable `JARVIA_HOME` to a full path or to one
+that starts with `~/`. If it names a folder that exists, Jarvia uses it and does not write its
+template there. If the folder does not exist, Jarvia creates it.
+
+Older versions read `~/.config/jarvia/config.toml` and had a setting `folder` under
+`[brain]`. If you still have that file, Jarvia tells you at the start. Move it to the helper
+folder yourself, and use `JARVIA_HOME` in place of `folder`.
 
 [docs/character.md](docs/character.md) describes the character. The voice mode will use
 `[attention]` when it exists; `jarvia chat` answers every line.
 
-To use another config file, run `.venv/bin/jarvia chat --config <path>`. Give
-`jarvia notify` the same `--config`, so that it finds the same helper folder.
+To use another config file, run `.venv/bin/jarvia chat --config <path>`. The guard does not
+protect that file.
 
 ## Develop
 

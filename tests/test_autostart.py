@@ -19,6 +19,7 @@ from jarvia.autostart import (
 
 PYTHON = "/made-up/venv/bin/python"
 SEARCH_PATH = "/made-up/bin:/usr/bin"
+ENVIRONMENT = {"PATH": SEARCH_PATH}
 
 RELOAD = ["systemctl", "--user", "daemon-reload"]
 ENABLE_NOW = ["systemctl", "--user", "enable", "--now", "jarvia.service"]
@@ -82,7 +83,7 @@ def unit_path(tmp_path):
 
 @pytest.fixture
 def linux(systemd, unit_path):
-    return SystemdAutostart(unit_path, PYTHON, SEARCH_PATH, systemd.run)
+    return SystemdAutostart(unit_path, PYTHON, ENVIRONMENT, systemd.run)
 
 
 @pytest.fixture
@@ -103,7 +104,7 @@ def bootstrap(plist_path):
 @pytest.fixture
 def macos(launchd, plist_path):
     return LaunchAgentAutostart(
-        plist_path, PYTHON, SEARCH_PATH, 501, launchd.run, sleep=lambda seconds: None
+        plist_path, PYTHON, ENVIRONMENT, 501, launchd.run, sleep=lambda seconds: None
     )
 
 
@@ -136,11 +137,12 @@ def test_the_unit_starts_jarvia_with_the_desktop_and_again_after_a_failure(linux
 
 
 def test_the_unit_escapes_what_systemd_would_replace(systemd, unit_path):
-    SystemdAutostart(unit_path, '/a b/100%/"q"\\/python', "/50%/bin", systemd.run).install()
+    environment = {"PATH": "/50%/bin", "JARVIA_HOME": '/a b/"helper"'}
+    SystemdAutostart(unit_path, '/a b/100%/"q"\\/python', environment, systemd.run).install()
 
     service = read_unit(unit_path)["Service"]
     assert service["ExecStart"] == '"/a b/100%%/\\"q\\"\\\\/python" -m jarvia run'
-    assert service["Environment"] == '"PATH=/50%%/bin"'
+    assert service["Environment"] == '"PATH=/50%%/bin" "JARVIA_HOME=/a b/\\"helper\\""'
 
 
 def test_linux_install_reloads_and_then_enables(linux, systemd):
@@ -152,7 +154,7 @@ def test_linux_install_reloads_and_then_enables(linux, systemd):
 def test_a_second_linux_install_rewrites_the_unit_and_restarts(linux, systemd, unit_path):
     linux.install()
     systemd.commands.clear()
-    moved = SystemdAutostart(unit_path, "/moved/python", SEARCH_PATH, systemd.run)
+    moved = SystemdAutostart(unit_path, "/moved/python", ENVIRONMENT, systemd.run)
 
     moved.install()
 
@@ -169,7 +171,7 @@ def test_each_linux_install_reloads_the_new_unit(systemd, unit_path):
         return systemd.run(command)
 
     for python in ["/first/python", "/moved/python"]:
-        SystemdAutostart(unit_path, python, SEARCH_PATH, run).install()
+        SystemdAutostart(unit_path, python, ENVIRONMENT, run).install()
 
     assert reloaded_commands == ['"/first/python" -m jarvia run', '"/moved/python" -m jarvia run']
 
@@ -183,7 +185,7 @@ def test_linux_uninstall_disables_removes_the_unit_and_reloads(linux, systemd, u
         unit_existed_at.append(unit_path.exists())
         return systemd.run(command)
 
-    SystemdAutostart(unit_path, PYTHON, SEARCH_PATH, run).uninstall()
+    SystemdAutostart(unit_path, PYTHON, ENVIRONMENT, run).uninstall()
 
     assert systemd.commands == [DISABLE_NOW, RELOAD]
     assert unit_existed_at == [True, False]
@@ -277,7 +279,7 @@ def test_a_second_macos_install_waits_for_the_old_agent_to_end(
     launchd.commands.clear()
     launchd.lingering_prints = 1
     moved = LaunchAgentAutostart(
-        plist_path, "/moved/python", SEARCH_PATH, 501, launchd.run, sleep=lambda seconds: None
+        plist_path, "/moved/python", ENVIRONMENT, 501, launchd.run, sleep=lambda seconds: None
     )
 
     moved.install()
@@ -298,7 +300,7 @@ def test_each_macos_install_loads_the_new_file(launchd, plist_path):
         return launchd.run(command)
 
     for python in ["/first/python", "/moved/python"]:
-        LaunchAgentAutostart(plist_path, python, SEARCH_PATH, 501, run).install()
+        LaunchAgentAutostart(plist_path, python, ENVIRONMENT, 501, run).install()
 
     assert loaded_programs == ["/first/python", "/moved/python"]
 
@@ -375,7 +377,7 @@ def test_macos_status(plist_path, is_installed, print_answer, is_running):
         plist_path.parent.mkdir()
         plist_path.touch()
 
-    status = LaunchAgentAutostart(plist_path, PYTHON, SEARCH_PATH, 501, system.run).status()
+    status = LaunchAgentAutostart(plist_path, PYTHON, ENVIRONMENT, 501, system.run).status()
 
     assert status == AutostartStatus(is_installed=is_installed, is_running=is_running)
     assert system.commands == [PRINT]
@@ -401,6 +403,32 @@ def test_macos_gets_a_launch_agent_in_the_library_of_the_user(tmp_path, monkeypa
 
     agent_path = tmp_path / "Library" / "LaunchAgents" / "io.github.jarvia.plist"
     assert plistlib.loads(agent_path.read_bytes())["ProgramArguments"][0] == sys.executable
+
+
+@pytest.mark.parametrize(
+    ("value", "variables"),
+    [
+        ("~/other-helper", {"PATH": SEARCH_PATH, "JARVIA_HOME": "~/other-helper"}),
+        ("", {"PATH": SEARCH_PATH}),
+    ],
+)
+def test_the_service_gets_the_helper_folder_that_is_set_at_the_install(
+    made_up_home, monkeypatch, systemd, launchd, value, variables
+):
+    monkeypatch.setenv("PATH", SEARCH_PATH)
+    monkeypatch.setenv("JARVIA_HOME", value)
+
+    monkeypatch.setattr("sys.platform", "linux")
+    system_autostart(systemd.run).install()
+    monkeypatch.setattr("sys.platform", "darwin")
+    system_autostart(launchd.run).install()
+
+    unit = read_unit(made_up_home / ".config" / "systemd" / "user" / "jarvia.service")
+    assert unit["Service"]["Environment"] == " ".join(
+        f'"{name}={text}"' for name, text in variables.items()
+    )
+    agent_path = made_up_home / "Library" / "LaunchAgents" / "io.github.jarvia.plist"
+    assert plistlib.loads(agent_path.read_bytes())["EnvironmentVariables"] == variables
 
 
 def test_another_system_is_not_supported(monkeypatch, systemd):

@@ -53,7 +53,7 @@ def test_a_wrong_watch_setting_is_an_error_that_names_the_key(config_path, watch
 
 
 def test_a_watch_that_is_not_a_section_is_an_error_that_names_the_file(config_path):
-    config_path.write_text('watch = "x"\n[brain]\nfolder = "/"\n')
+    config_path.write_text('watch = "x"\n')
 
     with pytest.raises(ConfigError) as error_info:
         load_config(config_path)

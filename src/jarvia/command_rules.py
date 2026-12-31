@@ -14,8 +14,8 @@ from pathlib import Path
 from jarvia.helper import ALLOWED_ACTIONS_NAME, BLOCKED_ACTIONS_NAME
 from jarvia.protected_paths import (
     ProtectedPaths,
-    may_match_action_file,
-    names_action_file,
+    may_match_owner_file,
+    mentions_settings_name,
     resolved_path,
 )
 from jarvia.shell_commands import ShellPart, UnclearCommand, split_command
@@ -85,9 +85,9 @@ _FIND_OPTIONS_THAT_START_A_COMMAND = frozenset({"-exec", "-execdir", "-ok", "-ok
 _SHELL_KEYWORDS = frozenset({"if", "then", "elif", "else", "do", "while", "until", "!", "{", "}"})
 _COMMANDS_THAT_CHANGE_FOLDER = frozenset({"cd", "pushd", "popd"})
 _DOWNLOADERS = frozenset({"curl", "wget"})
-_COMMANDS_THAT_MAY_SHOW_ACTION_FILES = frozenset({"cat", "head", "tail"})
-# With a pattern such as `*.txt`, these can only read an action file.
-_READING_COMMANDS = _COMMANDS_THAT_MAY_SHOW_ACTION_FILES | {"du", "echo", "file", "for", "grep"}
+_COMMANDS_THAT_MAY_SHOW_OWNER_FILES = frozenset({"cat", "head", "tail"})
+# With a pattern such as `*.txt`, these can only read a file of the owner.
+_READING_COMMANDS = _COMMANDS_THAT_MAY_SHOW_OWNER_FILES | {"du", "echo", "file", "for", "grep"}
 _READING_COMMANDS |= {"ls", "stat", "wc"}
 
 _ASSIGNMENT = re.compile(r"\w+\+?=.*", re.DOTALL)
@@ -189,7 +189,7 @@ def _judge_part(part: ShellPart, rules: Rules, folder: Path | None) -> Answer:
     if (
         _empties_a_file_elsewhere(part, rules.paths, folder)
         or _starts_an_unknown_program(part, commands)
-        or _may_change_an_action_file(part, commands, rules.paths, folder)
+        or _may_change_an_owner_file(part, commands, rules.paths, folder)
         or any(needs_yes(words) for words in commands for needs_yes in _CONFIRM_CHECKS)
         or any(_puts_a_file_elsewhere(words, rules.paths, folder) for words in commands)
         or any(_changes_rights_widely(words, folder) for words in commands)
@@ -261,19 +261,57 @@ def _names_something_protected(
     part: ShellPart, commands: Sequence[Words], rules: Rules, folder: Path | None
 ) -> bool:
     paths = rules.paths
-    may_show_action_files = (
+    may_show_owner_files = (
         len(part.words) > 0
-        and part.words[0].rsplit("/", 1)[-1] in _COMMANDS_THAT_MAY_SHOW_ACTION_FILES
+        and part.words[0].rsplit("/", 1)[-1] in _COMMANDS_THAT_MAY_SHOW_OWNER_FILES
     )
     targets = [target for _, target in part.redirections]
     # `du -sh ~/.*` names hidden files, but it never shows what is in them.
     shows_only_names = len(commands) == 1 and commands[0][0] in {"du", "ls", "stat"}
     replaced_words = targets if shows_only_names else part.replaced_words
     return (
-        any(paths.is_named_beside_action_files(word, folder) for word in part.all_words())
+        any(paths.is_named_beside_owner_files(word, folder) for word in part.all_words())
         or any(paths.may_be_matched_by(word, folder) for word in replaced_words)
-        or any(map(names_action_file, targets))
-        or (not may_show_action_files and any(map(names_action_file, part.words)))
+        or any(paths.names_owner_file(target, folder) for target in targets)
+        or (not may_show_owner_files and _uses_an_owner_file(part.words, commands, paths, folder))
+    )
+
+
+def _uses_an_owner_file(
+    words: Words, commands: Sequence[Words], paths: ProtectedPaths, folder: Path | None
+) -> bool:
+    folder_of_the_words = _folder_of_git(words, folder)
+    only_reads = len(commands) == 1 and commands[0][0] in _READING_COMMANDS | {"find"}
+    return (
+        any(paths.names_owner_file(word, folder_of_the_words) for word in words)
+        or (
+            not only_reads
+            and paths.may_put_settings_file_in_helper_folder(words, folder_of_the_words)
+        )
+        or any(_downloads_a_settings_file(command, paths, folder) for command in commands)
+    )
+
+
+def _folder_of_git(words: Words, folder: Path | None) -> Path | None:
+    """The folder after `git -C`, where git looks for its files, or else the given one."""
+    if words[:2] == ["git", "-C"] and len(words) > 2 and "-C" not in words[3:]:
+        return resolved_path(words[2], folder)
+    return folder
+
+
+def _downloads_a_settings_file(words: Words, paths: ProtectedPaths, folder: Path | None) -> bool:
+    """`curl -O` and a plain `wget` name the new file like the end of the address."""
+    if words[0] == "curl":
+        takes_name_from_address = _has_option(words, "O", "--remote-name")
+    elif words[0] == "wget":
+        takes_name_from_address = not _has_option(words, "O", "--output-document")
+    else:
+        return False
+    may_land_in_helper_folder = folder is None or folder.resolve() == paths.helper_folder.resolve()
+    return (
+        takes_name_from_address
+        and may_land_in_helper_folder
+        and any(map(mentions_settings_name, words))
     )
 
 
@@ -289,15 +327,15 @@ def _starts_an_unknown_program(part: ShellPart, commands: Sequence[Words]) -> bo
     return _PROGRAM_THAT_ONLY_THE_SHELL_KNOWS.search(commands[0][0]) is not None
 
 
-def _may_change_an_action_file(
+def _may_change_an_owner_file(
     part: ShellPart, commands: Sequence[Words], paths: ProtectedPaths, folder: Path | None
 ) -> bool:
     if not commands or commands[0][0] in _READING_COMMANDS:
         return False
     for word in part.replaced_words:
         parent = resolved_path(str(Path(word).parent), folder)
-        is_near_action_files = parent is None or paths.is_in_helper_folder(parent)
-        if is_near_action_files and may_match_action_file(word):
+        is_near_owner_files = parent is None or paths.is_in_helper_folder(parent)
+        if is_near_owner_files and may_match_owner_file(word):
             return True
     return False
 

@@ -18,7 +18,7 @@ Change nothing on the machine. Write only `CLAUDE.md`, `projects.txt` and `logbo
 4. In `CLAUDE.md`, replace the line `Not surveyed yet.` with the notes, as described under "The notes". Do this even if some answers are missing.
 5. Add the project folders that the owner named to `projects.txt`, one per line, such as `~/code`. Keep its first line.
 6. Log and commit, as described under "How to log and commit".
-7. Tell the owner in two sentences what you found, and that they can set the form of address for good with `address` under `[character]` in Jarvia's config.
+7. Tell the owner in two sentences what you found, and that they can set the form of address for good with `address` under `[character]` in `config.toml` in this folder.
 
 ## When the owner says "look at this machine again"
 

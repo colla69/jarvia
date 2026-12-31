@@ -6,6 +6,7 @@ import sys
 from jarvia.autostart import AutostartError, AutostartStatus, system_autostart
 from jarvia.commands import EXIT_OK
 from jarvia.commands._dependencies import Dependencies
+from jarvia.helper import HelperError, helper_folder
 
 EXIT_SERVICE_ERROR = 1
 
@@ -26,6 +27,8 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
     try:
         autostart = system_autostart()
         if arguments.action == "install":
+            # A service with a wrong JARVIA_HOME would fail at each login.
+            helper_folder()
             autostart.install()
             line = "Jarvia now starts when you log in."
         elif arguments.action == "uninstall":
@@ -33,7 +36,7 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
             line = "Jarvia no longer starts by itself."
         else:
             line = _status_line(autostart.status())
-    except (AutostartError, OSError) as error:
+    except (AutostartError, HelperError, OSError) as error:
         print(error, file=sys.stderr)
         return EXIT_SERVICE_ERROR
     print(line)

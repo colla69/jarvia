@@ -10,6 +10,16 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 FAKE_CLAUDE_SCRIPT = Path(__file__).parent / "fixtures" / "fake_claude.py"
 
 
+@pytest.fixture(autouse=True)
+def made_up_home(tmp_path_factory, monkeypatch):
+    """No test may read or write the real home folder, also when it forgets to set one."""
+    home = tmp_path_factory.mktemp("home")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("JARVIA_HOME", raising=False)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    return home
+
+
 @pytest.fixture(scope="session")
 def fake_claude(tmp_path_factory):
     """A command that runs the fake with the Python of this test run, on any system."""

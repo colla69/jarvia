@@ -6,7 +6,13 @@ from jarvia.character import DEFAULT_ADDRESS, DEFAULT_NAME
 from jarvia.settings._checks import non_empty_text, reject_unknown_keys
 
 SECTION = "character"
-EXAMPLE = ""
+EXAMPLE = f"""\
+[character]
+# The name of the assistant.
+name = "{DEFAULT_NAME}"
+# How the assistant addresses you.
+address = "{DEFAULT_ADDRESS}"
+"""
 
 
 @dataclass(frozen=True)

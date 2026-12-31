@@ -29,7 +29,9 @@ away from the others.
 
 ### 1. The helper folder
 
-- It is `~/jarvia-helper`. A setting moves it.
+- It is `~/jarvia-helper`. The environment variable `JARVIA_HOME` moves it.
+- It holds the settings too, in `config.toml`. The helper may read them, but only the owner
+  changes them.
 - It is a git repository without a remote. Each change the helper makes to its notes
   and skills has a history and can be undone, and nothing about the machine can be
   pushed anywhere.

@@ -1,11 +1,16 @@
 import os
+import re
 import shutil
 import subprocess
+import tomllib
 from importlib import resources
+from pathlib import Path
 
 import pytest
 
-from jarvia.helper import HelperError, ensure_helper_folder, needs_survey
+from jarvia.config import load_config
+from jarvia.helper import HelperError, ensure_helper_folder, helper_folder, needs_survey
+from jarvia.settings._example import example_config
 
 
 @pytest.fixture
@@ -28,6 +33,7 @@ def test_a_new_folder_holds_the_template_files(folder):
         "projects.txt",
         "allowed-actions.txt",
         "blocked-actions.txt",
+        "config.toml",
         ".gitignore",
         ".jarvia",
         "routines",
@@ -45,6 +51,55 @@ def test_the_action_files_of_a_new_helper_only_explain_themselves(folder, name):
     lines = (folder / name).read_text().splitlines()
     assert all(line.startswith("# ") for line in lines)
     assert "add a line" in " ".join(lines)
+
+
+def test_the_settings_file_of_a_new_helper_shows_every_default(folder, tmp_path):
+    ensure_helper_folder(folder)
+    settings_file = folder / "config.toml"
+    defaults = load_config(tmp_path / "missing.toml")
+    assert load_config(settings_file) == defaults
+    settings_text = settings_file.read_text()
+
+    uncommented_text = re.sub(r"^#(?=\w)", "", settings_text, flags=re.MULTILINE)
+    settings_file.write_text(uncommented_text)
+
+    assert load_config(settings_file) == defaults
+    assert tomllib.loads(uncommented_text) == tomllib.loads(example_config())
+
+
+def test_an_older_helper_without_a_settings_file_stays_without_one(folder):
+    ensure_helper_folder(folder)
+    (folder / "config.toml").unlink()
+
+    assert ensure_helper_folder(folder) is False
+
+    assert not (folder / "config.toml").exists()
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_the_helper_folder_is_in_the_home_folder(made_up_home, monkeypatch, value):
+    if value is not None:
+        monkeypatch.setenv("JARVIA_HOME", value)
+
+    assert helper_folder() == made_up_home / "jarvia-helper"
+
+
+def test_the_variable_moves_the_helper_folder(made_up_home, monkeypatch):
+    monkeypatch.setenv("JARVIA_HOME", "/made-up/helper")
+    assert helper_folder() == Path("/made-up/helper")
+
+    monkeypatch.setenv("JARVIA_HOME", "~/other-helper")
+    assert helper_folder() == made_up_home / "other-helper"
+
+
+@pytest.mark.parametrize("value", ["helper", "./helper", "~nobody-made-up/helper"])
+def test_a_helper_folder_that_is_not_absolute_is_an_error_that_names_the_variable(
+    monkeypatch, value
+):
+    monkeypatch.setenv("JARVIA_HOME", value)
+
+    with pytest.raises(HelperError, match="JARVIA_HOME"):
+        helper_folder()
 
 
 def test_an_older_helper_gets_only_what_it_lacks(folder):
@@ -97,7 +152,7 @@ def test_the_template_has_the_content_a_new_helper_needs():
         "Before you run a command, check it: is it what the owner asked for, and nothing more?",
         "When the guard asks for a yes, say exactly what you will do and wait.",
         "When it says never, tell the owner and do not look for another way.",
-        "Never change `allowed-actions.txt` or anything under `.claude/`.",
+        "Never change `config.toml`, `allowed-actions.txt` or anything under `.claude/`.",
         "Write one line in `logbook.md` for each change you make",
     ]:
         assert rule in instructions

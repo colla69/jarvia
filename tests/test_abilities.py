@@ -101,7 +101,7 @@ def test_a_skill_without_a_bash_block_has_no_commands(tmp_path):
 def test_a_new_helper_may_run_every_command_of_a_skill(skill_file, tmp_path):
     helper_folder = tmp_path / "helper"
     ensure_helper_folder(helper_folder)
-    rules = Rules.read(ProtectedPaths(helper_folder, tmp_path / "config.toml"))
+    rules = Rules.read(ProtectedPaths(helper_folder))
 
     answers = {
         command: judge("Bash", {"command": command}, rules, helper_folder)

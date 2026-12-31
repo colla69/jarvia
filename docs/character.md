@@ -4,8 +4,8 @@ Jarvia is a capable, dry and formal aide. It keeps its answers short, takes the
 initiative, and leaves the final say to the owner.
 
 `src/jarvia/character.py` holds the instruction that the brain gets. If you change a rule
-there, change it here too. The `[character]` section of the config file sets the name and
-the form of address.
+there, change it here too. The `[character]` section of `config.toml` in the helper folder
+sets the name and the form of address.
 
 ## How it speaks
 

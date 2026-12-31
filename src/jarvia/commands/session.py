@@ -5,7 +5,9 @@ import sys
 
 from jarvia.commands import EXIT_OK
 from jarvia.commands._dependencies import Dependencies
-from jarvia.config import ConfigError, default_config_path, load_config
+from jarvia.commands._start import load_settings
+from jarvia.config import ConfigError
+from jarvia.helper import HelperError, helper_folder
 from jarvia.sessions import (
     SessionAlreadyRunning,
     SessionError,
@@ -44,16 +46,17 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
 
     name = " ".join(arguments.name)
     try:
-        brain = load_config(default_config_path()).section(BrainConfig)
+        command = load_settings().section(BrainConfig).command
+        folder = helper_folder()
         if arguments.action == "open":
-            line = f"Opened a session in {open_session(name, brain.folder, brain.command)}."
+            line = f"Opened a session in {open_session(name, folder, command)}."
         elif arguments.action == "stop":
-            line = f"Stopped the session in {stop_session(name, brain.folder)}."
+            line = f"Stopped the session in {stop_session(name, folder)}."
         else:
-            line = _running_sessions_line(running_sessions(brain.folder))
+            line = _running_sessions_line(running_sessions(folder))
     except SessionAlreadyRunning as error:
         line = f"A session in {error} is already running."
-    except (ConfigError, SessionError, OSError) as error:
+    except (ConfigError, HelperError, SessionError, OSError) as error:
         print(error, file=sys.stderr)
         return EXIT_SESSION_ERROR
     print(line)

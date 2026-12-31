@@ -22,10 +22,17 @@ CONVERSATION_FAILURE_NOTE = "The brain could not be started or died. Quit, and l
 logger = logging.getLogger(__name__)
 
 
-def run_desk(name: str, helper_folder: Path, converse: Callable[[ConversationWindow], None]) -> int:
+def run_desk(
+    name: str,
+    helper_folder: Path,
+    converse: Callable[[ConversationWindow], None],
+    *,
+    start_note: str | None = None,
+) -> int:
     """Run `converse` in a worker thread, with the window as its listener and speaker.
 
-    Return when the owner chooses Quit, after the conversation has ended.
+    The window shows `start_note` from the beginning. Return when the owner chooses Quit, after
+    the conversation has ended.
     """
     application = _application()
     application.setQuitOnLastWindowClosed(False)
@@ -33,8 +40,10 @@ def run_desk(name: str, helper_folder: Path, converse: Callable[[ConversationWin
     window = ConversationWindow(name, closing_quits=not has_tray)
     window.quit_requested.connect(application.quit)
     tray = _tray(name, window, helper_folder, application) if has_tray else None
-    if tray is None:
-        window.show_note(NO_TRAY_NOTE)
+    notes = [note for note in (start_note, None if has_tray else NO_TRAY_NOTE) if note]
+    if notes:
+        window.show_note("\n".join(notes))
+        # Behind a tray icon the window is hidden, and nobody would see the note.
         window.open()
 
     show_requests = ShowRequests(instance_name(), window.open)
