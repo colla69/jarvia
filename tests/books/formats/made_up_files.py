@@ -8,8 +8,21 @@ from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 _LINE_HEIGHT = 14
 
 
-def write_pdf(path, pages, outline=(), password=None, title=None, author=None):
-    """`pages` is a list of pages, each a list of lines. `outline` holds (title, page index)."""
+def write_pdf(
+    path,
+    pages,
+    outline=(),
+    password=None,
+    title=None,
+    author=None,
+    owner_password=None,
+    algorithm="RC4-128",
+):
+    """`pages` is a list of pages, each a list of lines. `outline` holds (title, page index).
+
+    `password` locks the file for reading. `owner_password` alone only forbids printing or
+    copying, so the file still opens with an empty password.
+    """
     writer = PdfWriter()
     for lines in pages:
         page = writer.add_blank_page(width=612, height=792)
@@ -30,8 +43,12 @@ def write_pdf(path, pages, outline=(), password=None, title=None, author=None):
         writer.add_outline_item(title=outline_title, page_number=page_index)
     if title or author:
         writer.add_metadata({"/Title": title or "", "/Author": author or ""})
-    if password is not None:
-        writer.encrypt(user_password=password, owner_password=password, algorithm="RC4-128")
+    if password is not None or owner_password is not None:
+        writer.encrypt(
+            user_password=password or "",
+            owner_password=owner_password or password,
+            algorithm=algorithm,
+        )
     with open(path, "wb") as file:
         writer.write(file)
     return path

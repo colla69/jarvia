@@ -127,20 +127,28 @@ def _format_of(name: str, formats_by_extension: dict[str, BookFormat]) -> BookFo
 def _best_copies(books: list[Book]) -> tuple[Book, ...]:
     """Each book once: of the files with the same title and author, the best format.
 
-    Two files in the same format stay, as they can be two books, such as "Notes" in two folders.
+    A file without an author, such as a converted book that is named after its file, counts as
+    the same book as any file with its title. Two files in the same format stay, as they can be
+    two books, such as "Notes" in two folders.
     """
-    best_preferences: dict[tuple[str, str], int] = {}
+    books_by_title: dict[str, list[Book]] = {}
     for book in books:
-        name = _name_key(book)
-        preference = book.book_format.preference
-        best_preferences[name] = min(preference, best_preferences.get(name, preference))
+        books_by_title.setdefault(_normalized(book.title), []).append(book)
     return tuple(
-        book for book in books if book.book_format.preference == best_preferences[_name_key(book)]
+        book
+        for book in books
+        if not any(
+            _is_better_copy(other, book) for other in books_by_title[_normalized(book.title)]
+        )
     )
 
 
-def _name_key(book: Book) -> tuple[str, str]:
-    return (_normalized(book.title), _normalized(book.author))
+def _is_better_copy(other: Book, book: Book) -> bool:
+    """Whether the other file holds the same book in a format that is read more easily."""
+    other_author = _normalized(other.author)
+    author = _normalized(book.author)
+    same_author = not other_author or not author or other_author == author
+    return same_author and other.book_format.preference < book.book_format.preference
 
 
 def _book_files(folder: Path, formats_by_extension: dict[str, BookFormat]) -> list[Path]:

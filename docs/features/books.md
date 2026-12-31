@@ -57,8 +57,10 @@ folders, whose name starts with a dot, are left out. Every other file is ignored
 
 A book with the same title and author in several formats is listed once. Jarvia opens the
 best one, in this order: EPUB, Kindle, FictionBook, HTML, Word, OpenDocument, plain text and
-Markdown, rich text, PDF, through Calibre. Two files in the same format both stay, as they can
-be two books, such as two files called "Notes".
+Markdown, rich text, PDF, through Calibre. A file without an author, such as a book that goes
+through Calibre and is named after its file, counts as the same book as any file with its
+title. Two files in the same format both stay, as they can be two books, such as two files
+called "Notes".
 
 ### A new format
 

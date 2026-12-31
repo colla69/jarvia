@@ -86,6 +86,20 @@ def test_a_pdf_with_a_password_is_copy_protected(tmp_path):
         PdfFormat().read_chapters(path)
 
 
+@pytest.mark.parametrize("algorithm", ["AES-128", "AES-256"])
+def test_a_pdf_that_only_forbids_copying_is_read(tmp_path, algorithm):
+    path = write_pdf(
+        tmp_path / "shop.pdf",
+        [[FILLER] * 20],
+        owner_password="made-up owner secret",
+        algorithm=algorithm,
+    )
+
+    (chapter,) = PdfFormat().read_chapters(path)
+
+    assert FILLER in chapter.paragraphs[0]
+
+
 def test_a_broken_pdf_is_unreadable(tmp_path):
     path = tmp_path / "broken.pdf"
     path.write_bytes(b"%PDF-1.7 nothing else")

@@ -77,6 +77,8 @@ def test_a_book_in_several_formats_is_listed_once_and_opens_the_best(
     write_epub(made_up_epub, folder / "voyage.epub", "Voyage", "Ada Example")
     (folder / "deep" / "Voyage.txt").write_text("Author: Ada Example\n\nText.")
     (folder / "Voyage.md").write_text("Author: Ada Example\n\nText.")
+    (folder / "Voyage.doc").write_bytes(b"named after its file, without an author")
+    (folder / "Voyage.txt").write_text("Author: Someone Else\n\nAnother book.")
     (folder / "Notes.txt").write_text("Mine.")
     (folder / "deep" / "Notes.txt").write_text("Also mine.")
     (folder / "Notes.cbz").write_bytes(b"a comic of the same name")
@@ -86,6 +88,7 @@ def test_a_book_in_several_formats_is_listed_once_and_opens_the_best(
     assert sorted((book.title, book.path.name) for book in books) == [
         ("Notes", "Notes.txt"),
         ("Notes", "Notes.txt"),
+        ("Voyage", "Voyage.txt"),
         ("Voyage", "voyage.epub"),
     ]
 
