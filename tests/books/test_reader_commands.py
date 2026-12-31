@@ -190,10 +190,11 @@ def test_stop_stores_the_place(desk, utterance):
         ("back twenty sentences", ["The Harbour.", "One."]),
         ("back a paragraph", ["The Harbour.", "One."]),
         ("last paragraph again", ["The Harbour.", "One."]),
-        ("skip", ["The Sea.", "Six."]),
-        ("next sentence", ["The Sea.", "Six."]),
-        ("skip two sentences", ["Seven."]),
-        ("skip 1 sentence", ["The Sea.", "Six."]),
+        ("skip", ["Five."]),
+        ("next sentence", ["Five."]),
+        ("skip 1 sentence", ["Five."]),
+        ("skip two sentences", ["The Sea.", "Six."]),
+        ("skip 3 sentences", ["Seven."]),
         ("next chapter", ["The Sea.", "Six."]),
         ("chapter 3", ["The Island.", "Eight."]),
         ("Chapter three.", ["The Island.", "Eight."]),
@@ -207,6 +208,32 @@ def test_moving_commands_are_silent_and_go_on_at_the_new_place(desk, utterance, 
     assert desk.reply_to(utterance) == []
 
     assert desk.read(len(next_texts)) == next_texts
+
+
+def test_next_sentence_after_a_heading_does_not_repeat_the_heading(desk):
+    desk.start_voyage(sentences_read=0)
+
+    desk.reply_to("next sentence")
+
+    assert desk.read(1) == ["One."]
+
+
+@pytest.mark.parametrize(
+    ("utterance", "next_texts"),
+    [
+        ("next chapter", ["The Island.", "Eight."]),
+        ("restart the chapter", ["The Sea.", "Six."]),
+        ("previous chapter", ["The Harbour.", "One."]),
+    ],
+)
+def test_after_its_last_sentence_a_chapter_is_still_the_current_one(desk, utterance, next_texts):
+    desk.start_voyage(sentences_read=0)
+    desk.reply_to("chapter 2")
+    assert desk.read(3) == ["The Sea.", "Six.", "Seven."]
+
+    assert desk.reply_to(utterance) == []
+
+    assert desk.read(2) == next_texts
 
 
 def test_a_moving_command_wakes_a_paused_book(desk):
@@ -306,6 +333,15 @@ def test_questions_are_answered_and_keep_the_place(desk, utterance, reply):
     assert desk.reply_to(utterance) == [reply]
 
     assert desk.read(1) == ["Five."]
+
+
+def test_the_next_chapter_begins_with_its_heading(desk):
+    desk.start_voyage(sentences_read=5)
+    assert desk.reply_to("where are we") == ["The Made-Up Voyage, The Harbour, 100 percent."]
+
+    assert desk.read(1) == ["The Sea."]
+
+    assert desk.reply_to("where are we") == ["The Made-Up Voyage, The Sea, 0 percent."]
 
 
 def test_how_much_is_left_counts_150_words_a_minute(tmp_path):

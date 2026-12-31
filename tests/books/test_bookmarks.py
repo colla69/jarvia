@@ -66,6 +66,22 @@ def test_a_broken_file_is_set_aside_and_named_in_the_log(path, caplog, content):
     assert Bookmarks(path).of(BOOK) == Bookmark(Place(0, 1), 1.0)
 
 
+def test_a_file_that_cannot_be_read_is_set_aside_and_not_replaced(path, monkeypatch, caplog):
+    Bookmarks(path).keep(BOOK, Place(2, 14), left_at=50.0)
+    old_content = path.read_text()
+
+    def refuse(self, **options):
+        raise PermissionError("made-up refusal")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "read_text", refuse)
+        bookmarks = Bookmarks(path)
+    bookmarks.keep(OTHER_BOOK, Place(0, 1), left_at=1.0)
+
+    assert (path.parent / "bookmarks.json.broken").read_text() == old_content
+    assert "bookmarks_not_read" in caplog.text
+
+
 def test_a_file_that_cannot_be_written_is_logged_and_the_place_is_kept_in_memory(tmp_path, caplog):
     bookmarks = Bookmarks(tmp_path / "missing-folder" / "bookmarks.json")
 

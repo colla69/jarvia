@@ -33,6 +33,21 @@ def test_a_chapter_number_means_the_number_in_the_heading_before_the_place_in_th
     assert [text.chapter_called(number) for number in (0, 1, 2, 3, 4)] == [None, 1, 2, 2, None]
 
 
+def test_text_before_the_first_title_does_not_take_the_number_of_a_chapter():
+    text = OpenBook(
+        made_up_book("Front", "", {"": ["A made-up licence."], "CHAPTER I": ["On we go."]})
+    )
+
+    assert text.heading_at(0) == "Untitled part"
+    assert text.chapter_called(1) == 1
+
+
+def test_the_chapters_of_a_book_without_titles_are_numbered():
+    text = OpenBook(made_up_book("Plain", "", {"": ["On we go."]}))
+
+    assert text.heading_at(0) == "Chapter 1"
+
+
 def test_a_chapter_without_text_still_has_a_place_of_its_own():
     text = OpenBook(made_up_book("Parts", "", {"Part One": [], "The Start": ["Hello there."]}))
 
