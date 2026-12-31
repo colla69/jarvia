@@ -20,6 +20,8 @@ KEYRING_SERVICE = "jarvia-mail"
 # write a settings file of its own and point Jarvia at it, so a server named only in the
 # settings could be one that collects passwords.
 KEYRING_HOST_SERVICE = "jarvia-mail-host"
+# The same for the SMTP server that sends. An account added before Jarvia could send has none.
+KEYRING_SMTP_HOST_SERVICE = "jarvia-mail-smtp-host"
 
 
 class AccountError(Exception):
@@ -43,16 +45,37 @@ def stored_password(account: MailAccount) -> str:
     return password
 
 
+def password_for_sending(account: MailAccount) -> str:
+    """The password of the account, if the keyring holds it for both of its servers."""
+    password = stored_password(account)
+    stored_smtp_host = _keyring_entry(KEYRING_SMTP_HOST_SERVICE, account.address)
+    if stored_smtp_host is None:
+        # Added before Jarvia could send: only the default pair of servers is known to be right.
+        is_right_host = (account.imap_host, account.smtp_host) == (
+            mail_settings.DEFAULT_IMAP_HOST,
+            mail_settings.DEFAULT_SMTP_HOST,
+        )
+    else:
+        is_right_host = stored_smtp_host == account.smtp_host
+    if not is_right_host:
+        raise AccountError(
+            f"The settings name the server {account.smtp_host} for sending from {account.name}, "
+            "but the password is not for it. If that is right, add the account again."
+        )
+    return password
+
+
 def store_password(account: MailAccount, password: str) -> None:
     try:
         keyring.set_password(KEYRING_SERVICE, account.address, password)
         keyring.set_password(KEYRING_HOST_SERVICE, account.address, account.imap_host)
+        keyring.set_password(KEYRING_SMTP_HOST_SERVICE, account.address, account.smtp_host)
     except keyring.errors.KeyringError as error:
         raise AccountError(f"The keyring cannot store the password: {error}") from None
 
 
 def forget_password(address: str) -> None:
-    for service in (KEYRING_SERVICE, KEYRING_HOST_SERVICE):
+    for service in (KEYRING_SERVICE, KEYRING_HOST_SERVICE, KEYRING_SMTP_HOST_SERVICE):
         try:
             keyring.delete_password(service, address)
         except keyring.errors.PasswordDeleteError:
@@ -77,6 +100,8 @@ def settings_with_account(settings_text: str, account: MailAccount) -> str:
     section = f"\n[mail.accounts.{account.name}]\naddress = {json.dumps(account.address)}\n"
     if account.imap_host != mail_settings.DEFAULT_IMAP_HOST:
         section += f"imap_host = {json.dumps(account.imap_host)}\n"
+    if account.smtp_host != mail_settings.DEFAULT_SMTP_HOST:
+        section += f"smtp_host = {json.dumps(account.smtp_host)}\n"
     separator = "" if settings_text.endswith("\n") or not settings_text else "\n"
     new_text = settings_text + separator + section
     if not _is_usable(new_text):

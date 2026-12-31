@@ -5,8 +5,10 @@ import pytest
 from jarvia.mail.accounts import (
     KEYRING_HOST_SERVICE,
     KEYRING_SERVICE,
+    KEYRING_SMTP_HOST_SERVICE,
     AccountError,
     forget_password,
+    password_for_sending,
     settings_with_account,
     settings_without_account,
     store_password,
@@ -26,8 +28,30 @@ def test_the_password_is_kept_in_the_keyring_with_its_server(fake_keyring):
     assert fake_keyring.passwords == {
         (KEYRING_SERVICE, "someone@example.com"): MADE_UP_PASSWORD,
         (KEYRING_HOST_SERVICE, "someone@example.com"): "imap.gmail.com",
+        (KEYRING_SMTP_HOST_SERVICE, "someone@example.com"): "smtp.gmail.com",
     }
     assert stored_password(PRIVATE) == MADE_UP_PASSWORD
+    assert password_for_sending(PRIVATE) == MADE_UP_PASSWORD
+
+
+def test_the_password_is_not_handed_out_for_another_sending_server(fake_keyring):
+    store_password(PRIVATE, MADE_UP_PASSWORD)
+    redirected = MailAccount("private", "someone@example.com", smtp_host="smtp.made-up.example")
+
+    with pytest.raises(AccountError, match="smtp.made-up.example") as raised:
+        password_for_sending(redirected)
+
+    assert MADE_UP_PASSWORD not in str(raised.value)
+
+
+def test_an_account_from_before_sending_sends_only_through_the_default_server(fake_keyring):
+    fake_keyring.passwords[(KEYRING_SERVICE, "someone@example.com")] = MADE_UP_PASSWORD
+    fake_keyring.passwords[(KEYRING_HOST_SERVICE, "someone@example.com")] = "imap.gmail.com"
+    redirected = MailAccount("private", "someone@example.com", smtp_host="smtp.made-up.example")
+
+    assert password_for_sending(PRIVATE) == MADE_UP_PASSWORD
+    with pytest.raises(AccountError, match="smtp.made-up.example"):
+        password_for_sending(redirected)
 
 
 def test_a_missing_password_says_how_to_add_it(fake_keyring):
