@@ -9,7 +9,7 @@ description = "A voice in front of your Claude Code sessions: local speech in, l
 readme = "README.md"
 license = "GPL-3.0-or-later"
 requires-python = ">=3.12"
-dependencies = ["prompt_toolkit>=3.0.40", "PySide6-Essentials>=6.8"]
+dependencies = ["keyring>=25", "prompt_toolkit>=3.0.40", "PySide6-Essentials>=6.8"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.8"]
