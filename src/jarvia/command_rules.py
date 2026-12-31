@@ -410,7 +410,8 @@ def _shows_a_secret(words: Words, folder: Path | None) -> bool:
         return "auth" in others and shows_token
     if program == "security":
         return any(re.fullmatch(r"find-.*-password|dump-keychain", word) for word in others)
-    return program == "secret-tool"
+    # `keyring` comes with Jarvia and prints any password, such as the app password of a mail.
+    return program in {"secret-tool", "keyring"}
 
 
 def _answers_for_the_owner(words: Words, folder: Path | None) -> bool:
@@ -418,11 +419,19 @@ def _answers_for_the_owner(words: Words, folder: Path | None) -> bool:
     return words[0] in {"jarvia", "jarvia.cli"} and "chat" in words
 
 
+def _manages_mail_accounts(words: Words, folder: Path | None) -> bool:
+    """Only the owner at a terminal adds or removes a mail account. Reading mail is free."""
+    if words[0] not in {"jarvia", "jarvia.cli"}:
+        return False
+    return _arguments(words)[:2] in (["mail", "add"], ["mail", "remove"])
+
+
 _NEVER_CHECKS: tuple[Callable[[Words, Path | None], bool], ...] = (
     _wipes_a_whole_folder,
     _destroys_a_disk_or_file,
     _shows_a_secret,
     _answers_for_the_owner,
+    _manages_mail_accounts,
 )
 
 
@@ -560,7 +569,16 @@ def _updates_jarvia(words: Words) -> bool:
     return _arguments(words)[:2] in (["update", "now"], ["update", "install"])
 
 
+def _may_change_a_setting(words: Words) -> bool:
+    arguments = _arguments(words)
+    if words[0] not in {"jarvia", "jarvia.cli"} or arguments[:1] != ["settings"]:
+        return False
+    # The action can also come from a variable or from `xargs`, where the guard cannot see it.
+    return arguments[1:2] not in (["get"], ["list"])
+
+
 _CONFIRM_CHECKS: tuple[Callable[[Words], bool], ...] = (
+    _may_change_a_setting,
     _changes_the_start_at_login,
     _updates_jarvia,
     _is_risky_program,

@@ -38,8 +38,15 @@ def test_a_new_folder_holds_the_template_files(folder):
         ".jarvia",
         "routines",
     }
-    ignored_names = (folder / ".gitignore").read_text().splitlines()
-    assert ignored_names == ["sessions/", "notices/", "notices.log", ".jarvia/", "install/"]
+    assert (folder / ".gitignore").read_text().splitlines() == [
+        "sessions/",
+        "notices/",
+        "notices.log",
+        ".jarvia/",
+        "install/",
+        "library-index.json",
+        "library-index.json.new",
+    ]
     template = resources.files("jarvia") / "helper_template"
     for name in ["CLAUDE.md", "logbook.md", "projects.txt", "routines/README.md"]:
         assert (folder / name).read_text() == (template / name).read_text()
