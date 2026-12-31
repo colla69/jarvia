@@ -76,19 +76,31 @@ def test_voice_devices_without_portaudio_fails_with_the_reason(monkeypatch, caps
     assert "PortAudio is missing." in capsys.readouterr().err
 
 
-def test_voice_test_speaks_a_sentence_and_prints_what_it_heard(
-    config_path, monkeypatch, capsys
-):
+def test_voice_test_speaks_a_sentence_and_prints_what_it_heard(config_path, monkeypatch, capsys):
     mouths = fake_voice_parts(monkeypatch, "The build is green.")
 
     assert main(["voice", "test"]) == 0
 
     output = capsys.readouterr().out
-    assert mouths[0].said == [
-        "This is Jarvia. Say one sentence, and I write down what I heard."
-    ]
+    assert mouths[0].said == ["This is Jarvia. Say one sentence, and I write down what I heard."]
     assert "Heard: The build is green." in output
     assert "Hearing took 0.0 seconds." in output
+
+
+def test_voice_test_with_a_failing_output_device_says_why_and_still_listens(
+    config_path, monkeypatch, capsys
+):
+    def say_into_a_missing_device(mouth, text):
+        raise ValueError("No output device matching 'Gone headset'")
+
+    fake_voice_parts(monkeypatch, "Can you hear me?")
+    monkeypatch.setattr(FakeMouth, "say", say_into_a_missing_device)
+
+    assert main(["voice", "test"]) == 0
+
+    captured = capsys.readouterr()
+    assert "The mouth does not work" in captured.err
+    assert "Heard: Can you hear me?" in captured.out
 
 
 def test_voice_test_says_when_it_heard_nothing(config_path, monkeypatch, capsys):

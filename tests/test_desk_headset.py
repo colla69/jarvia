@@ -211,7 +211,7 @@ def test_quiet_while_the_conversation_waits_cuts_the_speech_and_reaches_the_conv
     waiting = threading.Thread(target=lambda: taken.append(headset.next_utterance()))
     waiting.start()
     window.awaited.wait(WAIT_SECONDS)
-    reading =threading.Thread(target=headset.say, args=("A sentence of the book.",))
+    reading = threading.Thread(target=headset.say, args=("A sentence of the book.",))
     reading.start()
     mouth.speaking.wait(WAIT_SECONDS)
 

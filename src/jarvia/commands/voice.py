@@ -14,6 +14,7 @@ EXIT_VOICE_ERROR = 1
 
 TEST_SENTENCE = "This is {name}. Say one sentence, and I write down what I heard."
 LISTENING_LINE = "Listening …"
+MOUTH_FAILED_LINE = "The mouth does not work: {problem}"
 
 
 def register(subcommands: argparse._SubParsersAction) -> None:
@@ -73,7 +74,7 @@ def _test_the_voice(arguments: argparse.Namespace) -> int:
         parts = build_voice_parts(config, print, on_utterance_ended=note_the_end)
         sentence = TEST_SENTENCE.format(name=config.section(CharacterConfig).name)
         print(sentence)
-        parts.mouth.say(sentence)
+        _say_or_tell_why_not(parts.mouth, sentence)
         print(LISTENING_LINE, flush=True)
         heard = parts.listener.next_utterance()
     except (VoicePartFailed, AudioSourceError, TranscriberError) as error:
@@ -83,3 +84,12 @@ def _test_the_voice(arguments: argparse.Namespace) -> int:
     print(f"Heard: {heard}" if heard else "Heard nothing.")
     print(f"Hearing took {hearing_seconds:.1f} seconds.")
     return EXIT_OK
+
+
+def _say_or_tell_why_not(mouth, sentence: str) -> None:
+    # The output device opens only with the first sound, and a wrong device name fails there
+    # with an error of the sound library. The test still goes on to try the microphone.
+    try:
+        mouth.say(sentence)
+    except Exception as error:
+        print(MOUTH_FAILED_LINE.format(problem=error), file=sys.stderr)
