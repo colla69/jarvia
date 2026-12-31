@@ -575,7 +575,7 @@ class FakeDesk:
 
 @pytest.fixture
 def desk(monkeypatch):
-    pytest.importorskip("PySide6.QtWidgets")
+    pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
     fake = FakeDesk()
     monkeypatch.setattr("jarvia.desk.app.run_desk", fake.run_desk)
     monkeypatch.setattr("jarvia.desk.app.show_start_error", fake.show_start_error)

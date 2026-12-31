@@ -3,7 +3,8 @@ import time
 
 import pytest
 
-QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+# Also skip when Qt is installed but cannot load, for example without libEGL on Linux.
+QtWidgets = pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
