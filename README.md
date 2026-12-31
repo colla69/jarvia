@@ -20,6 +20,20 @@ in. An older Claude Code goes on with an action when the guard described below c
 2. Run `.venv/bin/jarvia chat`, type a question and press Enter. To stop, press Ctrl+D or
    Ctrl+C.
 
+In a terminal, the chat looks like this:
+
+```
+You: which sessions are running?
+
+Jarvia: One moment, sir.
+Jarvia: There are three: alpha, beta and gamma.
+
+You: 
+```
+
+A line that Jarvia says while you type appears above your line, and your text stays. With
+piped input or output, Jarvia prints only the answers, one per line.
+
 On the first start, Jarvia creates its helper folder, `~/jarvia-helper`, and starts Claude
 Code there. The folder is a private git repository without a remote.
 

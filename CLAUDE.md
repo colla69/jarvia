@@ -16,6 +16,7 @@ plan for the helper. `docs/brief.md` is the superseded first brief.
 
 - Python 3.12 or later; the version floor is in `pyproject.toml`
 - A plain `venv` with `pip`, wrapped by the scripts below. No `uv` or `poetry`.
+- `prompt_toolkit` for the chat screen in a terminal
 - Planned, not yet in the code: `sounddevice`, Silero VAD, whisper.cpp, Piper
 
 ## Commands

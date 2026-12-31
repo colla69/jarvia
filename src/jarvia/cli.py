@@ -12,12 +12,13 @@ from jarvia import __version__
 from jarvia.abilities import plugin_folder
 from jarvia.announcer import Announcer
 from jarvia.character import character_prompt
+from jarvia.chat_screen import ChatScreen
 from jarvia.claude_brain import ClaudeBrain
 from jarvia.config import EXAMPLE_CONFIG, Config, ConfigError, default_config_path, load_config
 from jarvia.conversation import run_conversation
 from jarvia.guard import settings_with_guard
 from jarvia.helper import HelperError, ensure_helper_folder, needs_survey
-from jarvia.ports import Brain, NoticeSource, Speaker
+from jarvia.ports import Brain, Listener, NoticeSource, Speaker
 from jarvia.sessions import (
     SessionAlreadyRunning,
     SessionError,
@@ -148,7 +149,7 @@ def _chat(config_path: Path, create_brain: BrainFactory) -> int:
     if folder_is_new:
         print(f"Created the helper folder {config.brain.folder}.", file=sys.stderr)
 
-    speaker = PrintSpeaker()
+    listener, speaker = _chat_listener_and_speaker(config.character.name)
     speaking = threading.Lock()
     # Ctrl+C is a normal way to end the chat, so it is not an error.
     with (
@@ -157,7 +158,7 @@ def _chat(config_path: Path, create_brain: BrainFactory) -> int:
         _announcing_notices_of(brain, speaker, speaking),
     ):
         run_conversation(
-            LineListener(sys.stdin),
+            listener,
             brain,
             speaker,
             acknowledge_after=config.conversation.acknowledge_after_seconds,
@@ -166,6 +167,14 @@ def _chat(config_path: Path, create_brain: BrainFactory) -> int:
             opening=SURVEY_REQUEST if needs_survey(config.brain.folder) else None,
         )
     return EXIT_OK
+
+
+def _chat_listener_and_speaker(name: str) -> tuple[Listener, Speaker]:
+    """The chat screen in a terminal. Plain lines when the input or the output is piped."""
+    if sys.stdin.isatty() and sys.stdout.isatty():
+        screen = ChatScreen(name)
+        return screen, screen
+    return LineListener(sys.stdin), PrintSpeaker()
 
 
 @contextlib.contextmanager
