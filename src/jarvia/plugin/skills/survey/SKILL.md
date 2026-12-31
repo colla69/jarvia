@@ -19,6 +19,7 @@ Change nothing on the machine. Write only `CLAUDE.md`, `projects.txt` and `logbo
 5. Add the project folders that the owner named to `projects.txt`, one per line, such as `~/code`. Keep its first line.
 6. Log and commit, as described under "How to log and commit".
 7. Tell the owner in two sentences what you found, and that they can set the form of address for good with `address` under `[character]` in `config.toml` in this folder.
+8. Offer the optional features in one sentence: "I can also read your mail and read books to you; say 'set up mail' or 'set up the library' when you want that." Ask nothing more about them.
 
 ## When the owner says "look at this machine again"
 

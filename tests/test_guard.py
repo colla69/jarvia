@@ -85,6 +85,10 @@ def test_the_reasons_tell_the_helper_what_to_do():
         "cat >> logbook.md <<'EOF'\n- Set the owner's volume; see .env\nEOF",
         "du -sh ~/.*",
         "ls /etc/apt/keyrings",
+        "jarvia book list",
+        "jarvia book list --author made up",
+        "jarvia book find made up",
+        "jarvia book chapters made up",
     ],
 )
 def test_everything_else_is_free(command, judge_bash):
@@ -289,6 +293,11 @@ def test_what_never_runs(caught, near_but_free, judge_bash):
         ("jarvia session stop made-up", "jarvia session list"),
         ("jarvia service install", "jarvia service status"),
         ("python3 -m jarvia service uninstall", "python3 -m jarvia service status"),
+        ("jarvia settings set character.address boss", "jarvia settings get character.address"),
+        ("""jarvia settings set watch.labels '["a", "b"]'""", "jarvia settings list"),
+        ("python3 -m jarvia settings set a.b c", "python3 -m jarvia settings list"),
+        ("a=set; jarvia settings $a character.address boss", None),
+        ("echo set character.address boss | xargs jarvia settings", None),
         ("echo $(date)", "echo $HOME"),
         ("echo `date`", "echo 'date'"),
         ("$tool x", "echo $tool"),

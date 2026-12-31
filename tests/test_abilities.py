@@ -25,8 +25,10 @@ def test_the_plugin_folder_holds_the_skills():
         "status",
         "routines",
         "survey",
+        "setup",
         "desktop-linux",
         "desktop-macos",
+        "books",
     }
     assert expected_names <= set(map(skill_name, SKILL_FILES))
 
@@ -113,7 +115,38 @@ def test_a_new_helper_may_run_every_command_of_a_skill(skill_file, tmp_path):
     }
     assert Answer.NEVER not in answers.values(), answers
     # Any other question would surprise the owner, because no skill prepares for it.
-    assert commands_with_question <= {"jarvia session stop NAME"}
+    assert commands_with_question <= {
+        "jarvia session stop NAME",
+        "jarvia settings set SECTION.KEY 'VALUE'",
+    }
+
+
+def test_the_setup_skill_asks_only_before_it_changes_a_setting(tmp_path):
+    helper_folder = tmp_path / "helper"
+    ensure_helper_folder(helper_folder)
+    rules = Rules.read(ProtectedPaths(helper_folder))
+    skill_file = plugin_folder() / "skills" / "setup" / "SKILL.md"
+
+    answers = {
+        command: judge("Bash", {"command": command}, rules, helper_folder)
+        for command in commands_in_skill(skill_file)
+    }
+
+    assert answers == {
+        "jarvia settings list": Answer.FREE,
+        "jarvia settings set SECTION.KEY 'VALUE'": Answer.CONFIRM,
+        "date +%F": Answer.FREE,
+    }
+
+
+def test_the_survey_ends_with_the_optional_features():
+    survey = (plugin_folder() / "skills" / "survey" / "SKILL.md").read_text()
+    first_start = survey.split("## At the first start\n")[1].split("\n## ")[0]
+
+    assert (
+        "\"I can also read your mail and read books to you; say 'set up mail' or "
+        "'set up the library' when you want that.\""
+    ) in first_start.strip().splitlines()[-1]
 
 
 def commands_of_the_linux_pack():

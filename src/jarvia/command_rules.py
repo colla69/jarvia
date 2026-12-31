@@ -546,7 +546,16 @@ def _changes_the_start_at_login(words: Words) -> bool:
     return _arguments(words)[:2] in (["service", "install"], ["service", "uninstall"])
 
 
+def _may_change_a_setting(words: Words) -> bool:
+    arguments = _arguments(words)
+    if words[0] not in {"jarvia", "jarvia.cli"} or arguments[:1] != ["settings"]:
+        return False
+    # The action can also come from a variable or from `xargs`, where the guard cannot see it.
+    return arguments[1:2] not in (["get"], ["list"])
+
+
 _CONFIRM_CHECKS: tuple[Callable[[Words], bool], ...] = (
+    _may_change_a_setting,
     _changes_the_start_at_login,
     _is_risky_program,
     _changes_packages,

@@ -2,3 +2,5 @@ sessions/
 notices/
 notices.log
 .jarvia/
+library-index.json
+library-index.json.new
