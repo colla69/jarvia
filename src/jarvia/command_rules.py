@@ -281,9 +281,13 @@ def _uses_an_owner_file(
     words: Words, commands: Sequence[Words], paths: ProtectedPaths, folder: Path | None
 ) -> bool:
     folder_of_the_words = _folder_of_git(words, folder)
+    only_reads = len(commands) == 1 and commands[0][0] in _READING_COMMANDS | {"find"}
     return (
         any(paths.names_owner_file(word, folder_of_the_words) for word in words)
-        or paths.may_put_settings_file_in_helper_folder(words, folder_of_the_words)
+        or (
+            not only_reads
+            and paths.may_put_settings_file_in_helper_folder(words, folder_of_the_words)
+        )
         or any(_downloads_a_settings_file(command, paths, folder) for command in commands)
     )
 
@@ -296,10 +300,16 @@ def _folder_of_git(words: Words, folder: Path | None) -> Path | None:
 
 
 def _downloads_a_settings_file(words: Words, paths: ProtectedPaths, folder: Path | None) -> bool:
-    """`curl -O` and `wget` name the new file like the end of the address."""
+    """`curl -O` and a plain `wget` name the new file like the end of the address."""
+    if words[0] == "curl":
+        takes_name_from_address = _has_option(words, "O", "--remote-name")
+    elif words[0] == "wget":
+        takes_name_from_address = not _has_option(words, "O", "--output-document")
+    else:
+        return False
     may_land_in_helper_folder = folder is None or folder.resolve() == paths.helper_folder.resolve()
     return (
-        words[0] in _DOWNLOADERS
+        takes_name_from_address
         and may_land_in_helper_folder
         and any(map(mentions_settings_name, words))
     )

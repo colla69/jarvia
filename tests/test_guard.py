@@ -169,6 +169,18 @@ def test_other_tools_are_free(tool_name, paths, helper_folder):
         ("cp -t. /tmp/config.toml", "cp -tmade-up /tmp/config.toml"),
         ("cp --target-directory=. /tmp/config.toml", None),
         ("curl -O https://example.com/config.toml", "curl -O https://example.com/made-up.toml"),
+        ("curl -sO https://example.com/config.toml", "curl -s https://example.com/config.toml"),
+        (
+            "curl -o config.toml https://example.com/x",
+            "curl -o ~/x/config.toml https://example.com/config.toml",
+        ),
+        ("wget https://example.com/config.toml", "wget -qO- https://example.com/config.toml"),
+        ("install ~/x/config.toml .", "grep -n model . ~/x/config.toml"),
+        (
+            "find . -path '*/x/config.toml' -exec sed -i s/a/b/ {} +",
+            "find . -path '*/x/config.toml'",
+        ),
+        ("sed -i s/a/b/ ~/*/{config.toml,notes.md}", "sed -i s/a/b/ ~/{config.toml,notes.md}"),
         (
             "cd ~/x && wget -P '~/made up helper' https://example.com/config.toml",
             "cd ~/x && wget https://example.com/config.toml",

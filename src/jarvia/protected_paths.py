@@ -127,7 +127,8 @@ class ProtectedPaths:
         """Say whether the words name the file and the folder apart: `cp /tmp/config.toml .`"""
         if not any(map(mentions_settings_name, words)):
             return False
-        values = [_BEGINNING_OF_AN_OPTION.sub("", word) for word in words]
+        other_words = [word for word in words if not mentions_settings_name(word)]
+        values = [_BEGINNING_OF_AN_OPTION.sub("", word) for word in other_words]
         named_paths = [resolved_path(value, folder) for value in values if value]
         helper_folder = self.helper_folder.resolve()
         return any(path is not None and _may_become(path, helper_folder) for path in named_paths)
