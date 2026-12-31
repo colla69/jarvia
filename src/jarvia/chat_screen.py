@@ -65,20 +65,24 @@ class ChatScreen:
                 self._say_as_part_of_the_answer(text)
 
     def _say_as_notice(self, text: str) -> None:
-        if self._last_on_screen != "gap":
-            self._print_empty_line()
-        self._print_line_of_jarvia(text)
-        self._print_empty_line()
+        empty_lines_before = 0 if self._last_on_screen == "gap" else 1
+        self._print_line_of_jarvia(text, empty_lines_before, empty_lines_after=1)
         self._last_on_screen = "gap"
 
     def _say_as_part_of_the_answer(self, text: str) -> None:
-        if self._last_on_screen == "owner":
-            self._print_empty_line()
-        self._print_line_of_jarvia(text)
+        empty_lines_before = 1 if self._last_on_screen == "owner" else 0
+        self._print_line_of_jarvia(text, empty_lines_before, empty_lines_after=0)
         self._last_on_screen = "jarvia"
 
-    def _print_line_of_jarvia(self, text: str) -> None:
-        self._print(FormattedText([("class:jarvia", self._name), ("", f": {text}")]))
+    def _print_line_of_jarvia(
+        self, text: str, empty_lines_before: int, empty_lines_after: int
+    ) -> None:
+        # One print for the whole block, so a new drawing of the prompt cannot split it.
+        before = "\n" * empty_lines_before
+        after = "\n" * empty_lines_after
+        self._print(
+            FormattedText([("", before), ("class:jarvia", self._name), ("", f": {text}{after}")])
+        )
 
     def _print_empty_line(self) -> None:
         self._print(FormattedText([]))
