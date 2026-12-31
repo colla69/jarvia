@@ -5,57 +5,66 @@ index file with the size and the change time of each file. A scan reads only the
 new or changed since then.
 """
 
+import importlib
 import json
 import logging
 import os
+import pkgutil
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 
+from jarvia.books import formats as formats_package
 from jarvia.books.book import Book, BookDetails, BookFormat, UnreadableBook
-from jarvia.books.epub import EpubFormat
-from jarvia.books.plain_text import PlainTextFormat
+from jarvia.books.converted import CONVERTED_FOLDER_NAME, ConvertedFormat
 
 logger = logging.getLogger(__name__)
 
 INDEX_NAME = "library-index.json"
-BOOK_FORMATS: tuple[BookFormat, ...] = (EpubFormat(), PlainTextFormat())
 
 # A newer Jarvia that stores other things in the index raises this, and the index is rebuilt.
-_INDEX_VERSION = 1
+_INDEX_VERSION = 2
 
 
 @dataclass(frozen=True)
 class Library:
     books: tuple[Book, ...]
-    """In the order of their paths."""
+    """In the order of their paths. A book that exists in several formats is here once."""
 
     @classmethod
     def scan(
-        cls, folder: Path, index_path: Path, formats: tuple[BookFormat, ...] = BOOK_FORMATS
+        cls, folder: Path, index_path: Path, formats: tuple[BookFormat, ...] | None = None
     ) -> "Library":
-        """Find the books under `folder`, and keep the index at `index_path` up to date."""
-        formats_by_suffix = {book_format.suffix: book_format for book_format in formats}
+        """Find the books under `folder`, and keep the index at `index_path` up to date.
+
+        Without `formats`, every known format is read, and converted books are kept next to
+        the index.
+        """
+        if formats is None:
+            formats = known_formats(index_path.parent / CONVERTED_FOLDER_NAME)
+        formats_by_extension = _formats_by_extension(formats)
         old_entries = _read_index(index_path, folder)
         entries = {}
-        for path in _book_files(folder, formats_by_suffix):
+        for path in _book_files(folder, formats_by_extension):
             relative_path = path.relative_to(folder).as_posix()
-            entry = _entry(path, old_entries.get(relative_path), formats_by_suffix)
+            entry = _entry(path, old_entries.get(relative_path), formats_by_extension)
             if entry is not None:
                 entries[relative_path] = entry
         if entries != old_entries:
             _write_index(index_path, folder, entries)
-        books = tuple(
+        books = [
             Book(
                 path=folder / relative_path,
                 title=entry["title"],
                 author=entry["author"],
-                book_format=formats_by_suffix[Path(relative_path).suffix.lower()],
+                book_format=_format_of(relative_path, formats_by_extension),
+                note=entry["note"],
             )
             for relative_path, entry in sorted(entries.items())
             if entry["is_readable"]
-        )
-        return cls(books)
+        ]
+        return cls(_best_copies(books))
 
     def find(self, words: str) -> list[Book]:
         """The books whose title and author hold all the words. A title that starts so is first."""
@@ -78,11 +87,63 @@ class Library:
         return sorted(matches, key=_sort_key)
 
 
+def known_formats(converted_folder: Path) -> tuple[BookFormat, ...]:
+    """Every format in `jarvia.books.formats`, and Calibre for the formats that are left."""
+    return (*discovered_formats(formats_package), ConvertedFormat(converted_folder))
+
+
+def discovered_formats(package: ModuleType) -> tuple[BookFormat, ...]:
+    """The format of each module in `package`, so a new format is a new file and nothing else.
+
+    Such a module has `EXTENSIONS` and `BOOK_FORMAT`, a class like `BookFormat`. A module
+    whose name starts with "_" holds shared code and is no format.
+    """
+    found = []
+    for module_info in sorted(pkgutil.iter_modules(package.__path__), key=lambda info: info.name):
+        if module_info.name.startswith("_"):
+            continue
+        module = importlib.import_module(f"{package.__name__}.{module_info.name}")
+        found.append(module.BOOK_FORMAT())
+    return tuple(found)
+
+
 def details_of(path: Path, book_format: BookFormat) -> BookDetails:
     return book_format.read_details(path)
 
 
-def _book_files(folder: Path, formats_by_suffix: dict[str, BookFormat]) -> list[Path]:
+def _formats_by_extension(formats: tuple[BookFormat, ...]) -> dict[str, BookFormat]:
+    return {
+        extension: book_format for book_format in formats for extension in book_format.extensions
+    }
+
+
+def _format_of(name: str, formats_by_extension: dict[str, BookFormat]) -> BookFormat | None:
+    """The format of the longest extension that ends the name, so ".fb2.zip" wins over ".zip"."""
+    lower_name = name.lower()
+    matches = [extension for extension in formats_by_extension if lower_name.endswith(extension)]
+    return formats_by_extension[max(matches, key=len)] if matches else None
+
+
+def _best_copies(books: list[Book]) -> tuple[Book, ...]:
+    """Each book once: of the files with the same title and author, the best format.
+
+    Two files in the same format stay, as they can be two books, such as "Notes" in two folders.
+    """
+    best_preferences: dict[tuple[str, str], int] = {}
+    for book in books:
+        name = _name_key(book)
+        preference = book.book_format.preference
+        best_preferences[name] = min(preference, best_preferences.get(name, preference))
+    return tuple(
+        book for book in books if book.book_format.preference == best_preferences[_name_key(book)]
+    )
+
+
+def _name_key(book: Book) -> tuple[str, str]:
+    return (_normalized(book.title), _normalized(book.author))
+
+
+def _book_files(folder: Path, formats_by_extension: dict[str, BookFormat]) -> list[Path]:
     paths = []
     for parent, folder_names, file_names in os.walk(folder, onerror=_log_unreadable_folder):
         # Hidden files, such as the "._" copies that macOS leaves on a USB stick, are no books.
@@ -90,7 +151,7 @@ def _book_files(folder: Path, formats_by_suffix: dict[str, BookFormat]) -> list[
         paths.extend(
             Path(parent) / name
             for name in file_names
-            if not name.startswith(".") and Path(name).suffix.lower() in formats_by_suffix
+            if not name.startswith(".") and _format_of(name, formats_by_extension) is not None
         )
     return paths
 
@@ -100,7 +161,7 @@ def _log_unreadable_folder(error: OSError) -> None:
 
 
 def _entry(
-    path: Path, old_entry: dict | None, formats_by_suffix: dict[str, BookFormat]
+    path: Path, old_entry: dict | None, formats_by_extension: dict[str, BookFormat]
 ) -> dict | None:
     """The entry of the index for one file, read again only if the file changed."""
     try:
@@ -117,12 +178,18 @@ def _entry(
         return old_entry
     entry = {"size": status.st_size, "modified": status.st_mtime_ns}
     try:
-        details = details_of(path, formats_by_suffix[path.suffix.lower()])
+        details = details_of(path, _format_of(path.name, formats_by_extension))
     except UnreadableBook as error:
         # Kept in the index, so the next scan does not try the same broken file again.
         logger.warning("Skipped the book %s: %s", path, error)
-        return {**entry, "is_readable": False, "title": "", "author": ""}
-    return {**entry, "is_readable": True, "title": details.title, "author": details.author}
+        return {**entry, "is_readable": False, "title": "", "author": "", "note": ""}
+    return {
+        **entry,
+        "is_readable": True,
+        "title": details.title,
+        "author": details.author,
+        "note": details.note,
+    }
 
 
 def _read_index(index_path: Path, folder: Path) -> dict[str, dict]:
@@ -143,9 +210,10 @@ def _checked_entry(entry: dict) -> dict:
         "is_readable": entry["is_readable"],
         "title": entry["title"],
         "author": entry["author"],
+        "note": entry["note"],
     }
-    if not all(isinstance(checked[key], str) for key in ("title", "author")):
-        raise TypeError("the title and the author of a book are texts")
+    if not all(isinstance(checked[key], str) for key in ("title", "author", "note")):
+        raise TypeError("the title, the author and the note of a book are texts")
     return checked
 
 

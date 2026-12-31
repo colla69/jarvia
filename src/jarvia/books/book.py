@@ -7,9 +7,15 @@ from typing import Protocol
 
 from jarvia.books.sentences import sentences_in
 
+PROTECTED_BOOK = "This book is copy protected, so I cannot read it."
+SCANNED_BOOK = "This book is a scan without text, so I cannot read it yet."
+# A PDF or DjVu whose first pages give fewer characters than this holds only pictures of pages.
+SCAN_PAGES = 20
+SCAN_CHARACTERS = 200
+
 
 class UnreadableBook(Exception):
-    """A file cannot be read as a book. The message says why."""
+    """A file cannot be read as a book. The message says why, in words for the owner."""
 
 
 @dataclass(frozen=True)
@@ -18,6 +24,8 @@ class BookDetails:
 
     title: str
     author: str
+    note: str = ""
+    """Said after the title in a list, such as for a book that cannot be read aloud."""
 
 
 @dataclass(frozen=True)
@@ -35,8 +43,11 @@ class Chapter:
 class BookFormat(Protocol):
     """One kind of book file. A new format is a new module with a class like this."""
 
-    suffix: str
-    """The end of the file name, in lower case, such as ".epub"."""
+    extensions: tuple[str, ...]
+    """The ends of the file names, in lower case, such as ".epub" or ".fb2.zip"."""
+
+    preference: int
+    """When a book exists in several formats, the format with the smallest number is opened."""
 
     def read_details(self, path: Path) -> BookDetails:
         """Raise `UnreadableBook` if the file is not a book of this format."""
@@ -55,6 +66,7 @@ class Book:
     title: str
     author: str
     book_format: BookFormat
+    note: str = ""
 
     def chapters(self) -> list[Chapter]:
         return self.book_format.read_chapters(self.path)

@@ -17,7 +17,13 @@ from pathlib import Path
 from urllib.parse import unquote, urldefrag
 from xml.etree import ElementTree
 
-from jarvia.books.book import BookDetails, Chapter, UnreadableBook, clean_paragraphs
+from jarvia.books.book import (
+    PROTECTED_BOOK,
+    BookDetails,
+    Chapter,
+    UnreadableBook,
+    clean_paragraphs,
+)
 
 _CONTAINER = "{urn:oasis:names:tc:opendocument:xmlns:container}"
 _PACKAGE = "{http://www.idpf.org/2007/opf}"
@@ -49,14 +55,26 @@ _BLOCK_TAGS = frozenset(
     | {"h1", "h2", "h3", "h4", "h5", "h6"}
 )
 _TITLE_HEADINGS = frozenset({"h1", "h2", "h3"})
+_CHAPTER_HEADINGS = frozenset({"h1", "h2"})
 # These tags have no end tag in HTML.
 _VOID_TAGS = frozenset({"br", "img", "hr", "meta", "link", "input", "col", "area", "wbr"})
 # A raised mark such as "1" or "*" after a word is a footnote, not part of the text.
 _FOOTNOTE_MARK = re.compile(r"\W*\d{1,4}\W*|[*†‡]+")
 
 
+EXTENSIONS = (".epub",)
+
+# Fonts are often scrambled so that they cannot be copied out of the book. Text is still plain.
+_FONT_SCRAMBLING = frozenset(
+    {"http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC"}
+)
+_ENCRYPTION_FILE = "META-INF/encryption.xml"
+_ENCRYPTION_METHOD = "{http://www.w3.org/2001/04/xmlenc#}EncryptionMethod"
+
+
 class EpubFormat:
-    suffix = ".epub"
+    extensions = EXTENSIONS
+    preference = 1
 
     def read_details(self, path: Path) -> BookDetails:
         with _open_epub(path) as epub:
@@ -65,6 +83,8 @@ class EpubFormat:
 
     def read_chapters(self, path: Path) -> list[Chapter]:
         with _open_epub(path) as epub:
+            if _is_copy_protected(epub):
+                raise UnreadableBook(PROTECTED_BOOK)
             package = _Package.read(epub)
             titles_from_contents = package.titles_from_contents(epub)
             chapters = []
@@ -74,6 +94,19 @@ class EpubFormat:
                     title = titles_from_contents.get(page_path, page.first_heading)
                     chapters.append(Chapter(title, page.paragraphs))
         return chapters
+
+
+BOOK_FORMAT = EpubFormat
+
+
+def _is_copy_protected(epub: zipfile.ZipFile) -> bool:
+    if _ENCRYPTION_FILE not in epub.namelist():
+        return False
+    encryption = ElementTree.fromstring(epub.read(_ENCRYPTION_FILE))
+    return any(
+        method.get("Algorithm") not in _FONT_SCRAMBLING
+        for method in encryption.iter(_ENCRYPTION_METHOD)
+    )
 
 
 @contextmanager
@@ -233,7 +266,7 @@ class _Page:
 
     @classmethod
     def read(cls, epub: zipfile.ZipFile, page_path: str) -> "_Page":
-        reader = _PageReader()
+        reader = PageReader()
         reader.feed(_page_text(epub, page_path))
         reader.close()
         return cls(clean_paragraphs(reader.paragraphs), reader.first_heading)
@@ -245,13 +278,18 @@ class _OpenTag:
     is_unspoken: bool
 
 
-class _PageReader(HTMLParser):
-    """Collects the text of one page, one paragraph per block, without markup or notes."""
+class PageReader(HTMLParser):
+    """Collects the text of one page, one paragraph per block, without markup or notes.
+
+    The HTML format uses it too, for a whole book in one page.
+    """
 
     def __init__(self) -> None:
         super().__init__()
         self.paragraphs: list[str] = []
         self.first_heading = ""
+        self.chapter_starts: list[int] = []
+        """The index in `paragraphs` of each `h1` or `h2`, which starts a chapter in HTML."""
         self._open_tags: list[_OpenTag] = []
         self._paragraph: list[str] = []
         self._raised_text: list[str] | None = None
@@ -260,6 +298,8 @@ class _PageReader(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in _BLOCK_TAGS:
             self._end_paragraph()
+        if tag in _CHAPTER_HEADINGS:
+            self.chapter_starts.append(len(self.paragraphs))
         if tag in _VOID_TAGS:
             return
         attributes = dict(attrs)

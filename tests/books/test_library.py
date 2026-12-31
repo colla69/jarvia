@@ -1,11 +1,12 @@
 import json
 import logging
 import os
+import zipfile
 
 import pytest
 
 from jarvia.books import library as library_module
-from jarvia.books.library import Library
+from jarvia.books.library import Library, discovered_formats, known_formats
 
 from .conftest import Page
 
@@ -26,15 +27,91 @@ def write_epub(made_up_epub, path, title, author):
     made_up_epub(title=title, author=author, pages=[Page("a.xhtml", "<p>Text.</p>")]).write(path)
 
 
-def test_the_library_is_every_epub_and_text_file_at_any_depth(folder, index_path, made_up_epub):
+def test_the_library_is_every_book_file_at_any_depth(folder, index_path, made_up_epub):
     write_epub(made_up_epub, folder / "deep" / "deeper" / "voyage.EPUB", "Voyage", "Ada Example")
     (folder / "Notes On Things.txt").write_text("Some notes.")
     (folder / "cover.jpg").write_bytes(b"\xff\xd8")
-    (folder / "deep" / "book.pdf").write_bytes(b"%PDF")
+    (folder / "data.xyz").write_bytes(b"?")
+    (folder / "deep" / "Old Scan.djvu").write_bytes(b"made up")
 
     books = Library.scan(folder, index_path).books
 
-    assert sorted(book.title for book in books) == ["Notes On Things", "Voyage"]
+    assert sorted(book.title for book in books) == ["Notes On Things", "Old Scan", "Voyage"]
+
+
+def test_every_format_of_the_issue_is_known(tmp_path):
+    extensions = {
+        extension for book_format in known_formats(tmp_path) for extension in book_format.extensions
+    }
+
+    assert extensions == {
+        ".epub", ".txt", ".text", ".md", ".pdf", ".mobi", ".azw", ".azw3", ".prc", ".fb2",
+        ".fb2.zip", ".html", ".htm", ".xhtml", ".docx", ".odt", ".rtf", ".cbz", ".cbr",
+        ".djvu", ".lit", ".lrf", ".pdb", ".chm", ".kfx", ".doc", ".snb", ".tcr",
+    }  # fmt: skip
+
+
+def test_a_format_module_is_found_without_being_listed(tmp_path, monkeypatch):
+    package = tmp_path / "made_up_formats"
+    package.mkdir()
+    (package / "__init__.py").write_text("")
+    (package / "_shared.py").write_text("raise AssertionError('a shared module is no format')")
+    (package / "scroll.py").write_text(
+        "EXTENSIONS = ('.scroll',)\n"
+        "class ScrollFormat:\n"
+        "    extensions = EXTENSIONS\n"
+        "    preference = 50\n"
+        "BOOK_FORMAT = ScrollFormat\n"
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    import made_up_formats
+
+    (found,) = discovered_formats(made_up_formats)
+
+    assert found.extensions == (".scroll",)
+
+
+def test_a_book_in_several_formats_is_listed_once_and_opens_the_best(
+    folder, index_path, made_up_epub
+):
+    write_epub(made_up_epub, folder / "voyage.epub", "Voyage", "Ada Example")
+    (folder / "deep" / "Voyage.txt").write_text("Author: Ada Example\n\nText.")
+    (folder / "Voyage.md").write_text("Author: Ada Example\n\nText.")
+    (folder / "Notes.txt").write_text("Mine.")
+    (folder / "deep" / "Notes.txt").write_text("Also mine.")
+    (folder / "Notes.cbz").write_bytes(b"a comic of the same name")
+
+    books = Library.scan(folder, index_path).books
+
+    assert sorted((book.title, book.path.name) for book in books) == [
+        ("Notes", "Notes.txt"),
+        ("Notes", "Notes.txt"),
+        ("Voyage", "voyage.epub"),
+    ]
+
+
+def test_a_comic_is_listed_with_its_note(folder, index_path):
+    (folder / "Made-Up Heroes.cbz").write_bytes(b"never opened")
+
+    (book,) = Library.scan(folder, index_path).books
+
+    assert book.note == "a comic, which I cannot read aloud"
+
+
+def test_a_zipped_fiction_book_is_found_by_its_double_extension(folder, index_path):
+    (folder / "archive.zip").write_bytes(b"no book")
+    fiction_book = (
+        '<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0"><description>'
+        "<title-info><book-title>Zipped Tale</book-title></title-info></description>"
+        "<body><section><p>Text.</p></section></body></FictionBook>"
+    )
+    with zipfile.ZipFile(folder / "tale.fb2.zip", "w") as archive:
+        archive.writestr("tale.fb2", fiction_book)
+
+    (book,) = Library.scan(folder, index_path).books
+
+    assert book.title == "Zipped Tale"
+    assert book.chapters()[0].sentences() == ["Text."]
 
 
 def test_a_book_opens_only_when_its_chapters_are_needed(folder, index_path):
