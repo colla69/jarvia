@@ -1,6 +1,7 @@
 sessions/
 notices/
 notices.log
+waits/
 .jarvia/
 install/
 library-index.json

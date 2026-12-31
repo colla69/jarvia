@@ -6,7 +6,12 @@ import sys
 
 from jarvia.chat_screen import ChatScreen
 from jarvia.commands import EXIT_OK
-from jarvia.commands._conversation import StartFailed, converse, ready_start
+from jarvia.commands._conversation import (
+    StartFailed,
+    converse,
+    current_waiting_lines,
+    ready_start,
+)
 from jarvia.commands._dependencies import Dependencies
 from jarvia.commands._options import add_config_option
 from jarvia.ports import Listener, Speaker
@@ -39,6 +44,6 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
 def _listener_and_speaker(name: str) -> tuple[Listener, Speaker]:
     """The chat screen in a terminal. Plain lines when the input or the output is piped."""
     if sys.stdin.isatty() and sys.stdout.isatty():
-        screen = ChatScreen(name)
+        screen = ChatScreen(name, waiting_lines=current_waiting_lines)
         return screen, screen
     return LineListener(sys.stdin), PrintSpeaker()

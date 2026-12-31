@@ -7,7 +7,12 @@ import threading
 from typing import Protocol
 
 from jarvia.commands import EXIT_OK
-from jarvia.commands._conversation import StartFailed, converse, ready_start
+from jarvia.commands._conversation import (
+    StartFailed,
+    converse,
+    current_waiting_lines,
+    ready_start,
+)
 from jarvia.commands._dependencies import Dependencies
 from jarvia.commands._options import add_config_option
 from jarvia.commands._self_update import updating_by_itself
@@ -76,6 +81,7 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         converse_in,
         start_note=start.old_settings_note,
         on_ready=_report_healthy_start,
+        waiting_lines=current_waiting_lines,
     )
 
 

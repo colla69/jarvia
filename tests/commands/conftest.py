@@ -52,8 +52,9 @@ class FakeDesk:
         self.show_requests += 1
         return self.another_jarvia_runs
 
-    def run_desk(self, name, helper_folder, converse, *, start_note, on_ready):
+    def run_desk(self, name, helper_folder, converse, *, start_note, on_ready, waiting_lines):
         self.names_and_folders.append((name, helper_folder))
+        self.waiting_lines = waiting_lines
         self.start_notes.append(start_note)
         window = FakeDeskWindow(self.utterances)
         self.windows.append(window)
