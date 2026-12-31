@@ -5,7 +5,9 @@ description: Changes the volume, mutes, switches the audio output, opens apps an
 
 # Everyday abilities on Linux
 
-Use this skill only when the notes under "This machine" in `CLAUDE.md` say that the system is Linux with PipeWire. Otherwise say plainly that you cannot do that on this system yet, and stop.
+Use this skill only when the notes under "This machine" in `CLAUDE.md` say that the system is Linux with PipeWire. If the notes say Linux but do not name the sound system, run `wpctl status` once: if it lists the audio devices, the system has PipeWire.
+
+In every other case, say plainly that you cannot do that on this system yet, and stop.
 
 ## Rules
 
@@ -13,7 +15,7 @@ Use this skill only when the notes under "This machine" in `CLAUDE.md` say that 
 - If a name fits several apps or devices, name them and ask which one the owner means. Then stop and wait for the answer.
 - If a command fails or is refused, say so in one sentence with the reason. Never try another way to reach the same result.
 - Run each command by itself. Replace only the words in capitals, such as NAME, and the numbers of the volume.
-- Do not write these everyday actions into `logbook.md`.
+- Do not write these everyday actions into `logbook.md`. They are an exception to the logbook rule in `CLAUDE.md`.
 
 ## Volume
 
