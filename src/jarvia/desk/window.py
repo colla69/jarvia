@@ -18,7 +18,7 @@ class ConversationWindow(QWidget):
     owner sends a line, and `say` only sends a signal, so the Qt objects are touched only in
     the Qt main thread.
 
-    Closing the window or pressing Escape hides it. With `closing_quits`, closing ends Jarvia
+    Closing the window or pressing Escape hides it. With `closing_quits`, both end Jarvia
     instead, for a system without a tray, where nothing could open the window again.
 
     Example:
@@ -34,6 +34,7 @@ class ConversationWindow(QWidget):
 
     _jarvia_line_arrived = Signal(str)
     _owner_awaited = Signal()
+    _owner_line_taken = Signal()
     _brain_failure_arrived = Signal()
     _conversation_failure_arrived = Signal(str)
 
@@ -62,6 +63,7 @@ class ConversationWindow(QWidget):
 
         self._jarvia_line_arrived.connect(self._show_jarvia_line)
         self._owner_awaited.connect(self._wait_for_owner)
+        self._owner_line_taken.connect(self._show_thinking)
         self._brain_failure_arrived.connect(self._show_brain_failure)
         self._conversation_failure_arrived.connect(self._stop_taking_lines)
 
@@ -75,7 +77,10 @@ class ConversationWindow(QWidget):
 
     def next_utterance(self) -> str | None:
         self._owner_awaited.emit()
-        return self._sent_lines.get()
+        line = self._sent_lines.get()
+        if line is not None:
+            self._owner_line_taken.emit()
+        return line
 
     def say(self, text: str) -> None:
         self._jarvia_line_arrived.emit(text)
@@ -92,11 +97,14 @@ class ConversationWindow(QWidget):
         self._conversation_failure_arrived.emit(note)
 
     def send(self, text: str) -> None:
-        """Send a line as if the owner had typed it. Only in the Qt main thread."""
+        """Send a line as if the owner had typed it. Only in the Qt main thread.
+
+        A line sent during an answer waits, so the state changes only once the conversation
+        takes the line.
+        """
         if not self._takes_lines:
             return
         self._transcript.add_owner_line(text)
-        self._status.owner_sent()
         self._refresh()
         self._sent_lines.put(text)
 
@@ -128,7 +136,7 @@ class ConversationWindow(QWidget):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape:
-            self.hide()
+            self.close()
             return
         super().keyPressEvent(event)
 
@@ -153,6 +161,10 @@ class ConversationWindow(QWidget):
     def _wait_for_owner(self) -> None:
         self._transcript.close_block()
         self._status.owner_awaited()
+        self._refresh()
+
+    def _show_thinking(self) -> None:
+        self._status.owner_sent()
         self._refresh()
 
     def _show_brain_failure(self) -> None:

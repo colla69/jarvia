@@ -45,7 +45,7 @@ get a desktop notification, and the icon shows that there is something unread.
 
 The menu of the icon has `Open`, `What did I miss?`, `Open the helper folder` and `Quit`.
 Only `Quit` ends Jarvia. On a desktop without a system tray, the window stays open, and
-closing it ends Jarvia.
+closing it or pressing Escape ends Jarvia.
 
 On the first start, Jarvia creates its helper folder, `~/jarvia-helper`, and starts Claude
 Code there. The folder is a private git repository without a remote.

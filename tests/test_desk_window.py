@@ -103,6 +103,7 @@ def test_the_view_says_that_jarvia_thinks_until_the_answer_starts(window):
     window.show()
 
     type_and_press_enter(window, "How is the build?")
+    window.next_utterance()
 
     assert window.state == DeskState.THINKING
     assert window.shown_text.splitlines()[-1] == "Friday is thinking …"
@@ -111,6 +112,26 @@ def test_the_view_says_that_jarvia_thinks_until_the_answer_starts(window):
     wait_until(lambda: "It is done." in window.shown_text)
 
     assert "thinking" not in window.shown_text
+    assert window.state == DeskState.SPEAKING
+
+
+def test_a_line_sent_during_an_answer_makes_jarvia_think_once_it_is_taken(window):
+    window.show()
+    type_and_press_enter(window, "How is the build?")
+    window.next_utterance()
+    window.say("It is done.")
+
+    type_and_press_enter(window, "What did I miss?")
+
+    assert window.state == DeskState.SPEAKING
+
+    assert window.next_utterance() == "What did I miss?"
+
+    assert window.state == DeskState.THINKING
+    assert window.shown_text.splitlines()[-1] == "Friday is thinking …"
+
+    window.say("Nothing.")
+
     assert window.state == DeskState.SPEAKING
 
 
@@ -132,6 +153,17 @@ def test_without_a_tray_closing_the_window_quits(application):
     window.show()
 
     window.close()
+
+    assert quit_requests == [True]
+
+
+def test_without_a_tray_escape_quits(application):
+    window = ConversationWindow("Friday", closing_quits=True)
+    quit_requests = []
+    window.quit_requested.connect(lambda: quit_requests.append(True))
+    window.show()
+
+    QTest.keyClick(window, Qt.Key.Key_Escape)
 
     assert quit_requests == [True]
 
