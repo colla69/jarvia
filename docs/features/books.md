@@ -84,7 +84,7 @@ While no book is read or paused, only `read ...`, `read slower`, `read faster` a
 something else then. With a library, a request that starts with "read" always means a book.
 
 `chapter 3` means the chapter with that number in its title. If no title has the number, it
-means the third chapter of the book.
+means the third chapter of the book. Text without a title, such as a licence page, does not count.
 
 The reading pauses by itself when you say anything, and while Jarvia answers or gives a notice.
 It goes on three seconds after the answer or the notice.

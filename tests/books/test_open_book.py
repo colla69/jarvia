@@ -33,10 +33,9 @@ def test_a_chapter_number_means_the_number_in_the_heading_before_the_place_in_th
     assert [text.chapter_called(number) for number in (0, 1, 2, 3, 4)] == [None, 1, 2, 2, None]
 
 
-def test_text_before_the_first_title_does_not_take_the_number_of_a_chapter():
-    text = OpenBook(
-        made_up_book("Front", "", {"": ["A made-up licence."], "CHAPTER I": ["On we go."]})
-    )
+@pytest.mark.parametrize("title", ["CHAPTER I", "I.", "1", "One", "The Harbour"])
+def test_text_before_the_first_title_does_not_take_the_number_of_a_chapter(title):
+    text = OpenBook(made_up_book("Front", "", {"": ["A made-up licence."], title: ["On we go."]}))
 
     assert text.heading_at(0) == "Untitled part"
     assert text.chapter_called(1) == 1

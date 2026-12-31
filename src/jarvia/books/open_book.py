@@ -9,6 +9,7 @@ from jarvia.books.numbers import number_in
 from jarvia.books.sentences import sentences_in
 
 WORDS_PER_MINUTE = 150
+_UNTITLED_PART = "Untitled part"
 
 
 class OpenBook:
@@ -33,7 +34,7 @@ class OpenBook:
         has_titles = any(chapter.title for chapter in chapters)
         for number, chapter in enumerate(chapters, start=1):
             # Beside real titles, a made-up "Chapter 1" for a licence page would hide the real one.
-            name_without_title = "Untitled part" if has_titles else f"Chapter {number}"
+            name_without_title = _UNTITLED_PART if has_titles else f"Chapter {number}"
             self._add_chapter(chapter, chapter.title or name_without_title)
         if not self._sentences:
             raise UnreadableBook("the book holds no text")
@@ -67,10 +68,12 @@ class OpenBook:
         A prologue would otherwise turn "chapter 3" into the second chapter.
         """
         for chapter, heading in enumerate(self._headings):
-            words = re.findall(r"\w+", heading)
-            if len(words) > 1 and words[0].lower() == "chapter" and number_in(words[1]) == number:
+            if _number_of_chapter(heading) == number:
                 return chapter
-        return number - 1 if 1 <= number <= self.chapter_count else None
+        chapters = [
+            chapter for chapter, heading in enumerate(self._headings) if heading != _UNTITLED_PART
+        ]
+        return chapters[number - 1] if 1 <= number <= len(chapters) else None
 
     def start_of_paragraph_before(self, position: int) -> int:
         current_paragraph = bisect_right(self._paragraph_starts, position) - 1
@@ -119,3 +122,13 @@ class OpenBook:
 
 def minutes_to_read(text: str) -> float:
     return len(text.split()) / WORDS_PER_MINUTE
+
+
+def _number_of_chapter(heading: str) -> int | None:
+    """The number in a heading such as "Chapter 3: Home", "III." or "Three"."""
+    words = re.findall(r"\w+", heading)
+    if len(words) == 1:
+        return number_in(words[0])
+    if len(words) > 1 and words[0].lower() == "chapter":
+        return number_in(words[1])
+    return None
