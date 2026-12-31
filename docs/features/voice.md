@@ -42,6 +42,24 @@ and how long hearing took. The time runs from the end of your utterance to the t
 `jarvia voice devices` lists the sound inputs and outputs by name. Use a name from this list
 for `ears.device` or `mouth.device`.
 
+## Jarvia's own microphone and output on Linux
+
+On Linux, PortAudio names only a few devices, such as `pulse` and `default`, so a USB or
+Bluetooth microphone is not in its list. `jarvia voice devices` therefore also lists the inputs
+and outputs of the sound system, PipeWire or PulseAudio, each with `system:` in front. Put such
+a name into `ears.device` or `mouth.device`:
+
+```toml
+[ears]
+device = "system:alsa_input.usb-Example_Mic.mono-fallback"
+```
+
+Only Jarvia's own streams move. Jarvia never changes the system default, the mode of a device
+or the sound of another program.
+
+A Bluetooth headset gives good sound only while nobody uses its microphone. A microphone of
+another device keeps the headset in its good mode.
+
 ## Not built yet
 
 Interrupting Jarvia with other words, the headset's call button, a wake word and speaker

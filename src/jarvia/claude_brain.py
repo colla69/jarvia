@@ -20,6 +20,7 @@ from typing import IO, Self
 
 from jarvia.character import character_prompt
 from jarvia.sentences import split_into_sentences
+from jarvia.voice.system_devices import VARIABLES_FOR_JARVIA_ONLY
 
 CLOSE_TIMEOUT_SECONDS = 5
 STDERR_LINES_TO_REPORT = 10
@@ -290,13 +291,14 @@ class _OutputReader:
         self._arrivals.put(_TurnEnd(result_message))
 
 
-def environment_without_credentials() -> dict[str, str]:
-    """The environment of Jarvia without the variables that would replace the owner's login."""
-    return {name: value for name, value in os.environ.items() if name not in _CREDENTIAL_VARIABLES}
+def environment_for_child_programs() -> dict[str, str]:
+    """The environment of Jarvia without the owner's credentials and Jarvia's own sound devices."""
+    left_out = (*_CREDENTIAL_VARIABLES, *VARIABLES_FOR_JARVIA_ONLY)
+    return {name: value for name, value in os.environ.items() if name not in left_out}
 
 
 def _child_environment() -> dict[str, str]:
-    environment = environment_without_credentials()
+    environment = environment_for_child_programs()
     environment["PATH"] = _path_with_own_commands_first(environment.get("PATH", os.defpath))
     return environment
 

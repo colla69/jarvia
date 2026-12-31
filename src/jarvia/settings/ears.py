@@ -12,6 +12,7 @@ SECTION = "ears"
 EXAMPLE = f"""\
 [ears]
 # The name of the microphone, or a part of it. Empty means the default one of the system.
+# On Linux, a name from `jarvia voice devices` that starts with "system:" moves only Jarvia.
 device = ""
 # After this many seconds of silence, Jarvia takes what you said as finished.
 pause_seconds = {DEFAULT_PAUSE_SECONDS}

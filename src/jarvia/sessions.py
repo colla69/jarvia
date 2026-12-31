@@ -11,7 +11,7 @@ import signal
 import subprocess
 from pathlib import Path
 
-from jarvia.claude_brain import environment_without_credentials
+from jarvia.claude_brain import environment_for_child_programs
 
 PROJECTS_FILE_NAME = "projects.txt"
 SESSIONS_FOLDER_NAME = "sessions"
@@ -86,7 +86,7 @@ def open_session(name: str, helper_folder: Path, command: str) -> str:
         process = subprocess.Popen(
             [command, "remote-control", "--name", project.name],
             cwd=project,
-            env=environment_without_credentials(),
+            env=environment_for_child_programs(),
             stdin=subprocess.DEVNULL,
             stdout=log,
             stderr=log,

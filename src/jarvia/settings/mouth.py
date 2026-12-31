@@ -13,6 +13,7 @@ voice = "{DEFAULT_VOICE}"
 # How fast Jarvia speaks. 1.0 is the voice's own speed, a higher number is faster.
 speed = {DEFAULT_SPEED}
 # The name of the sound output. Empty means the system default.
+# On Linux, a name from `jarvia voice devices` that starts with "system:" moves only Jarvia.
 device = ""
 """
 
