@@ -60,10 +60,11 @@ def _test_the_voice(arguments: argparse.Namespace) -> int:
     from jarvia.voice.voice_parts import VoicePartFailed, build_voice_parts
 
     try:
-        config = ready_start(arguments.config).config
+        start = ready_start(arguments.config)
     except StartFailed as failure:
         print(failure.message, end="", file=sys.stderr)
         return failure.exit_code
+    config = start.config
     utterance_ended_at = time.monotonic()
 
     def note_the_end() -> None:
