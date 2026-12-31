@@ -6,11 +6,11 @@ import onnxruntime
 from jarvia.voice.audio_source import SAMPLE_RATE, Sound
 from jarvia.voice.model_files import fetch_model_file
 
-MODEL_NAME = "silero-vad-6.3.onnx"
+MODEL_NAME = "silero-vad-6.0.onnx"
 MODEL_URL = (
-    "https://github.com/snakers4/silero-vad/raw/refs/tags/v6.3/src/silero_vad/data/silero_vad.onnx"
+    "https://raw.githubusercontent.com/snakers4/silero-vad/v6.0/src/silero_vad/data/silero_vad.onnx"
 )
-MODEL_SHA256 = "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
+MODEL_SHA256 = "597d30b3ec076608d059477bb14cfeffdf951bf5cae370d38f65d33bbfe82004"
 
 # The model hears each frame together with the end of the frame before it.
 _CONTEXT_SAMPLES = 64
