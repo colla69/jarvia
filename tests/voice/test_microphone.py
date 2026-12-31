@@ -17,10 +17,11 @@ class FakeSoundLibrary:
 
     PortAudioError = FakePortAudioError
 
-    def __init__(self, frames=(), device_error=None, start_error=None):
+    def __init__(self, frames=(), device_error=None, start_error=None, refused_rates=()):
         self._frames = frames
         self._device_error = device_error
         self._start_error = start_error
+        self._refused_rates = refused_rates
         self.stream_options = None
         self.is_closed = False
 
@@ -31,6 +32,8 @@ class FakeSoundLibrary:
         return {"name": device or "Default headset"}
 
     def InputStream(self, callback, **options):  # noqa: N802
+        if options["samplerate"] in self._refused_rates:
+            raise self.PortAudioError("Invalid sample rate")
         self.stream_options = options
 
         def start():
@@ -88,6 +91,18 @@ def test_opens_the_device_from_the_settings(install):
     assert library.stream_options["device"] == "Headset"
 
 
+def test_a_device_that_refuses_16_khz_is_recorded_at_48_khz_and_converted(install):
+    recorded = np.tile(np.array([10, 20, 60], dtype=np.int16), FRAME_SAMPLES)
+    library = install(frames=[recorded], refused_rates=(16_000,))
+
+    frame = next(Microphone("Headset").frames())
+
+    np.testing.assert_array_equal(frame, _frame(30))
+    assert frame.dtype == np.int16
+    assert library.stream_options["samplerate"] == 48_000
+    assert library.stream_options["blocksize"] == 3 * FRAME_SAMPLES
+
+
 def test_a_microphone_that_disappears_is_one_error_with_its_name(install):
     library = install(frames=[_frame(1)])
     frames = Microphone(longest_wait_seconds=0.01).frames()
@@ -104,7 +119,8 @@ def test_a_microphone_that_disappears_is_one_error_with_its_name(install):
     [
         {"device_error": ValueError("No input device matching")},
         {"device_error": FakePortAudioError("Error querying device -1")},
-        {"start_error": FakePortAudioError("Invalid sample rate")},
+        {"refused_rates": (16_000, 48_000)},
+        {"start_error": FakePortAudioError("Device unavailable")},
     ],
 )
 def test_a_device_that_cannot_be_opened_is_an_error_with_its_name(install, behaviour):

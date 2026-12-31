@@ -35,12 +35,14 @@ pause_seconds = 0.8
   the first sound of a word is not lost.
 - It ends after `pause_seconds` of silence.
 - Jarvia drops an utterance with less than 0.3 seconds of speech, such as a cough.
-- Jarvia cuts an utterance at 60 seconds. What you say after that starts the next one.
+- Jarvia cuts an utterance at 60 seconds. What you say after that starts the next one,
+  which also needs 0.3 seconds of speech.
 
 ## When something is wrong
 
 - **The microphone is muted:** Jarvia hears silence and waits.
 - **The microphone disappears:** after 5 seconds without any sound data, the ears stop with one
   error that names the microphone.
-- **The microphone cannot be opened:** the error names it. If a device refuses the sample rate of
-  16 kHz, leave `device` empty. The sound system then converts the sound.
+- **The microphone cannot be opened:** the error names it. Jarvia records at 16 kHz, or else at 48 kHz.
+  If a device refuses both, leave `device` empty and choose the microphone as the default one of
+  the system. The sound system then converts the sound.
