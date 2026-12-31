@@ -57,8 +57,9 @@ class TerminalStream(io.StringIO):
 class FakeChatScreen:
     created_with_names: list[str] = []
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, *, waiting_lines) -> None:
         FakeChatScreen.created_with_names.append(name)
+        self.waiting_lines = waiting_lines
         self.said: list[str] = []
 
     def next_utterance(self) -> str | None:

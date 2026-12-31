@@ -14,8 +14,35 @@ description: Names the running Claude Code sessions, sends them messages, and op
 
 1. Call the `ListAgents` tool and find the session by the name that the owner said.
 2. If no name fits, or if several names fit, say which sessions exist and ask which one the owner means. Then stop. Never guess a session.
-3. Send the message to that session with the `SendMessage` tool.
-4. If the tool reports an error, say that the message was not sent, and why. Otherwise say that it is sent.
+3. Send the message to that session with the `SendMessage` tool. If the tool offers to notify you when the session goes idle, ask for it.
+4. If the tool reports an error, say that the message was not sent, and why. Then stop.
+5. If the owner expects a reply, because the message is a question or a job whose result the owner wants, run this command with the session's name in place of NAME:
+
+   ```bash
+   jarvia wait start NAME
+   ```
+
+6. Say that the message is sent.
+
+## When a reply from a session arrives
+
+1. Run `jarvia wait end NAME`, with the session's name in place of NAME.
+2. Say the reply in one or two sentences.
+
+## When Claude Code reports that a session held or refused the message, waits for an approval, went idle or ended without a reply
+
+1. Say so at once, in one sentence.
+2. If the session waits for an approval, the wait goes on. Otherwise run `jarvia wait end NAME`, with the session's name in place of NAME.
+
+Report only what Claude Code tells you. Do not look into another session to find out its state.
+
+## When the owner answers the question whether to keep waiting
+
+Jarvia asks this question itself, such as "No answer from alpha after 15 minutes. Shall I keep waiting?". You do not see the question in the conversation.
+
+1. If the owner gives a short answer, such as "yes" or "no", that fits nothing you said, read the last lines of `notices.log` in the helper folder. Find the last line that asks whether to keep waiting, and take the session's name from it. If there is no such line, ask the owner what the answer is about.
+2. If the owner says yes, run `jarvia wait start NAME` again, with the session's name in place of NAME.
+3. If the owner says anything else, run `jarvia wait end NAME`, and say that you stopped waiting.
 
 ## When the owner wants to open a session in a project
 

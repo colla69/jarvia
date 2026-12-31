@@ -1,6 +1,7 @@
 """A chat in a terminal, with a block for each speaker and the owner's prompt at the bottom."""
 
 import threading
+from collections.abc import Callable
 
 from prompt_toolkit import PromptSession, print_formatted_text
 from prompt_toolkit.formatted_text import FormattedText
@@ -11,8 +12,14 @@ from prompt_toolkit.styles import Style
 
 OWNER_NAME = "You"
 
-# Only the names are coloured. The texts keep the terminal's default colour.
-CHAT_STYLE = Style.from_dict({"owner": "ansicyan bold", "jarvia": "ansimagenta bold"})
+# Only the names are coloured. The texts keep the terminal's default colour. The toolbar is
+# not shown in reverse, so without a wait it is an empty line and not a bar.
+CHAT_STYLE = Style.from_dict(
+    {"owner": "ansicyan bold", "jarvia": "ansimagenta bold", "bottom-toolbar": "noreverse"}
+)
+
+# The waiting lines change by the minute, so a new drawing every few seconds is enough.
+WAITING_LINES_REFRESH_SECONDS = 5
 
 
 class ChatScreen:
@@ -30,11 +37,21 @@ class ChatScreen:
     """
 
     def __init__(
-        self, name: str, *, input: Input | None = None, output: Output | None = None
+        self,
+        name: str,
+        *,
+        input: Input | None = None,
+        output: Output | None = None,
+        waiting_lines: Callable[[], list[str]] | None = None,
     ) -> None:
+        """`waiting_lines` gives the lines below the prompt, such as `Waiting for alpha, 3 min`."""
         self._name = name
         self._session: PromptSession[str] = PromptSession(
-            input=input, output=output, style=CHAT_STYLE
+            input=input,
+            output=output,
+            style=CHAT_STYLE,
+            bottom_toolbar=None if waiting_lines is None else lambda: "\n".join(waiting_lines()),
+            refresh_interval=0 if waiting_lines is None else WAITING_LINES_REFRESH_SECONDS,
         )
         self._state_lock = threading.Lock()
         self._prompt_is_waiting = False
