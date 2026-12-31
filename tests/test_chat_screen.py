@@ -77,9 +77,7 @@ def test_puts_the_name_before_each_line_and_no_empty_line_inside_an_answer(
     )
 
 
-def test_puts_one_empty_line_between_an_answer_and_the_next_prompt(
-    screen, keyboard, screen_output
-):
+def test_puts_one_empty_line_between_an_answer_and_the_next_prompt(screen, keyboard, screen_output):
     keyboard.send_text("hello\n")
     screen.next_utterance()
     screen.say("Good evening.")
