@@ -85,6 +85,10 @@ def test_the_reasons_tell_the_helper_what_to_do():
         "cat >> logbook.md <<'EOF'\n- Set the owner's volume; see .env\nEOF",
         "du -sh ~/.*",
         "ls /etc/apt/keyrings",
+        "jarvia book list",
+        "jarvia book list --author made up",
+        "jarvia book find made up",
+        "jarvia book chapters made up",
     ],
 )
 def test_everything_else_is_free(command, judge_bash):

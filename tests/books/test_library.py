@@ -1,0 +1,122 @@
+import json
+import logging
+import os
+
+import pytest
+
+from jarvia.books import library as library_module
+from jarvia.books.library import Library
+
+from .conftest import Page
+
+
+@pytest.fixture
+def folder(tmp_path):
+    books = tmp_path / "Books"
+    (books / "deep" / "deeper").mkdir(parents=True)
+    return books
+
+
+@pytest.fixture
+def index_path(tmp_path):
+    return tmp_path / "helper" / "library-index.json"
+
+
+def write_epub(made_up_epub, path, title, author):
+    made_up_epub(title=title, author=author, pages=[Page("a.xhtml", "<p>Text.</p>")]).write(path)
+
+
+def test_the_library_is_every_epub_and_text_file_at_any_depth(folder, index_path, made_up_epub):
+    write_epub(made_up_epub, folder / "deep" / "deeper" / "voyage.EPUB", "Voyage", "Ada Example")
+    (folder / "Notes On Things.txt").write_text("Some notes.")
+    (folder / "cover.jpg").write_bytes(b"\xff\xd8")
+    (folder / "deep" / "book.pdf").write_bytes(b"%PDF")
+
+    books = Library.scan(folder, index_path).books
+
+    assert sorted(book.title for book in books) == ["Notes On Things", "Voyage"]
+
+
+def test_a_book_opens_only_when_its_chapters_are_needed(folder, index_path):
+    (folder / "tale.txt").write_text("Chapter 1\n\nOnce.\n")
+    (book,) = Library.scan(folder, index_path).books
+    (folder / "tale.txt").write_text("Chapter 1\n\nTwice.\n")
+
+    assert book.chapters()[0].sentences() == ["Twice."]
+
+
+def test_an_unreadable_file_is_named_in_the_log_and_skipped(folder, index_path, caplog):
+    (folder / "broken.epub").write_text("not a zip")
+    (folder / "fine.txt").write_text("Fine.")
+
+    with caplog.at_level(logging.WARNING):
+        books = Library.scan(folder, index_path).books
+
+    assert [book.title for book in books] == ["fine"]
+    assert "broken.epub" in caplog.text
+
+
+def test_the_index_is_kept_and_only_changed_files_are_read_again(
+    folder, index_path, made_up_epub, monkeypatch
+):
+    write_epub(made_up_epub, folder / "one.epub", "First Title", "Ada Example")
+    write_epub(made_up_epub, folder / "two.epub", "Second Title", "Bea Sample")
+    Library.scan(folder, index_path)
+    index = json.loads(index_path.read_text())
+    assert sorted(entry["title"] for entry in index["books"]) == ["First Title", "Second Title"]
+
+    write_epub(made_up_epub, folder / "two.epub", "Changed Title", "Bea Sample")
+    # Make sure the change time differs, even on a file system with a coarse clock.
+    os.utime(folder / "two.epub", ns=(1, 1))
+    (folder / "one.epub").rename(folder / "deep" / "one.epub")
+    read_paths = []
+    real_details = library_module.details_of
+
+    def counting_details(path, book_format):
+        read_paths.append(path.name)
+        return real_details(path, book_format)
+
+    monkeypatch.setattr(library_module, "details_of", counting_details)
+    books = Library.scan(folder, index_path).books
+
+    assert sorted(book.title for book in books) == ["Changed Title", "First Title"]
+    assert sorted(read_paths) == ["one.epub", "two.epub"]
+
+    read_paths.clear()
+    Library.scan(folder, index_path)
+    assert read_paths == []
+
+
+def test_a_broken_index_is_built_again(folder, index_path):
+    (folder / "tale.txt").write_text("x")
+    index_path.parent.mkdir()
+    index_path.write_text("{not json")
+
+    assert [book.title for book in Library.scan(folder, index_path).books] == ["tale"]
+
+
+@pytest.fixture
+def shelf(folder, index_path, made_up_epub):
+    for name, title, author in [
+        ("a.epub", "Night Sea", "Zoë Écrivain"),
+        ("b.epub", "The Deep Night", "Ada Example"),
+        ("c.epub", "Morning", "Ada Example"),
+        ("d.epub", "Nightfall", "Bea Sample"),
+    ]:
+        write_epub(made_up_epub, folder / name, title, author)
+    return Library.scan(folder, index_path)
+
+
+def test_find_ignores_case_and_accents_and_ranks_titles_that_start_with_the_words_first(shelf):
+    assert [book.title for book in shelf.find("NIGHT")] == [
+        "Night Sea",
+        "Nightfall",
+        "The Deep Night",
+    ]
+    assert [book.title for book in shelf.find("zoe ecrivain")] == ["Night Sea"]
+    assert [book.title for book in shelf.find("example morning")] == ["Morning"]
+    assert shelf.find("nothing like this") == []
+
+
+def test_books_by_an_author(shelf):
+    assert [book.title for book in shelf.by_author("ada")] == ["Morning", "The Deep Night"]

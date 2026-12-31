@@ -1,0 +1,181 @@
+"""The owner's library: every book file under one folder, at any depth.
+
+Reading the title and author of thousands of books takes a while, so the list is kept in an
+index file with the size and the change time of each file. A scan reads only the files that are
+new or changed since then.
+"""
+
+import json
+import logging
+import os
+import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
+
+from jarvia.books.book import Book, BookDetails, BookFormat, UnreadableBook
+from jarvia.books.epub import EpubFormat
+from jarvia.books.plain_text import PlainTextFormat
+
+logger = logging.getLogger(__name__)
+
+INDEX_NAME = "library-index.json"
+BOOK_FORMATS: tuple[BookFormat, ...] = (EpubFormat(), PlainTextFormat())
+
+# A newer Jarvia that stores other things in the index raises this, and the index is rebuilt.
+_INDEX_VERSION = 1
+
+
+@dataclass(frozen=True)
+class Library:
+    books: tuple[Book, ...]
+    """In the order of their paths."""
+
+    @classmethod
+    def scan(
+        cls, folder: Path, index_path: Path, formats: tuple[BookFormat, ...] = BOOK_FORMATS
+    ) -> "Library":
+        """Find the books under `folder`, and keep the index at `index_path` up to date."""
+        formats_by_suffix = {book_format.suffix: book_format for book_format in formats}
+        old_entries = _read_index(index_path, folder)
+        entries = {}
+        for path in _book_files(folder, formats_by_suffix):
+            relative_path = path.relative_to(folder).as_posix()
+            entry = _entry(path, old_entries.get(relative_path), formats_by_suffix)
+            if entry is not None:
+                entries[relative_path] = entry
+        if entries != old_entries:
+            _write_index(index_path, folder, entries)
+        books = tuple(
+            Book(
+                path=folder / relative_path,
+                title=entry["title"],
+                author=entry["author"],
+                book_format=formats_by_suffix[Path(relative_path).suffix.lower()],
+            )
+            for relative_path, entry in sorted(entries.items())
+            if entry["is_readable"]
+        )
+        return cls(books)
+
+    def find(self, words: str) -> list[Book]:
+        """The books whose title and author hold all the words. A title that starts so is first."""
+        query = _normalized(words)
+        if not query:
+            return []
+        matches = [
+            book
+            for book in self.books
+            if _has_all_words(_normalized(f"{book.title} {book.author}"), query)
+        ]
+        return sorted(
+            matches,
+            key=lambda book: (not _normalized(book.title).startswith(query), _sort_key(book)),
+        )
+
+    def by_author(self, words: str) -> list[Book]:
+        query = _normalized(words)
+        matches = [book for book in self.books if _has_all_words(_normalized(book.author), query)]
+        return sorted(matches, key=_sort_key)
+
+
+def details_of(path: Path, book_format: BookFormat) -> BookDetails:
+    return book_format.read_details(path)
+
+
+def _book_files(folder: Path, formats_by_suffix: dict[str, BookFormat]) -> list[Path]:
+    paths = []
+    for parent, folder_names, file_names in os.walk(folder, onerror=_log_unreadable_folder):
+        # Hidden files, such as the "._" copies that macOS leaves on a USB stick, are no books.
+        folder_names[:] = [name for name in folder_names if not name.startswith(".")]
+        paths.extend(
+            Path(parent) / name
+            for name in file_names
+            if not name.startswith(".") and Path(name).suffix.lower() in formats_by_suffix
+        )
+    return paths
+
+
+def _log_unreadable_folder(error: OSError) -> None:
+    logger.warning("Skipped the folder %s: %s", error.filename, error.strerror)
+
+
+def _entry(
+    path: Path, old_entry: dict | None, formats_by_suffix: dict[str, BookFormat]
+) -> dict | None:
+    """The entry of the index for one file, read again only if the file changed."""
+    try:
+        status = path.stat()
+    except OSError as error:
+        logger.warning("Skipped the book %s: %s", path, error.strerror)
+        return None
+    is_unchanged = (
+        old_entry is not None
+        and old_entry["size"] == status.st_size
+        and old_entry["modified"] == status.st_mtime_ns
+    )
+    if is_unchanged:
+        return old_entry
+    entry = {"size": status.st_size, "modified": status.st_mtime_ns}
+    try:
+        details = details_of(path, formats_by_suffix[path.suffix.lower()])
+    except UnreadableBook as error:
+        # Kept in the index, so the next scan does not try the same broken file again.
+        logger.warning("Skipped the book %s: %s", path, error)
+        return {**entry, "is_readable": False, "title": "", "author": ""}
+    return {**entry, "is_readable": True, "title": details.title, "author": details.author}
+
+
+def _read_index(index_path: Path, folder: Path) -> dict[str, dict]:
+    try:
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+        if index["version"] != _INDEX_VERSION or index["folder"] != str(folder):
+            return {}
+        return {entry["path"]: _checked_entry(entry) for entry in index["books"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        # Without a usable index, the scan reads every book once more.
+        return {}
+
+
+def _checked_entry(entry: dict) -> dict:
+    checked = {
+        "size": entry["size"],
+        "modified": entry["modified"],
+        "is_readable": entry["is_readable"],
+        "title": entry["title"],
+        "author": entry["author"],
+    }
+    if not all(isinstance(checked[key], str) for key in ("title", "author")):
+        raise TypeError("the title and the author of a book are texts")
+    return checked
+
+
+def _write_index(index_path: Path, folder: Path, entries: dict[str, dict]) -> None:
+    index = {
+        "version": _INDEX_VERSION,
+        "folder": str(folder),
+        "books": [{"path": path, **entry} for path, entry in sorted(entries.items())],
+    }
+    unfinished_path = index_path.with_name(index_path.name + ".new")
+    try:
+        index_path.parent.mkdir(parents=True, exist_ok=True)
+        unfinished_path.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
+        # The rename replaces the old index at once, so a crash never leaves half an index.
+        os.replace(unfinished_path, index_path)
+    except OSError as error:
+        logger.warning("Could not keep the library index %s: %s", index_path, error.strerror)
+
+
+def _normalized(text: str) -> str:
+    """Lower case without accents, with every mark between words made a space."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    without_accents = "".join(char for char in decomposed if not unicodedata.combining(char))
+    letters = "".join(char if char.isalnum() else " " for char in without_accents.casefold())
+    return " ".join(letters.split())
+
+
+def _has_all_words(text: str, query: str) -> bool:
+    return all(word in text for word in query.split())
+
+
+def _sort_key(book: Book) -> str:
+    return _normalized(book.title)
