@@ -2,10 +2,11 @@
 
 import time
 
-from PySide6.QtCore import QPointF, Qt, QTimer
+from PySide6.QtCore import QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QHideEvent,
+    QMouseEvent,
     QPainter,
     QPaintEvent,
     QPen,
@@ -30,7 +31,7 @@ class OrbWidget(QWidget):
     """A filled circle with a soft glow and one ring, painted from `orb_look`.
 
     The orb repaints itself about thirty times a second, but only while it is visible and its
-    state moves. Only in the Qt main thread.
+    state moves. A click sends `clicked`. Only in the Qt main thread.
 
     Example:
         orb = OrbWidget()
@@ -38,10 +39,13 @@ class OrbWidget(QWidget):
         orb.show_level(0.5)
     """
 
+    clicked = Signal()
+
     def __init__(self) -> None:
         super().__init__()
         self._state = DeskState.IDLE
         self._level = 0.0
+        self._size_share = 1.0
         self.setMinimumSize(SMALLEST_SIZE_PIXELS, SMALLEST_SIZE_PIXELS)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._frame_timer = QTimer(self)
@@ -66,6 +70,21 @@ class OrbWidget(QWidget):
         """Show the loudness of the microphone, from 0.0 to 1.0."""
         self._level = level
 
+    @property
+    def size_share(self) -> float:
+        return self._size_share
+
+    def show_size_share(self, share: float) -> None:
+        """Paint the orb at this share of its full size, such as 0.5 for half."""
+        self._size_share = share
+        self.update()
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+            return
+        super().mousePressEvent(event)
+
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         self._run_the_timer_only_when_needed()
@@ -79,7 +98,7 @@ class OrbWidget(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         centre = QPointF(self.width() / 2, self.height() / 2)
-        orb_radius = min(self.width(), self.height()) * ORB_RADIUS_SHARE
+        orb_radius = min(self.width(), self.height()) * ORB_RADIUS_SHARE * self._size_share
         _paint_glow(painter, centre, orb_radius, look)
         _paint_orb(painter, centre, orb_radius, look)
         _paint_ring(painter, centre, orb_radius, look)

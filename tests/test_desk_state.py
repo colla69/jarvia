@@ -145,3 +145,11 @@ def test_a_long_notification_is_cut_to_200_characters():
 
     assert len(text) == 200
     assert text.endswith("…")
+
+
+def test_a_line_to_a_connected_session_names_the_session():
+    transcript = Transcript("Friday")
+
+    transcript.add_owner_line("Run the tests.", "alpha")
+
+    assert transcript.lines == ["You to alpha: Run the tests."]

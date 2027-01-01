@@ -39,7 +39,8 @@ class SessionCards(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.setFixedWidth(COLUMN_WIDTH)
-        self._card_names: list[str] = []
+        self._cards: list[Card] = []
+        self._connected_name: str | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(plain_label("columnTitle", COLUMN_TITLE))
@@ -51,7 +52,13 @@ class SessionCards(QWidget):
 
     @property
     def shown_card_names(self) -> list[str]:
-        return list(self._card_names)
+        return [card.session_name for card in self._cards]
+
+    @property
+    def connected_card_name(self) -> str | None:
+        """The name on the card with the teal border, or None when no card has it."""
+        names = self.shown_card_names
+        return self._connected_name if self._connected_name in names else None
 
     @property
     def shows_empty_line(self) -> bool:
@@ -61,17 +68,29 @@ class SessionCards(QWidget):
         remove_all_widgets(self._card_list)
         now = time.time()
         for card in cards:
-            self._card_list.addWidget(_SessionCard(card, now, self.session_chosen.emit))
-        self._card_names = [card.session_name for card in cards]
+            is_connected = card.session_name == self._connected_name
+            self._card_list.addWidget(
+                _SessionCard(card, now, is_connected, self.session_chosen.emit)
+            )
+        self._cards = list(cards)
         self._empty_line.setVisible(not cards)
+
+    def show_connected(self, session_name: str | None) -> None:
+        """Give the card of this session a teal border. None takes the border away."""
+        self._connected_name = session_name
+        self.show_cards(self._cards)
 
 
 class _SessionCard(QFrame):
-    def __init__(self, card: Card, now: float, on_click: Callable[[str], None]) -> None:
+    def __init__(
+        self, card: Card, now: float, is_connected: bool, on_click: Callable[[str], None]
+    ) -> None:
         super().__init__()
         self.setObjectName("sessionCard")
-        # The style sheet gives a card that asks an amber border.
+        # The style sheet gives a card that asks an amber border, and the connected one a teal
+        # border, which wins.
         self.setProperty("asks", card.state == CardState.ASKS)
+        self.setProperty("connected", is_connected)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._session_name = card.session_name
         self._on_click = on_click

@@ -59,7 +59,7 @@ def find_project(name: str, helper_folder: Path) -> Path:
     projects = _projects(helper_folder)
     if not projects:
         raise NoProjectFolders()
-    matches = [project for project in projects if _same_name(project.name, name)]
+    matches = [project for project in projects if same_name(project.name, name)]
     if len(matches) == 1:
         return matches[0]
     if matches:
@@ -121,7 +121,7 @@ def running_sessions(helper_folder: Path) -> list[str]:
 def stop_session(name: str, helper_folder: Path) -> str:
     """End the running session that fits `name`, and return its name."""
     running = running_sessions(helper_folder)
-    matches = [session for session in running if _same_name(session, name)]
+    matches = [session for session in running if same_name(session, name)]
     if len(matches) != 1:
         names = ", ".join(running) or "none"
         raise UnknownSession(f"No session that I started is called {name}. Running: {names}.")
@@ -176,7 +176,8 @@ def _project_parent_folders(helper_folder: Path) -> list[Path]:
     return [Path(os.path.expanduser(line)) for line in lines if line and not line.startswith("#")]
 
 
-def _same_name(folder_name: str, spoken_name: str) -> bool:
+def same_name(folder_name: str, spoken_name: str) -> bool:
+    """Whether a spoken name means this name, ignoring case, spaces, dashes and underscores."""
     return _comparable(folder_name) == _comparable(spoken_name)
 
 

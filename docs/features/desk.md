@@ -64,7 +64,8 @@ line:
 | done | green | `done` |
 | idle | grey | nothing |
 
-Without a session, the column says `No sessions yet.` A click on a card does nothing yet.
+Without a session, the column says `No sessions yet.` A click on a card connects you to that
+session; [the connection](connection.md) says what happens then.
 
 **Right: `WHAT HAPPENED`.** The last 8 things that Jarvia said unasked, the newest on top, each
 with its time, such as `14:07 alpha is done.` A long one is cut after two lines.
@@ -125,7 +126,6 @@ users on one machine each have their own Jarvia.
 - It cannot run twice for the same user, not even with another `--config`.
 - If an answer takes longer than 10 seconds after `Quit`, a `claude` process can be left
   behind.
-- A click on a session card does nothing yet.
 - Only the first session that asks shows its question. The answers are only `yes` and `no`; for
   any other answer, type it.
 - The columns show only what the helper put on the board. A session that the helper does not
