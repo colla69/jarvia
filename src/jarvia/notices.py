@@ -30,25 +30,44 @@ class SeveralSources:
         notice = source.next_notice(timeout=0.2)
     """
 
-    def __init__(self, sources: Sequence[NoticeSource], log_path: Path) -> None:
+    def __init__(
+        self,
+        sources: Sequence[NoticeSource],
+        log_path: Path,
+        record: Callable[[NoticeSource, str], None] | None = None,
+    ) -> None:
+        """`record` gets each notice with the source that gave it, to file it in a thread."""
         self._sources_by_turn = deque(sources)
         self._log_path = log_path
+        self._record = record
         self._failing_sources: list[NoticeSource] = []
 
     def next_notice(self, timeout: float) -> str | None:
-        notice = look_until(timeout, self._ask_each_source)
-        if notice is not None:
-            self._add_to_log(notice)
+        found = look_until(timeout, self._ask_each_source)
+        if found is None:
+            return None
+        source, notice = found
+        self._add_to_log(notice)
+        self._record_notice(source, notice)
         return notice
 
-    def _ask_each_source(self) -> str | None:
+    def _ask_each_source(self) -> tuple[NoticeSource, str] | None:
         for _ in range(len(self._sources_by_turn)):
             source = self._sources_by_turn[0]
             self._sources_by_turn.rotate(-1)
             notice = self._ask(source)
             if notice is not None:
-                return notice
+                return source, notice
         return None
+
+    def _record_notice(self, source: NoticeSource, notice: str) -> None:
+        if self._record is None:
+            return
+        try:
+            self._record(source, notice)
+        except Exception:
+            # The notice is still said, and it stays in the log.
+            logger.exception("notice_not_recorded")
 
     def _ask(self, source: NoticeSource) -> str | None:
         try:
@@ -137,7 +156,7 @@ def on_one_line(text: str) -> str:
     return " ".join(text.split())
 
 
-def look_until(timeout: float, look: Callable[[], str | None]) -> str | None:
+def look_until[Found](timeout: float, look: Callable[[], Found | None]) -> Found | None:
     """Look again and again until there is a notice or the time is up."""
     deadline = time.monotonic() + timeout
     while True:
