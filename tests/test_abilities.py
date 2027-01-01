@@ -125,8 +125,8 @@ def test_a_new_helper_may_run_every_command_of_a_skill(skill_file, tmp_path):
         'gh issue create --repo OWNER/NAME --title "TITLE" --body-file new-issue.md'
         " --label agent-ready --label enhancement",
         'gh issue create --repo OWNER/NAME --title "TITLE" --body-file new-issue.md',
-        "jarvia settings set watch.repositories '[\"OWNER/NAME\"]'",
-        "jarvia settings set watch.labels '[\"LABEL\", \"on-dev\", \"needs-input\"]'",
+        'jarvia settings set watch.repositories \'["REPOSITORY", "OWNER/NAME"]\'',
+        'jarvia settings set watch.labels \'["LABEL", "on-dev", "needs-input"]\'',
     }
 
 

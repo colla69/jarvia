@@ -55,10 +55,10 @@ Read the code and the feature page, and answer in at most three sentences.
    ```
 
 7. Delete `new-issue.md`, add a line to `logbook.md`, and say the number of the issue.
-8. Make sure that Jarvia says unasked when the issue moves. Read `watch.repositories` and `watch.labels` in the output of `jarvia settings list`. If `watch.repositories` lacks the repository, or `watch.labels` lacks `on-dev` or `needs-input`, add them. The new list replaces the old one, so repeat the old entries:
+8. Make sure that Jarvia says unasked when the issue moves. Read `watch.repositories` and `watch.labels` in the output of `jarvia settings list`. If `watch.repositories` lacks the repository, or `watch.labels` lacks `on-dev` or `needs-input`, add them. The new list replaces the old one, so repeat the old entries in place of REPOSITORY and LABEL:
 
    ```bash
-   jarvia settings set watch.repositories '["OWNER/NAME"]'
+   jarvia settings set watch.repositories '["REPOSITORY", "OWNER/NAME"]'
    jarvia settings set watch.labels '["LABEL", "on-dev", "needs-input"]'
    ```
 
