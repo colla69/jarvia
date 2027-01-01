@@ -3,9 +3,12 @@
 from dataclasses import dataclass
 from enum import Enum
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QResizeEvent
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices, QResizeEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
+
+from jarvia.desk import style
+from jarvia.desk.link_text import text_with_links
 
 MOST_CHAT_LINES = 200
 # The widest a bubble gets, as a part of the width of the view.
@@ -97,6 +100,9 @@ class ChatView(QScrollArea):
                 if head_text:
                     self._add_row(_chat_label("chatLineHead", head_text), line.side)
                 bubble = _chat_label(BUBBLE_OBJECT_NAMES[line.side], line.text)
+                if line.side == ChatSide.OTHER:
+                    let_links_open(bubble)
+                    bubble.setText(linked_text(line.text))
                 self._bubbles.append(bubble)
                 self._add_row(bubble, line.side)
             line_before = line
@@ -148,6 +154,35 @@ def _chat_label(object_name: str, text: str) -> QLabel:
     label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     return label
+
+
+def let_links_open(label: QLabel) -> None:
+    """Make the label show rich text whose links open the browser on a click.
+
+    Give the label its text through `linked_text`.
+
+    Example:
+        let_links_open(label)
+        label.setText(linked_text("See [issue 42](https://example.org/42)."))
+    """
+    label.setTextFormat(Qt.TextFormat.RichText)
+    label.setTextInteractionFlags(
+        Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.LinksAccessibleByMouse
+    )
+    # The flags above give the label focus on a click. The input line must keep it.
+    label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    label.linkActivated.connect(_open_in_browser)
+    # Qt hands over an empty address when the mouse leaves the link, which clears the tip.
+    label.linkHovered.connect(label.setToolTip)
+
+
+def linked_text(text: str) -> str:
+    """The text as rich text, with each web address as a link in the colour of links."""
+    return text_with_links(text, style.LINK)
+
+
+def _open_in_browser(address: str) -> None:
+    QDesktopServices.openUrl(QUrl(address))
 
 
 def _remove_rows(line_list: QVBoxLayout) -> None:

@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from jarvia.desk.button_icons import ButtonIcon, button_icon
 from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView
+from jarvia.desk.link_text import text_without_links
 from jarvia.desk.session_cards import plain_label, remove_all_widgets
 from jarvia.session_board import Card
 from jarvia.threads import LineAuthor, Thread, ThreadLine
@@ -295,7 +296,7 @@ class _ThreadRow(QFrame):
         title_line.addWidget(delete_control)
         layout.addLayout(title_line)
         newest = thread.newest_line
-        newest_text = f"{newest.said_at.strftime('%H:%M')} {newest.text}"
+        newest_text = f"{newest.said_at.strftime('%H:%M')} {text_without_links(newest.text)}"
         layout.addWidget(_at_most_two_lines(plain_label("threadLine", newest_text)))
 
     def mousePressEvent(self, event: QMouseEvent) -> None:

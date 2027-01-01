@@ -901,6 +901,19 @@ def test_the_window_closes_a_thread_that_is_gone(application):
     window.deleteLater()
 
 
+def test_the_last_answer_shows_a_link(window):
+    window.show()
+    type_and_press_enter(window, "Which issue?")
+    window.next_utterance()
+
+    window.say("It is [issue 42](https://example.org/42).")
+    wait_until(lambda: window.shown_last_answer == "It is [issue 42](https://example.org/42).")
+
+    answer_label = window.findChild(QtWidgets.QLabel, "lastAnswer")
+    assert '<a href="https://example.org/42"' in answer_label.text()
+    assert answer_label.textInteractionFlags() & Qt.TextInteractionFlag.LinksAccessibleByMouse
+
+
 @pytest.fixture
 def window_with_threads(application):
     """A window with the threads `session alpha` and `mail`, and the titles it deleted."""

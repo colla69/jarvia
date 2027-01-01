@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 
+from jarvia.desk.link_text import text_without_links
+
 OWNER_NAME = "You"
 LONGEST_NOTIFICATION = 200
 
@@ -147,7 +149,8 @@ class Transcript:
 
 
 def notification_text(text: str) -> str:
-    """The text cut to the length of a desktop notification."""
+    """The text cut to the length of a desktop notification. A link keeps only its words."""
+    text = text_without_links(text)
     if len(text) <= LONGEST_NOTIFICATION:
         return text
     return text[: LONGEST_NOTIFICATION - 1] + "…"

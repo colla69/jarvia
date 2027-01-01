@@ -131,6 +131,11 @@ Above the rows or the open thread stands the question of the first session that 
 Both columns read the board and the threads again every 2 seconds, only while the window is open.
 A window narrower than 800 pixels hides both columns.
 
+When Jarvia names an issue, a pull request or a page and knows its address, the name is a light
+blue link in its last answer, in its bubbles of the whole talk and in an open thread. A web address
+that stands in the text is a link too. A click opens it in your browser, and the tooltip shows the
+address. The voice speaks only the name, never the address.
+
 Closing the window or pressing Escape only hides it. When Jarvia says something while the window
 is hidden, you get a desktop notification. A longer text is cut to 199 characters and `…`, and the
 icon turns purple.
@@ -234,6 +239,10 @@ tray icon and no window.
 24. Type "remember the word blorptangle". Choose `Quit` in the menu of the icon, and run
     `jarvia run` again. Type "which word did I ask you to remember?". Jarvia answers
     `blorptangle`.
+25. Ask Jarvia for an open issue of one of your repositories on GitHub. Its name stands as a
+    light blue link under the orb. Move the mouse over it: the tooltip shows the address. Click
+    it: the issue opens in your browser. With the voice on, listen: Jarvia speaks the name and no
+    address.
 
 ## What it cannot do
 
@@ -250,7 +259,12 @@ tray icon and no window.
 - A deleted thread cannot be brought back.
 - A thread comes back, empty, when something new happens in its context.
 - The whole talk shows its last 200 lines.
-- A bubble shows plain text only: no bold, no lists and no links.
+- A bubble shows no bold and no lists.
+- A notification, the row of a thread and your own lines show no link: a notification and a row
+  show only the name, and your own line shows what you typed.
+- `jarvia chat` shows a link as it is written, such as `[issue 42](https://...)`.
+- Only `http` and `https` addresses become links, and Jarvia makes no link from a bare number
+  such as `#42`.
 - The thread of a connected session stays open until you go back to Jarvia, or click `back`.
 - It does not show a session that runs on another machine. The helper cannot list those.
 - The question and the result on a card come only from the helper.
