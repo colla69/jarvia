@@ -11,7 +11,7 @@ import threading
 from collections.abc import Callable, Collection
 from pathlib import Path
 
-from jarvia.session_board import mark_local_seen
+from jarvia.session_board import LocalActivity, LocalSession, mark_local_seen
 
 READ_TIMEOUT_SECONDS = 5
 _STOP_TIMEOUT_SECONDS = 10
@@ -37,52 +37,54 @@ class _FailureLog:
 _failure_log = _FailureLog()
 
 
-def local_session_names(
+def read_local_sessions(
     command: str,
     run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
-    excluded_folders: Collection[Path] = (),
-) -> list[str] | None:
-    """The names of the sessions on this machine, or None when they cannot be read.
+) -> list[LocalSession] | None:
+    """The named sessions on this machine, also Jarvia's own, or None when they cannot be read.
 
-    `command` is the `claude` command of the `[brain]` settings. A session whose folder is one
-    of `excluded_folders` is left out, so that Jarvia's own processes get no card.
+    `command` is the `claude` command of the `[brain]` settings.
 
     Example:
-        names = local_session_names("claude", excluded_folders=[helper_folder()])
+        sessions = read_local_sessions("claude")
     """
     output = _agents_output(command, run)
     entries = _entries(output) if output is not None else None
     if entries is None:
         return None
     _failure_log.clear()
-    excluded = {_comparable_folder(folder) for folder in excluded_folders}
     return [
-        entry["name"]
+        LocalSession(entry["name"], _folder_of(entry), _activity_of(entry))
         for entry in entries
-        if _has_name(entry) and _comparable_folder(entry.get("cwd")) not in excluded
+        if _has_name(entry)
     ]
 
 
 class LocalSessionWatch:
     """Puts the sessions of this machine on the board every few seconds, in a thread of its own.
 
-    When `read_names` gives None, the board stays as it is.
+    A session whose folder is one of `own_folders` is one of Jarvia's own, and gets no card.
+    When `read_sessions` gives None, the board stays as it is.
 
     Example:
-        watch = LocalSessionWatch(lambda: local_session_names("claude"), board_folder, 5)
+        watch = LocalSessionWatch(
+            lambda: read_local_sessions("claude"), board_folder, 5, own_folders=[helper_folder()]
+        )
         watch.start()
         watch.stop()
     """
 
     def __init__(
         self,
-        read_names: Callable[[], list[str] | None],
+        read_sessions: Callable[[], list[LocalSession] | None],
         board_folder: Path,
         every_seconds: float,
+        own_folders: Collection[Path],
     ) -> None:
-        self._read_names = read_names
+        self._read_sessions = read_sessions
         self._board_folder = board_folder
         self._every_seconds = every_seconds
+        self._own_folders = {_comparable_folder(folder) for folder in own_folders}
         self._must_stop = threading.Event()
         self._thread = threading.Thread(target=self._watch, name="local-sessions", daemon=True)
 
@@ -95,11 +97,18 @@ class LocalSessionWatch:
 
     def look_once(self) -> None:
         """Read the sessions once and put them on the board. The thread calls this."""
-        names = self._read_names()
-        if names is None:
+        sessions = self._read_sessions()
+        if sessions is None:
             return
+        owner_sessions = []
+        own_names = []
+        for session in sessions:
+            if _comparable_folder(session.folder) in self._own_folders:
+                own_names.append(session.name)
+            else:
+                owner_sessions.append(session)
         try:
-            mark_local_seen(self._board_folder, names)
+            mark_local_seen(self._board_folder, owner_sessions, own_names)
         except OSError:
             # The next round tries again.
             logger.exception("local_sessions_not_written")
@@ -141,6 +150,26 @@ def _entries(output: str) -> list | None:
 
 def _has_name(entry: object) -> bool:
     return isinstance(entry, dict) and isinstance(entry.get("name"), str) and entry["name"] != ""
+
+
+def _folder_of(entry: dict) -> str | None:
+    folder = entry.get("cwd")
+    return folder if isinstance(folder, str) else None
+
+
+# An interactive entry has `status`, a background entry has `state`. Checked in this order.
+_ACTIVITY_BY_KEY_AND_VALUE = [
+    (("status", "busy"), LocalActivity.BUSY),
+    (("state", "working"), LocalActivity.BUSY),
+    (("state", "blocked"), LocalActivity.WAITS),
+]
+
+
+def _activity_of(entry: dict) -> LocalActivity:
+    for (key, value), activity in _ACTIVITY_BY_KEY_AND_VALUE:
+        if entry.get(key) == value:
+            return activity
+    return LocalActivity.QUIET
 
 
 def _comparable_folder(folder: object) -> str | None:

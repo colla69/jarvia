@@ -30,7 +30,7 @@ from jarvia.conversation import run_conversation
 from jarvia.github_watch import GitHubWatch
 from jarvia.guard import settings_with_guard
 from jarvia.helper import HelperError, helper_folder, needs_survey
-from jarvia.local_sessions import LocalSessionWatch, local_session_names
+from jarvia.local_sessions import LocalSessionWatch, read_local_sessions
 from jarvia.notices import (
     INBOX_FOLDER_NAME,
     NOTICE_LOG_NAME,
@@ -210,11 +210,11 @@ def _watching_local_sessions(config: Config, board_folder: Path) -> Iterator[Non
         return
     command = config.section(BrainConfig).command
     # Jarvia's own `claude` processes run there, and they are no sessions of the owner.
-    excluded_folders = (helper_folder(), router_folder())
     watch = LocalSessionWatch(
-        lambda: local_session_names(command, excluded_folders=excluded_folders),
+        lambda: read_local_sessions(command),
         board_folder,
         every_seconds,
+        own_folders=(helper_folder(), router_folder()),
     )
     watch.start()
     try:

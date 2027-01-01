@@ -64,9 +64,10 @@ Two columns stand beside the middle.
 **Left: `SESSIONS`.** One card for each session on [the board](sessions.md#the-board), the
 sessions that ask first. You do not need to ask for the list. Jarvia looks at the sessions of this
 machine every 5 seconds, so a new one has a card within about 10 seconds, and a closed one loses
-it as fast. It asks the helper for the sessions of every machine right after the start, and then
-every 5 minutes while the window is open. So a session of another machine appears at the latest 5
-minutes after it opened. `[sessions]` in the [settings](settings.md) changes both times. A card
+it as fast. The same look sets the card to `working` while the session works, and to `asks` while
+it waits for you. Jarvia also asks the helper for the sessions it can see right after the start,
+and then every 5 minutes while the window is open. Jarvia's own helper and router get no card.
+`[sessions]` in the [settings](settings.md) changes both times. A card
 shows a dot, the session name and one small line:
 
 | State | Dot | Small line |
@@ -163,10 +164,9 @@ users on one machine each have their own Jarvia.
 - `WHAT HAPPENED` shows at most 8 rows, and an open thread its last 30 lines. It has no search,
   and you cannot type into a thread, delete it or rename it in the window.
 - The thread of a connected session stays open until you go back to Jarvia, or click `back`.
-- A session of another machine appears only when the helper lists it, up to 5 minutes later.
-  While the window is hidden, Jarvia does not ask the helper again.
-- The state of a card comes only from the helper. A new session is `idle` until the helper
-  hears from it.
+- It does not show a session that runs on another machine. The helper cannot list those.
+- The question and the result on a card come only from the helper. A card that Jarvia sets to
+  `asks` by itself has no question on it.
 - A card does not say on which machine the session runs.
 - It has no muted state, because Jarvia cannot be muted yet.
 - `I am back.` does not say why Jarvia restarted. Jarvia says nothing when it stops.

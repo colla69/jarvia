@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from jarvia.local_sessions import LocalSessionWatch, local_session_names
-from jarvia.session_board import CardState, cards, set_card
+from jarvia.local_sessions import LocalSessionWatch, read_local_sessions
+from jarvia.session_board import CardState, LocalActivity, LocalSession, cards, set_card
 
 # A made-up output of `claude agents --json`, with one interactive and one background entry.
 AGENTS_OUTPUT = (Path(__file__).parent / "fixtures" / "claude_agents.json").read_text()
@@ -32,29 +32,60 @@ def _output_with(entries):
     return json.dumps([*json.loads(AGENTS_OUTPUT), *entries])
 
 
-def test_local_session_names_reads_interactive_and_background_entries():
+def _activity_of(entry):
+    entry = {"name": "gamma", "cwd": "/work/gamma", **entry}
+    [session] = read_local_sessions("claude", run=FakeRun(json.dumps([entry])))
+    return session.activity
+
+
+def _quiet(name):
+    return LocalSession(name, f"/work/{name}", LocalActivity.QUIET)
+
+
+def test_read_local_sessions_reads_interactive_and_background_entries():
     run = FakeRun(AGENTS_OUTPUT)
 
-    names = local_session_names("my-claude", run=run)
+    sessions = read_local_sessions("my-claude", run=run)
 
-    assert names == ["alpha", "beta"]
+    assert sessions == [
+        LocalSession("alpha", "/work/alpha", LocalActivity.BUSY),
+        LocalSession("beta", "/work/beta", LocalActivity.WAITS),
+    ]
     assert run.command_lines == [["my-claude", "agents", "--json"]]
     assert run.options["timeout"] == 5
     assert "shell" not in run.options
 
 
-def test_local_session_names_skips_an_entry_without_a_name():
+def test_read_local_sessions_skips_an_entry_without_a_name():
     output = _output_with([{"cwd": "/work/gamma", "kind": "interactive"}, {"name": ""}])
 
-    assert local_session_names("claude", run=FakeRun(output)) == ["alpha", "beta"]
+    sessions = read_local_sessions("claude", run=FakeRun(output))
+
+    assert [session.name for session in sessions] == ["alpha", "beta"]
 
 
-def test_local_session_names_skips_an_excluded_folder():
-    names = local_session_names(
-        "claude", run=FakeRun(AGENTS_OUTPUT), excluded_folders=[Path("/work/beta")]
-    )
+def test_a_busy_interactive_session_is_busy():
+    assert _activity_of({"kind": "interactive", "status": "busy"}) is LocalActivity.BUSY
 
-    assert names == ["alpha"]
+
+def test_a_working_background_session_is_busy():
+    assert _activity_of({"kind": "background", "state": "working"}) is LocalActivity.BUSY
+
+
+def test_a_blocked_background_session_waits():
+    assert _activity_of({"kind": "background", "state": "blocked"}) is LocalActivity.WAITS
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [{"kind": "interactive", "status": "idle"}, {"kind": "background", "state": "done"}],
+)
+def test_an_idle_or_done_session_is_quiet(entry):
+    assert _activity_of(entry) is LocalActivity.QUIET
+
+
+def test_an_entry_without_status_and_state_is_quiet():
+    assert _activity_of({"kind": "interactive"}) is LocalActivity.QUIET
 
 
 @pytest.mark.parametrize(
@@ -67,36 +98,53 @@ def test_local_session_names_skips_an_excluded_folder():
         FakeRun(error=FileNotFoundError("claude")),
     ],
 )
-def test_local_session_names_returns_none_on_a_timeout_and_on_bad_json(run):
-    assert local_session_names("claude", run=run) is None
+def test_read_local_sessions_returns_none_on_a_timeout_and_on_bad_json(run):
+    assert read_local_sessions("claude", run=run) is None
 
 
 def test_the_failure_is_logged_once_until_a_read_works(caplog):
     failing = FakeRun("this is no JSON")
     # An earlier test may have left a failure behind.
-    local_session_names("claude", run=FakeRun(AGENTS_OUTPUT))
+    read_local_sessions("claude", run=FakeRun(AGENTS_OUTPUT))
 
-    local_session_names("claude", run=failing)
-    local_session_names("claude", run=failing)
-    local_session_names("claude", run=FakeRun(AGENTS_OUTPUT))
-    local_session_names("claude", run=failing)
+    read_local_sessions("claude", run=failing)
+    read_local_sessions("claude", run=failing)
+    read_local_sessions("claude", run=FakeRun(AGENTS_OUTPUT))
+    read_local_sessions("claude", run=failing)
 
     logged = [record for record in caplog.records if "local_sessions_not_read" in record.message]
     assert len(logged) == 2
 
 
 def test_the_watch_puts_the_sessions_on_the_board(tmp_path):
-    watch = LocalSessionWatch(lambda: ["alpha"], tmp_path, every_seconds=60)
+    watch = LocalSessionWatch(lambda: [_quiet("alpha")], tmp_path, 60, own_folders=())
 
     watch.look_once()
 
     assert [card.session_name for card in cards(tmp_path)] == ["alpha"]
 
 
+def test_the_watch_passes_sessions_of_own_folders_as_own_names(tmp_path):
+    own_folder = tmp_path / "helper"
+    own_folder.mkdir()
+    board = tmp_path / "board"
+    set_card(board, "router", CardState.IDLE)
+    sessions = [
+        _quiet("alpha"),
+        LocalSession("router", str(own_folder), LocalActivity.BUSY),
+    ]
+    watch = LocalSessionWatch(lambda: sessions, board, 60, own_folders=[own_folder])
+
+    watch.look_once()
+
+    assert [card.session_name for card in cards(board)] == ["alpha"]
+    assert (board / "own-sessions.list").read_text() == "router\n"
+
+
 def test_the_watch_changes_nothing_when_the_list_is_unknown(tmp_path):
-    LocalSessionWatch(lambda: ["alpha"], tmp_path, every_seconds=60).look_once()
+    LocalSessionWatch(lambda: [_quiet("alpha")], tmp_path, 60, own_folders=()).look_once()
     set_card(tmp_path, "alpha", CardState.WORKING)
-    watch = LocalSessionWatch(lambda: None, tmp_path, every_seconds=60)
+    watch = LocalSessionWatch(lambda: None, tmp_path, 60, own_folders=())
 
     watch.look_once()
 
@@ -108,11 +156,11 @@ def test_the_watch_changes_nothing_when_the_list_is_unknown(tmp_path):
 def test_the_watch_thread_looks_at_once_and_stops(tmp_path):
     looked = []
 
-    def read_names():
+    def read_sessions():
         looked.append(True)
-        return ["alpha"]
+        return [_quiet("alpha")]
 
-    watch = LocalSessionWatch(read_names, tmp_path, every_seconds=60)
+    watch = LocalSessionWatch(read_sessions, tmp_path, 60, own_folders=())
     watch.start()
     watch.stop()
 
