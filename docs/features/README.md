@@ -14,6 +14,7 @@ run into.
 | [The guard](guard.md) | Lets the helper do what you ask without a yes, and refuses only a short never-list |
 | [Hearing](hearing.md) | Turns each utterance into text with whisper.cpp, on your machine |
 | [Mail](mail.md) | Reads, answers, writes, sends and files mail over IMAP |
+| [Its own development](own-development.md) | Writes your wish or bug about Jarvia as an issue for the workers and says how it is going |
 | [The mouth](mouth.md) | Speaks text aloud with Piper, on your machine |
 | [Notices](notices.md) | Says unasked what a script, a finished job, a wait or a label on GitHub has to tell |
 | [Sessions](sessions.md) | Names, messages, opens and stops Claude Code sessions, waits for their reply and keeps a board of them |

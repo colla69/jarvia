@@ -380,3 +380,130 @@ def test_instructions_that_are_not_utf_8_do_not_stop_the_start(folder):
     (folder / "CLAUDE.md").write_bytes(b"caf\xe9\n")
 
     assert not needs_survey(folder)
+
+
+def template_rules():
+    template_text = (resources.files("jarvia") / "helper_template" / "CLAUDE.md").read_text()
+    return template_text[: template_text.index("## This machine\n")]
+
+
+def write_old_rules(folder, notes="## This machine\n\nNot surveyed yet.\n"):
+    old_text = template_rules().replace("one line", "two lines") + notes
+    (folder / "CLAUDE.md").write_bytes(old_text.encode("utf-8"))
+    git(folder, "commit", "--all", "--message", "an older template")
+
+
+def commit_subjects(folder):
+    return git(folder, "log", "--format=%s").splitlines()
+
+
+def test_an_older_helper_gets_the_rules_of_the_template(folder):
+    ensure_helper_folder(folder)
+    write_old_rules(folder)
+
+    ensure_helper_folder(folder)
+
+    template = resources.files("jarvia") / "helper_template" / "CLAUDE.md"
+    assert (folder / "CLAUDE.md").read_text() == template.read_text()
+    assert commit_subjects(folder)[0] == "Refresh the rules from the template"
+    assert git(folder, "status", "--porcelain") == ""
+
+
+def test_the_notes_on_the_machine_stay_byte_for_byte(folder):
+    ensure_helper_folder(folder)
+    notes = "## This machine\n\n- System: made-up Linux\n- Owner café: Zoë\n\n"
+    write_old_rules(folder, notes)
+
+    ensure_helper_folder(folder)
+
+    assert (folder / "CLAUDE.md").read_bytes() == (template_rules() + notes).encode("utf-8")
+
+
+def test_a_surveyed_helper_stays_surveyed_after_the_refresh(folder):
+    ensure_helper_folder(folder)
+    write_old_rules(folder, "## This machine\n\n- System: made up\n")
+
+    ensure_helper_folder(folder)
+
+    assert (folder / "CLAUDE.md").read_text().startswith(template_rules())
+    assert not needs_survey(folder)
+
+
+def test_rules_that_are_current_are_not_written_and_not_committed(folder):
+    ensure_helper_folder(folder)
+    instructions = folder / "CLAUDE.md"
+    os.utime(instructions, ns=(1_000_000_000, 1_000_000_000))
+
+    ensure_helper_folder(folder)
+
+    assert instructions.stat().st_mtime_ns == 1_000_000_000
+    assert commit_subjects(folder) == ["chore: create the helper"]
+
+
+def test_the_refresh_is_one_commit_of_the_instructions_only(folder):
+    ensure_helper_folder(folder)
+    write_old_rules(folder)
+    (folder / "logbook.md").write_text("a change the helper did not commit\n")
+
+    ensure_helper_folder(folder)
+
+    assert commit_subjects(folder)[0] == "Refresh the rules from the template"
+    assert git(folder, "show", "--name-only", "--format=", "HEAD").split() == ["CLAUDE.md"]
+    assert git(folder, "log", "-1", "--format=%an <%ae>") == "Jarvia <jarvia@localhost>\n"
+    assert git(folder, "status", "--porcelain") == " M logbook.md\n"
+
+
+def test_instructions_without_the_machine_heading_stay_as_they_are(folder, caplog):
+    ensure_helper_folder(folder)
+    own_text = "# My own rules\n\n## This machine, in short\n"
+    (folder / "CLAUDE.md").write_text(own_text)
+
+    ensure_helper_folder(folder)
+
+    assert (folder / "CLAUDE.md").read_text() == own_text
+    assert "helper_rules_not_refreshed" in caplog.text
+
+
+def test_instructions_that_are_not_utf_8_stay_as_they_are(folder, caplog):
+    ensure_helper_folder(folder)
+    own_bytes = b"# Old\n\n## This machine\n\ncaf\xe9\n"
+    (folder / "CLAUDE.md").write_bytes(own_bytes)
+
+    ensure_helper_folder(folder)
+
+    assert (folder / "CLAUDE.md").read_bytes() == own_bytes
+    assert "helper_rules_not_refreshed" in caplog.text
+
+
+def test_a_folder_that_jarvia_did_not_make_keeps_its_instructions(folder):
+    folder.mkdir()
+    own_text = "# My project\n\n## This machine\n\nmine\n"
+    (folder / "CLAUDE.md").write_text(own_text)
+
+    ensure_helper_folder(folder)
+
+    assert (folder / "CLAUDE.md").read_text() == own_text
+
+
+def test_a_failing_commit_leaves_the_new_rules_on_the_disk(folder, tmp_path, monkeypatch, caplog):
+    ensure_helper_folder(folder)
+    write_old_rules(folder)
+    command_folder = tmp_path / "bin"
+    command_folder.mkdir()
+    failing_git = command_folder / "git"
+    failing_git.write_text('#!/bin/sh\necho "the disk is full" >&2\nexit 1\n')
+    failing_git.chmod(0o755)
+    monkeypatch.setenv("PATH", str(command_folder), prepend=os.pathsep)
+
+    ensure_helper_folder(folder)
+
+    assert (folder / "CLAUDE.md").read_text().startswith(template_rules())
+    assert not (folder / "CLAUDE.md.new").exists()
+    assert "helper_rules_not_committed" in caplog.text
+
+
+def test_a_new_folder_needs_no_refresh(folder):
+    ensure_helper_folder(folder)
+    ensure_helper_folder(folder)
+
+    assert commit_subjects(folder) == ["chore: create the helper"]

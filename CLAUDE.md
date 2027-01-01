@@ -47,6 +47,7 @@ Before each commit, run `scripts/lint.sh --fix`, so that CI finds no format erro
   loop does the rest: a worker opens a pull request into `dev`, a review agent reads it, a fix
   agent corrects it, and the loop merges it. In the owner's own session, write the issue and
   leave the change to the worker.
+- The helper writes such an issue too, by voice, with the plugin skill `own-development`.
 - After the merge, the issue has the label `on-dev` and stays open until the owner has tried
   the feature and released `dev`. The skill `trial` tries what needs no headset.
 - Only the owner merges a change to `.minion/`, `.github/`, `.githooks/`, `.claude/` or

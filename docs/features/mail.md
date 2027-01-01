@@ -12,7 +12,9 @@ Each account has a name, such as `private` or `work`. That is the word you say f
 ## The password
 
 Jarvia signs in with an app password of the mail provider, not with your normal password. You
-type it once in a terminal. Jarvia keeps it only in the keyring of the system: the Keychain on
+paste it once: at a terminal, or into a small window of Jarvia when `jarvia mail add` runs
+without a terminal. The window is titled `Jarvia: mail password`, names the address and both
+servers, hides the letters, and closes by itself after 100 seconds. Jarvia keeps it only in the keyring of the system: the Keychain on
 macOS, or KDE Wallet or another Secret Service on Linux. It is never in a file, a setting or an
 output, and the helper session never sees it.
 
@@ -27,7 +29,8 @@ Google's own help page is [Sign in with app passwords](https://support.google.co
 3. Type a name for the app password, such as `Jarvia`, and select **Create**.
 4. Google shows a password of 16 letters. Keep the page open. Google never shows it again.
 5. In a terminal, run `jarvia mail add private you@gmail.com`, with your own name for the account
-   and your own address. When it asks for the password, type the 16 letters without the spaces.
+   and your own address. When it asks for the password, paste the 16 letters. For a Gmail
+   address, Jarvia removes the spaces between the four groups.
 
 Jarvia signs in once to check the password. Then it stores the password in the keyring and
 writes the account into `config.toml` in the helper folder:
@@ -66,7 +69,7 @@ Jarvia puts the copy there.
 
 | Command | What it does |
 |---|---|
-| `jarvia mail add <name> <address> [--imap-host <host>]` | Adds an account. Only in a terminal. |
+| `jarvia mail add <name> <address> [--imap-host <host>]` | Adds an account. Asks for the password at a terminal, or else in a window on the desktop. |
 | `jarvia mail remove <name>` | Removes the account and its password. |
 | `jarvia mail accounts` | Names the accounts and their addresses. |
 | `jarvia mail unread [--account <name>]` | Lists the unread mails of the inbox, at most 20 per account. |
@@ -88,19 +91,27 @@ it.
 1. Create an app password and run `jarvia mail add private you@gmail.com`, as above. It prints
    `Added the account private (you@gmail.com).`
 2. Run `jarvia mail accounts`. It names the account and its address.
-3. Start Jarvia and ask "any unread mail?". The helper names the unread mails, and they stay
+3. Run `jarvia mail remove private`, then `jarvia mail add private you@gmail.com < /dev/null`.
+   Without a terminal, the window `Jarvia: mail password` opens on top and names the address,
+   `imap.gmail.com` and `smtp.gmail.com`. Paste the password with its spaces and select **OK**.
+   It prints `Added the account private (you@gmail.com).` Run it once more with another name
+   and select **Cancel**: it prints `No password was typed, so nothing changed.`
+4. Start Jarvia and ask "any unread mail?". The helper names the unread mails, and they stay
    unread.
-4. Say "read me the first one". Jarvia says the mail in short.
-5. Say "answer it and say I will call tomorrow". The mail goes out without a question. Jarvia
+5. Say "read me the first one". Jarvia says the mail in short.
+6. Say "answer it and say I will call tomorrow". The mail goes out without a question. Jarvia
    says who got it and what it says, and the draft is gone from `mail-drafts/`.
-6. Say "archive that mail". The mail leaves the inbox, and Jarvia names it.
+7. Say "archive that mail". The mail leaves the inbox, and Jarvia names it.
 
 ## What it cannot do
 
 - It never deletes a mail for good; trashing only moves it.
 - It cannot send an attachment.
 - It lists at most 20 unread mails for each account, and it searches only the inbox.
-- It cannot add an account by voice. Only you can, in a terminal.
+- It cannot add or remove an account by voice yet. You run `jarvia mail add` yourself.
+- It cannot create the app password for you. Google gives it only to you, signed in.
+- Without a terminal on Linux, it needs a desktop (`DISPLAY` or `WAYLAND_DISPLAY`) for the
+  password window.
 - It does not read a mail aloud before it sends it, unless you ask for that.
 - It sends only over SMTP with TLS on port 465.
 - It signs in only with an app password, not with your normal password.

@@ -1,5 +1,6 @@
 """Creates the private folder in which the helper session runs."""
 
+import logging
 import os
 import shutil
 import subprocess
@@ -25,6 +26,13 @@ GITIGNORE_TEMPLATE_NAME = "gitignore"
 
 # The template's CLAUDE.md holds this line, and the `survey` skill replaces it with its notes.
 NOT_SURVEYED_LINE = "Not surveyed yet."
+
+# This line splits CLAUDE.md: the rules above it belong to Jarvia, the notes from it on belong to
+# the helper and the owner.
+MACHINE_HEADING = "## This machine"
+INSTRUCTIONS_NAME = "CLAUDE.md"
+
+logger = logging.getLogger(__name__)
 
 
 class HelperError(Exception):
@@ -94,10 +102,62 @@ def _add_what_an_older_helper_lacks(folder: Path) -> None:
             template = resources.files("jarvia") / "helper_template" / BLOCKED_ACTIONS_NAME
             blocked_actions.write_bytes(template.read_bytes())
         _ignore_installed_copy(folder / ".gitignore")
+        _refresh_the_rules(folder)
     except OSError as error:
         raise HelperError(
             f"The helper folder {folder} cannot be updated: {error.strerror}"
         ) from error
+
+
+def _refresh_the_rules(folder: Path) -> None:
+    instructions = folder / INSTRUCTIONS_NAME
+    try:
+        current_text = instructions.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        logger.warning("helper_rules_not_refreshed: %s cannot be read: %s", instructions, error)
+        return
+    current_rules, notes = _split_at_machine_heading(current_text)
+    if notes is None:
+        logger.warning(
+            "helper_rules_not_refreshed: %s has no line %r", instructions, MACHINE_HEADING
+        )
+        return
+    template = resources.files("jarvia") / "helper_template" / INSTRUCTIONS_NAME
+    template_rules, _ = _split_at_machine_heading(template.read_text(encoding="utf-8"))
+    if current_rules == template_rules:
+        return
+    # A crash while writing leaves the old file whole, never half a file.
+    temporary_file = folder / f"{INSTRUCTIONS_NAME}.new"
+    temporary_file.write_bytes((template_rules + notes).encode("utf-8"))
+    os.replace(temporary_file, instructions)
+    _commit_the_instructions(folder)
+
+
+def _split_at_machine_heading(text: str) -> tuple[str, str | None]:
+    """Give the part before the line MACHINE_HEADING, and that line with all after it."""
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        if line.rstrip("\r\n") == MACHINE_HEADING:
+            return text[:offset], text[offset:]
+        offset += len(line)
+    return text, None
+
+
+def _commit_the_instructions(folder: Path) -> None:
+    # The helper reads the file on the disk, so a failed commit only loses the history.
+    try:
+        _run_git(folder, "add", "--force", INSTRUCTIONS_NAME)
+        # With a path, git commits only that path and leaves the other changes of the helper alone.
+        _run_git(
+            folder,
+            "commit",
+            "--message",
+            "Refresh the rules from the template",
+            "--",
+            INSTRUCTIONS_NAME,
+        )
+    except HelperError as error:
+        logger.warning("helper_rules_not_committed: %s", error)
 
 
 def _ignore_installed_copy(ignore_file: Path) -> None:
