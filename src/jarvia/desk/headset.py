@@ -9,10 +9,15 @@ import re
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Protocol
 
 from jarvia.config import Config
+from jarvia.desk.settings_watch import SettingsWatcher
 from jarvia.ports import Listener, Speaker
+from jarvia.settings.ears import EarsConfig
+from jarvia.settings.hearing import HearingConfig
+from jarvia.settings.mouth import MouthConfig
 from jarvia.voice.audio_source import AudioSourceError
 from jarvia.voice.transcriber import TranscriberError
 
@@ -21,6 +26,10 @@ STOP_WORDS = frozenset({"stop", "quiet"})
 VOICE_FAILED_NOTE = "The voice does not work, so I go on with text only: {problem}"
 HEARING_FAILED_NOTE = "I cannot hear you, so type to me. I still speak: {problem}"
 SPEAKING_FAILED_NOTE = "I cannot speak, so read my answers. I still hear you: {problem}"
+NEW_SOUND_SETTINGS_NOTE = "I use the new sound settings."
+SETTINGS_PROBLEM_NOTE = "The settings file has a problem, so I keep the old settings: {problem}"
+# Only these sections of the settings reach a running headset. The others need a restart.
+SOUND_SECTIONS = (EarsConfig, HearingConfig, MouthConfig)
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +63,10 @@ class Mouth(Protocol):
 class HeardListener(Protocol):
     def next_utterance(self) -> str | None: ...
 
+    def stop(self) -> None:
+        """Make `next_utterance` return None soon. Can be called from any thread."""
+        ...
+
 
 class VoiceParts(Protocol):
     """The parts that started. A missing part is `None`, and its problem says why."""
@@ -71,18 +84,28 @@ class VoiceParts(Protocol):
     def mouth_problem(self) -> str | None: ...
 
 
-# Gets the function for lines about fetched models, then the two for the listening state,
-# then the one for the text that was heard so far.
+# Gets the settings, then the function for lines about fetched models, then the two for the
+# listening state, then the one for the text that was heard so far.
 BuildVoiceParts = Callable[
-    [Callable[[str], None], Callable[[], None], Callable[[], None], Callable[[str], None]],
+    [
+        Config,
+        Callable[[str], None],
+        Callable[[], None],
+        Callable[[], None],
+        Callable[[str], None],
+    ],
     VoiceParts,
 ]
 
 
-def start_headset(config: Config, window: HeadsetWindow) -> "Headset":
-    """Start the voice in the background, and return the listener and speaker of `jarvia run`."""
+def start_headset(config: Config, config_path: Path, window: HeadsetWindow) -> "Headset":
+    """Start the voice in the background, and return the listener and speaker of `jarvia run`.
+
+    A changed settings file reaches the voice within a few seconds.
+    """
 
     def build_real_parts(
+        config_to_build_from: Config,
         announce: Callable[[str], None],
         on_utterance_started: Callable[[], None],
         on_utterance_ended: Callable[[], None],
@@ -91,15 +114,19 @@ def start_headset(config: Config, window: HeadsetWindow) -> "Headset":
         from jarvia.voice.voice_parts import build_voice_parts
 
         return build_voice_parts(
-            config,
+            config_to_build_from,
             announce,
             on_utterance_started=on_utterance_started,
             on_utterance_ended=on_utterance_ended,
             on_heard_so_far=on_heard_so_far,
         )
 
-    headset = Headset(window, build_real_parts)
+    def report_settings_problem(problem: str) -> None:
+        window.report_note(SETTINGS_PROBLEM_NOTE.format(problem=problem))
+
+    headset = Headset(config, window, build_real_parts)
     headset.start()
+    SettingsWatcher(config_path, headset.use_config, report_settings_problem).start()
     return headset
 
 
@@ -116,15 +143,20 @@ class Headset:
     of that answer is then only shown. When it was waiting, such as during a book, the word
     goes on to it, so that the reader stops too.
 
+    New sound settings through `use_config` stop the listener. The thread then builds the
+    parts again from them, and listens again.
+
     Example:
-        headset = Headset(window, build_parts)
+        headset = Headset(config, window, build_parts)
         headset.start()
         text = headset.next_utterance()  # in the conversation thread
         headset.say("It is done.")
+        headset.use_config(new_config)  # from any thread
     """
 
     def __init__(
         self,
+        config: Config,
         window: HeadsetWindow,
         build_parts: BuildVoiceParts,
         clock: Callable[[], float] = time.monotonic,
@@ -132,19 +164,47 @@ class Headset:
         self._window = window
         self._build_parts = build_parts
         self._clock = clock
+        # Guards the four fields below, which `use_config` and the thread `headset` share.
+        self._parts_lock = threading.Lock()
+        self._newest_config = config
+        self._config_waits = True
+        self._listener: HeardListener | None = None
+        self._thread_runs = False
+        self._tried_a_build = False
         self._mouth: Mouth | None = None
         self._is_speaking = False
         self._last_speech_ended_at = -float("inf")
         self._utterance_started_at = -float("inf")
         self._conversation_waits = False
         self._rest_of_answer_is_silent = False
-        self._thread = threading.Thread(target=self._listen, name="headset", daemon=True)
+        self._thread: threading.Thread | None = None
 
     def start(self) -> None:
-        self._thread.start()
+        with self._parts_lock:
+            self._start_thread()
 
     def join(self, timeout: float | None = None) -> None:
-        self._thread.join(timeout)
+        thread = self._thread
+        if thread is not None:
+            thread.join(timeout)
+
+    def use_config(self, new_config: Config) -> None:
+        """Use new sound settings. Other sections need a restart. Can be called from any thread.
+
+        A sentence that is spoken now ends on the old mouth; the next one uses the new mouth.
+        """
+        with self._parts_lock:
+            if _sound_sections(new_config) == _sound_sections(self._newest_config):
+                return
+            self._newest_config = new_config
+            self._config_waits = True
+            listener = self._listener
+            if not self._thread_runs:
+                # The last parts did not build, or hearing stopped: build them again now.
+                self._start_thread()
+                return
+        if listener is not None:
+            listener.stop()
 
     def next_utterance(self) -> str | None:
         self._conversation_waits = True
@@ -173,7 +233,31 @@ class Headset:
     def report_brain_failure(self) -> None:
         self._window.report_brain_failure()
 
+    def _start_thread(self) -> None:
+        """Call with `_parts_lock` held."""
+        self._thread_runs = True
+        self._thread = threading.Thread(target=self._listen, name="headset", daemon=True)
+        self._thread.start()
+
     def _listen(self) -> None:
+        while (config := self._take_waiting_config()) is not None:
+            listener = self._build_and_take_parts(config)
+            if listener is not None:
+                self._hear_until_the_listener_ends(listener)
+
+    def _take_waiting_config(self) -> Config | None:
+        """The settings to build from next, or `None` when none wait: the thread ends then."""
+        with self._parts_lock:
+            if not self._config_waits:
+                self._thread_runs = False
+                return None
+            self._config_waits = False
+            return self._newest_config
+
+    def _build_and_take_parts(self, config: Config) -> HeardListener | None:
+        """Build the parts, and take the new mouth. Return the listener to hear with, if any."""
+        is_a_change = self._tried_a_build
+        self._tried_a_build = True
         announced = False
 
         def announce(line: str) -> None:
@@ -183,22 +267,38 @@ class Headset:
 
         try:
             parts = self._build_parts(
-                announce, self._utterance_started, self._utterance_ended, self._heard_so_far
+                config,
+                announce,
+                self._utterance_started,
+                self._utterance_ended,
+                self._heard_so_far,
             )
         except Exception as error:
             # Any problem of the voice leaves Jarvia with text, which still works.
             logger.exception("voice_did_not_start")
+            self._mouth = None
             self._window.report_note(VOICE_FAILED_NOTE.format(problem=error))
-            return
+            return None
         if announced:
             self._window.report_note("")
         self._mouth = parts.mouth
+        if is_a_change:
+            self._window.report_note(NEW_SOUND_SETTINGS_NOTE)
         if parts.mouth is None:
             self._window.report_note(SPEAKING_FAILED_NOTE.format(problem=parts.mouth_problem))
         listener = parts.listener
         if listener is None:
             self._window.report_note(HEARING_FAILED_NOTE.format(problem=parts.listener_problem))
-            return
+            return None
+        with self._parts_lock:
+            if self._config_waits:
+                # Newer settings came while these parts were built.
+                listener.stop()
+                return None
+            self._listener = listener
+        return listener
+
+    def _hear_until_the_listener_ends(self, listener: HeardListener) -> None:
         try:
             while (text := listener.next_utterance()) is not None:
                 self._pass_on(text)
@@ -206,6 +306,8 @@ class Headset:
             logger.exception("hearing_stopped")
             self._window.report_note(HEARING_FAILED_NOTE.format(problem=error))
         finally:
+            with self._parts_lock:
+                self._listener = None
             self._window.report_listening_ended()
 
     def _utterance_started(self) -> None:
@@ -241,6 +343,10 @@ class Headset:
         if not self._conversation_waits:
             self._rest_of_answer_is_silent = True
         mouth.stop()
+
+
+def _sound_sections(config: Config) -> tuple[object, ...]:
+    return tuple(config.section(section_type) for section_type in SOUND_SECTIONS)
 
 
 def _is_stop_word(text: str) -> bool:

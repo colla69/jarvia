@@ -3,6 +3,7 @@
 import contextlib
 import os
 import queue
+import threading
 from collections.abc import Iterator
 from types import ModuleType
 from typing import Any
@@ -18,6 +19,8 @@ from jarvia.voice.system_devices import (
 
 # A muted microphone still gives frames of silence. Only a lost one gives none for this long.
 LONGEST_WAIT_SECONDS = 5.0
+# How often a wait for a frame looks whether the microphone was closed.
+_CLOSE_CHECK_SECONDS = 0.5
 # The sound that waits while the listener is busy: two minutes. Later sound is lost.
 _MOST_WAITING_FRAMES = 120 * SAMPLE_RATE // FRAME_SAMPLES
 # 16 kHz, or else 48 kHz. On Linux, a device that is named reaches PortAudio without the sound
@@ -26,7 +29,11 @@ _RECORDED_SAMPLES_PER_SAMPLE = (1, 3)
 
 
 class Microphone:
-    """Listens to the named input device, or to the default one of the system without a name."""
+    """Listens to the named input device, or to the default one of the system without a name.
+
+    After `close`, the frames end at their next wait, and the stream closes. A closed
+    microphone cannot be opened again.
+    """
 
     def __init__(self, device: str = "", longest_wait_seconds: float = LONGEST_WAIT_SECONDS):
         self._system_device = device if is_system_device(device) else ""
@@ -35,8 +42,15 @@ class Microphone:
         else:
             self._device = device or None
         self._longest_wait_seconds = longest_wait_seconds
+        self._closed = threading.Event()
+
+    def close(self) -> None:
+        """Can be called from any thread."""
+        self._closed.set()
 
     def frames(self) -> Iterator[Sound]:
+        if self._closed.is_set():
+            return
         sounddevice = _load_sounddevice()
         waiting_frames: queue.Queue[Sound] = queue.Queue(maxsize=_MOST_WAITING_FRAMES)
         name = self._device or "of the system"
@@ -55,8 +69,8 @@ class Microphone:
                 stream.start()
             except sounddevice.PortAudioError as error:
                 raise _cannot_be_opened(name, error) from error
-            while True:
-                yield self._next_frame(waiting_frames, name)
+            while (frame := self._next_frame(waiting_frames, name)) is not None:
+                yield frame
         finally:
             stream.close()
 
@@ -87,13 +101,20 @@ class Microphone:
             callback=keep_frame,
         )
 
-    def _next_frame(self, waiting_frames: queue.Queue[Sound], name: str) -> Sound:
-        try:
-            return waiting_frames.get(timeout=self._longest_wait_seconds)
-        except queue.Empty:
-            raise AudioSourceError(
-                f"The microphone {name} gives no sound any more. Is it still connected?"
-            ) from None
+    def _next_frame(self, waiting_frames: queue.Queue[Sound], name: str) -> Sound | None:
+        """The next frame, or `None` once the microphone is closed."""
+        waited_seconds = 0.0
+        while not self._closed.is_set():
+            if waited_seconds >= self._longest_wait_seconds:
+                raise AudioSourceError(
+                    f"The microphone {name} gives no sound any more. Is it still connected?"
+                )
+            wait_seconds = min(_CLOSE_CHECK_SECONDS, self._longest_wait_seconds - waited_seconds)
+            try:
+                return waiting_frames.get(timeout=wait_seconds)
+            except queue.Empty:
+                waited_seconds += wait_seconds
+        return None
 
 
 def _load_sounddevice() -> ModuleType:

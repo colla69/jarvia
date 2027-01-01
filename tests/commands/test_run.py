@@ -161,9 +161,11 @@ def test_with_the_voice_off_run_imports_no_voice_package(tmp_path):
 def test_with_the_voice_on_run_hears_through_the_headset(config_path, desk, monkeypatch):
     config_path.write_text("[brain]\n[voice]\nenabled = true\n")
     headset_windows = []
+    watched_paths = []
 
-    def fake_start_headset(config, window):
+    def fake_start_headset(config, watched_path, window):
         headset_windows.append(window)
+        watched_paths.append(watched_path)
         return window
 
     monkeypatch.setattr("jarvia.desk.headset.start_headset", fake_start_headset)
@@ -172,4 +174,5 @@ def test_with_the_voice_on_run_hears_through_the_headset(config_path, desk, monk
     assert main(["run"], lambda config: FakeBrain([["It is done."]])) == 0
 
     assert headset_windows == desk.windows
+    assert watched_paths == [config_path]
     assert "It is done." in desk.windows[0].spoken

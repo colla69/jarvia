@@ -32,6 +32,9 @@ renew_seconds = 1.0
 - `renew_seconds` is how often Jarvia renews the text that it shows while you speak, from 0.1
   to 10 seconds.
 
+When you change `[ears]` while `jarvia run` runs, Jarvia opens the microphone again with the new
+settings within a few seconds, without a restart. The conversation goes on.
+
 ## Live hearing
 
 While you speak, Jarvia turns everything you said so far into text again, every

@@ -84,6 +84,29 @@ def test_gives_the_frames_of_the_default_device_and_closes_it(install):
     assert library.is_closed
 
 
+def test_close_ends_the_frames_and_closes_the_stream(install):
+    library = install(frames=[_frame(1), _frame(2)])
+    microphone = Microphone()
+    frames = microphone.frames()
+    next(frames)
+
+    microphone.close()
+
+    # A frame is still waiting, but a closed microphone gives no more.
+    assert list(frames) == []
+    assert library.is_closed
+
+
+def test_a_closed_microphone_does_not_open_again(install):
+    library = install(frames=[_frame(1)])
+    microphone = Microphone()
+
+    microphone.close()
+
+    assert list(microphone.frames()) == []
+    assert library.stream_options is None
+
+
 def test_opens_the_device_from_the_settings(install):
     library = install(frames=[_frame(1)])
 

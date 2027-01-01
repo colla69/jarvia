@@ -76,6 +76,8 @@ class ReadyStart:
     config: Config
     # A sentence about the settings file of an older Jarvia, if there is one.
     old_settings_note: str | None
+    # The settings file that was loaded. It can be missing, and then every setting is a default.
+    config_path: Path
 
 
 def ready_start(chosen_config_path: Path | None) -> ReadyStart:
@@ -93,7 +95,7 @@ def ready_start(chosen_config_path: Path | None) -> ReadyStart:
             f"{error}\nWrite your settings to {config_path}, for example:\n{example_config()}",
             EXIT_CONFIG_ERROR,
         ) from error
-    return ReadyStart(config, old_settings_note(config_path))
+    return ReadyStart(config, old_settings_note(config_path), config_path)
 
 
 def converse(
