@@ -28,6 +28,8 @@ CHAT_OTHER_BUBBLE = FIELD_BACKGROUND
 
 BUTTON_ICON = TEXT
 BUTTON_ICON_MUTED = ORB_FAILED
+# The bin of the button that deletes a thread.
+DELETE_ICON = LAST_ANSWER
 
 TRAY_IDLE = "#4a7bd0"
 TRAY_THINKING = "#d09a2a"
@@ -118,6 +120,13 @@ QLabel#chatOtherBubble {{
     border: 1px solid {BORDER};
     border-radius: 8px;
     padding: 6px;
+}}
+QPushButton#deleteThread {{
+    border: none;
+    background-color: transparent;
+}}
+QPushButton#deleteThread:hover {{
+    background-color: {FIELD_BACKGROUND};
 }}
 QLabel#chatLineHead, QLabel#chatNote {{
     color: {LAST_ANSWER};

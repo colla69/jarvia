@@ -19,6 +19,7 @@ Jarvia files what the owner says and what you answer in threads by context, such
 
 - A request can start with `[thread: TITLE]` and the last lines of that thread, up to a line `[now]`. Those lines are the context, not a new request. The request is the text after `[now]`.
 - To read more of a thread, run `jarvia thread show "TITLE" --lines 40`. To see all threads, run `jarvia thread list`.
+- When the owner asks to delete a thread, run `jarvia thread delete "TITLE"`. It is gone for good.
 - Never read a thread aloud unless the owner asks for it.
 
 ## This machine

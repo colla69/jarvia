@@ -106,6 +106,7 @@ class ConversationWindow(QWidget):
         session_cards: Callable[[], list[Card]] | None = None,
         thread_list: Callable[[], list[Thread]] | None = None,
         thread_lines: Callable[[str], list[ThreadLine]] | None = None,
+        delete_thread: Callable[[str], None] = lambda title: None,
         connection: Connection | None = None,
     ) -> None:
         """`waiting_lines` gives the lines above the input line, such as `Waiting for alpha`.
@@ -113,6 +114,7 @@ class ConversationWindow(QWidget):
         `session_cards` gives the cards of the left column. `thread_list` gives the threads of
         the right one, in the order of their rows, and `thread_lines` the last lines of the
         thread with a title, the oldest first. Without them, the columns stay hidden.
+        `delete_thread` removes the thread with a title for good, when the owner deletes it.
 
         With a `connection`, a click on a card connects the owner to that session, and the
         button `Back to Jarvia` or a click on the orb goes back.
@@ -164,12 +166,14 @@ class ConversationWindow(QWidget):
         self._session_cards = session_cards
         self._thread_list = thread_list
         self._thread_lines = thread_lines
+        self._delete_thread = delete_thread
         self._open_thread: str | None = None
         self._cards_column = SessionCards()
         self._happened_column = HappenedFeed()
         self._happened_column.answered.connect(self._send_answer)
         self._happened_column.thread_chosen.connect(self._open_thread_of)
         self._happened_column.thread_closed.connect(self._close_thread)
+        self._happened_column.thread_deleted.connect(self._delete_thread_of)
         self._connected_label = _plain_label("connectedTo")
         self._back_button = QPushButton(BACK_BUTTON_TEXT)
         self._back_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -472,6 +476,12 @@ class ConversationWindow(QWidget):
 
     def _close_thread(self) -> None:
         self._open_thread = None
+        self._refresh_threads()
+
+    def _delete_thread_of(self, title: str) -> None:
+        self._delete_thread(title)
+        if self._open_thread == title:
+            self._open_thread = None
         self._refresh_threads()
 
     def _refresh_threads(self) -> None:

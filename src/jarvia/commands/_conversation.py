@@ -63,6 +63,7 @@ from jarvia.threads import (
     Thread,
     ThreadLine,
     add_line,
+    delete_thread,
     lines_of,
     remove_old_threads,
     thread_for_text,
@@ -542,6 +543,15 @@ def current_thread_lines(title: str) -> list[ThreadLine]:
     except OSError:
         logger.exception("threads_not_readable")
         return []
+
+
+def delete_helper_thread(title: str) -> None:
+    """Remove one thread of the helper for good, when the owner deletes it in the window."""
+    try:
+        delete_thread(helper_folder() / THREADS_FOLDER_NAME, title)
+    except OSError:
+        # The window goes on, and the row stays.
+        logger.exception("thread_not_deletable")
 
 
 @contextlib.contextmanager

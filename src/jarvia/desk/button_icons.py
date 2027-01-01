@@ -1,4 +1,4 @@
-"""The icons of the buttons beside the input line, painted in code.
+"""The icons of the buttons beside the input line and of the delete button, painted in code.
 
 They ship no image file and use no icon theme of the system, so they look the same on Linux
 and macOS.
@@ -24,6 +24,7 @@ class ButtonIcon(Enum):
     VOICE_MUTED = "voice muted"
     MICROPHONE = "microphone"
     MICROPHONE_MUTED = "microphone muted"
+    DELETE_THREAD = "delete thread"
 
 
 # Painted once per icon, so that a button shows the same icon again after a second press.
@@ -42,6 +43,8 @@ def button_icon(icon: ButtonIcon) -> QIcon:
 
 
 def _colour_of(icon: ButtonIcon) -> str:
+    if icon == ButtonIcon.DELETE_THREAD:
+        return style.DELETE_ICON
     if icon in (ButtonIcon.VOICE_MUTED, ButtonIcon.MICROPHONE_MUTED):
         return style.BUTTON_ICON_MUTED
     return style.BUTTON_ICON
@@ -84,6 +87,24 @@ def _paint_microphone_muted(painter: QPainter) -> None:
     _paint_strike(painter)
 
 
+def _paint_delete_thread(painter: QPainter) -> None:
+    # The lid with a small handle on top.
+    painter.drawLine(QPointF(3, 5), QPointF(15, 5))
+    painter.drawLine(QPointF(7.5, 5), QPointF(7.5, 3))
+    painter.drawLine(QPointF(7.5, 3), QPointF(10.5, 3))
+    painter.drawLine(QPointF(10.5, 3), QPointF(10.5, 5))
+    # The body, narrower at the bottom, with two upright lines in it.
+    body = QPainterPath()
+    body.moveTo(4.5, 7)
+    body.lineTo(13.5, 7)
+    body.lineTo(12.5, 15.5)
+    body.lineTo(5.5, 15.5)
+    body.closeSubpath()
+    painter.drawPath(body)
+    painter.drawLine(QPointF(7.5, 9), QPointF(7.5, 13.5))
+    painter.drawLine(QPointF(10.5, 9), QPointF(10.5, 13.5))
+
+
 def _paint_speaker(painter: QPainter) -> None:
     speaker = QPainterPath()
     speaker.moveTo(2.5, 7)
@@ -106,4 +127,5 @@ _PAINTERS = {
     ButtonIcon.VOICE_MUTED: _paint_voice_muted,
     ButtonIcon.MICROPHONE: _paint_microphone,
     ButtonIcon.MICROPHONE_MUTED: _paint_microphone_muted,
+    ButtonIcon.DELETE_THREAD: _paint_delete_thread,
 }
