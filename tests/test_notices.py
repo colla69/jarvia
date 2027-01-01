@@ -122,6 +122,31 @@ def test_a_notice_is_heard_when_the_log_cannot_be_written(tmp_path, caplog):
     assert "private text" not in caplog.text
 
 
+def test_several_sources_calls_record_with_the_source(log_path):
+    first = FakeNoticeSource(["one"])
+    second = FakeNoticeSource(["two"])
+    recorded = []
+    sources = SeveralSources(
+        [first, second], log_path, lambda source, notice: recorded.append((source, notice))
+    )
+
+    assert notices_until_silence(sources) == ["one", "two"]
+
+    assert recorded == [(first, "one"), (second, "two")]
+
+
+def test_a_failing_record_does_not_lose_the_notice(log_path, caplog):
+    def failing_record(source, notice):
+        raise OSError("made-up problem")
+
+    sources = SeveralSources([FakeNoticeSource(["one"])], log_path, failing_record)
+
+    assert sources.next_notice(0) == "one"
+
+    assert [record.message for record in error_records(caplog)] == ["notice_not_recorded"]
+    assert log_path.read_text(encoding="utf-8").endswith(" one\n")
+
+
 def test_the_inbox_creates_its_folder(inbox_folder):
     assert NoticeInbox(inbox_folder).next_notice(0) is None
 

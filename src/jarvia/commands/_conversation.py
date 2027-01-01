@@ -4,7 +4,7 @@ import contextlib
 import logging
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -51,6 +51,15 @@ from jarvia.settings.library import LibraryConfig
 from jarvia.settings.router import RouterConfig
 from jarvia.settings.waiting import WaitingConfig
 from jarvia.settings.watch import WatchConfig
+from jarvia.threads import (
+    GENERAL_THREAD,
+    THREADS_FOLDER_NAME,
+    UPDATES_THREAD,
+    LineAuthor,
+    add_line,
+    remove_old_threads,
+    thread_for_text,
+)
 from jarvia.waits import WAITS_FOLDER_NAME, WaitWatch, clear_waits, open_waits, waiting_line
 
 EXIT_HELPER_ERROR = 2
@@ -299,19 +308,62 @@ def _announcing_notices(
     clear_waits(waits_folder)
     # A new helper session knows nothing of the old board.
     clear_board(folder / BOARD_FOLDER_NAME)
+    # The threads are the memory across starts, so only the old ones go.
+    remove_old_threads(folder / THREADS_FOLDER_NAME)
     waiting = config.section(WaitingConfig)
     wait_watch = WaitWatch(waits_folder, waiting.update_every_seconds, waiting.ask_after_seconds)
     with _watching_github(config.section(WatchConfig)) as github_sources:
-        sources = [NoticeInbox(folder / INBOX_FOLDER_NAME), wait_watch, *github_sources]
+        inbox = NoticeInbox(folder / INBOX_FOLDER_NAME)
+        sources = [inbox, wait_watch, *github_sources]
         if isinstance(brain, NoticeSource):
             sources.append(brain)
-        joined_source = SeveralSources(sources, folder / NOTICE_LOG_NAME)
+        recorder = NoticeRecorder(folder, inbox, github_sources)
+        joined_source = SeveralSources(sources, folder / NOTICE_LOG_NAME, recorder.record)
         announcer = Announcer(joined_source, speaker, speaking)
         announcer.start()
         try:
             yield
         finally:
             announcer.stop()
+
+
+class NoticeRecorder:
+    """Files each spoken notice in the thread it belongs to.
+
+    A notice of GitHub goes to the updates. A notice of the inbox goes to the session it names,
+    or else to the updates. Any other notice goes to the session it names, or else to general.
+
+    Example:
+        recorder = NoticeRecorder(helper_folder(), inbox, [github_watch])
+        SeveralSources(sources, log_path, recorder.record)
+    """
+
+    def __init__(
+        self,
+        helper_folder: Path,
+        inbox: NoticeSource,
+        github_sources: Sequence[NoticeSource],
+    ) -> None:
+        self._helper_folder = helper_folder
+        self._inbox = inbox
+        self._github_sources = list(github_sources)
+
+    def record(self, source: NoticeSource, notice: str) -> None:
+        add_line(
+            self._helper_folder / THREADS_FOLDER_NAME,
+            self._thread_title(source, notice),
+            LineAuthor.NOTICE,
+            notice,
+        )
+
+    def _thread_title(self, source: NoticeSource, notice: str) -> str:
+        if source in self._github_sources:
+            return UPDATES_THREAD
+        fallback = UPDATES_THREAD if source is self._inbox else GENERAL_THREAD
+        session_names = [
+            card.session_name for card in cards(self._helper_folder / BOARD_FOLDER_NAME)
+        ]
+        return thread_for_text(notice, session_names, fallback)
 
 
 def current_waiting_lines() -> list[str]:

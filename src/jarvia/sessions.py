@@ -178,16 +178,19 @@ def _project_parent_folders(helper_folder: Path) -> list[Path]:
 
 def same_name(folder_name: str, spoken_name: str) -> bool:
     """Whether a spoken name means this name, ignoring case, spaces, dashes and underscores."""
-    return _comparable(folder_name) == _comparable(spoken_name)
+    return comparable_name(folder_name) == comparable_name(spoken_name)
 
 
-def _comparable(name: str) -> str:
+def comparable_name(name: str) -> str:
+    """The name without case, spaces, dashes and underscores: two names are the same if equal."""
     return name.casefold().translate(_IGNORED_IN_NAMES)
 
 
 def _closest_names(name: str, folder_names: list[str]) -> list[str]:
     def likeness(folder_name: str) -> float:
-        return difflib.SequenceMatcher(None, _comparable(name), _comparable(folder_name)).ratio()
+        return difflib.SequenceMatcher(
+            None, comparable_name(name), comparable_name(folder_name)
+        ).ratio()
 
     return sorted(folder_names, key=likeness, reverse=True)[:CLOSEST_NAMES_TO_SHOW]
 

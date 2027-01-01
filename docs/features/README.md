@@ -20,5 +20,6 @@ run into.
 | [Sessions](sessions.md) | Names, messages, opens and stops Claude Code sessions, waits for their reply and keeps a board of them |
 | [Settings](settings.md) | Keeps your settings in the helper folder and says where that folder is |
 | [Changing a setting by voice](setup.md) | Changes one setting after your yes, by voice or with `jarvia settings` |
+| [Threads](threads.md) | Keeps what happened in threads by context: the mail, the updates, each session and the rest |
 | [The update](update.md) | Keeps an installed copy of Jarvia that updates itself and goes back when a version fails |
 | [The voice](voice.md) | Joins ears, hearing and mouth, so that you talk to `jarvia run` through a headset |

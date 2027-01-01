@@ -50,6 +50,7 @@ def test_a_new_folder_holds_the_template_files(folder):
         "library-index.json.new",
         "converted-books/",
         "mail-drafts/",
+        "threads/",
     ]
     template = resources.files("jarvia") / "helper_template"
     for name in ["CLAUDE.md", "logbook.md", "projects.txt", "routines/README.md"]:
