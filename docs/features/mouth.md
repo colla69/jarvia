@@ -65,8 +65,15 @@ device = ""            # empty means the system default
 
 When the output with that name is not there, such as a headset that is off, Jarvia does not
 speak the sentence and never plays it on another output. In `jarvia run` the window shows the
-sentence and says once why Jarvia cannot speak. Jarvia looks for the output again at each
-sentence, so it speaks again by itself once the headset is connected.
+sentence and says why Jarvia cannot speak. While Jarvia still cannot speak, the window says it
+again at a sentence a minute or more later, because another note may have replaced it. Jarvia
+looks for the output again at each sentence, so it speaks again by itself once the headset is
+connected. The window then says "I can speak again." or another wording of it.
+
+The log of the service gets one short line for each problem: `mouth_failed` with the details
+at the first sentence that cannot be spoken, `mouth_failed_again` and the reason at each later
+one, and `mouth_back` at the first sentence that is spoken again. The log never holds the
+words of a sentence.
 
 When you change `[mouth]` while `jarvia run` runs, Jarvia uses the new settings within a few
 seconds, without a restart. A sentence that it speaks at that moment ends in the old voice.
@@ -95,6 +102,9 @@ The package `sounddevice` needs the PortAudio library. On Debian and Ubuntu it c
    20 seconds: its answer starts without that pause too.
 8. Ask for an answer with one long sentence full of commas. The first words come sooner than
    before. Look in the log for `synthesis_slow` or `output_slow` lines.
+9. With `device` set to your headset, switch the headset off and ask something. The window shows
+   the answer and the note that Jarvia cannot speak. Switch the headset on and ask again. Jarvia
+   speaks the answer, and the window says "I can speak again." or another wording of it.
 
 ## What it cannot do
 

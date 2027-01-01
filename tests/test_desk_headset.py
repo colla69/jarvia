@@ -1,3 +1,4 @@
+import logging
 import queue
 import threading
 import time
@@ -10,7 +11,12 @@ import pytest
 from fakes import FakeBrain
 from jarvia.config import Config, load_config
 from jarvia.conversation import run_conversation
-from jarvia.desk.headset import NEW_SOUND_SETTINGS_NOTES, Headset
+from jarvia.desk.headset import (
+    NEW_SOUND_SETTINGS_NOTES,
+    SPEAKING_BACK_NOTES,
+    SPEAKING_NOTE_AGAIN_SECONDS,
+    Headset,
+)
 from jarvia.settings.brain import BrainConfig
 from jarvia.settings.ears import EarsConfig
 from jarvia.settings.mouth import MouthConfig
@@ -158,7 +164,17 @@ def voice_parts(listener, mouth, listener_problem=None, mouth_problem=None):
     )
 
 
-def started_headset(window, ears, mouth):
+class FakeClock:
+    """A clock that moves only when a test moves it."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+def started_headset(window, ears, mouth, clock=time.monotonic):
     """A headset whose voice parts are ready, after one heard line that is taken away again."""
 
     def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_level, on_line):
@@ -169,7 +185,7 @@ def started_headset(window, ears, mouth):
         ears.on_microphone_line = on_line
         return voice_parts(listener=ears, mouth=mouth)
 
-    headset = Headset(DEFAULT_CONFIG, window, build_parts)
+    headset = Headset(DEFAULT_CONFIG, window, build_parts, clock=clock)
     headset.start()
     ears.hear("Ready?")
     assert headset.next_utterance() == "Ready?"
@@ -438,10 +454,106 @@ def test_a_mouth_that_failed_speaks_again_once_its_output_is_back(window, ears):
     assert mouth.spoken == ["Tests pass."]
     assert window.spoken == ["It is done.", "Tests pass.", "One more thing."]
     problem = "no sound output has a name like 'Example Buds'"
-    assert window.notes == [
-        f"I cannot speak, so read my answers. I still hear you: {problem}",
-        f"I cannot speak, so read my answers. I still hear you: {problem}",
+    assert window.notes[0] == f"I cannot speak, so read my answers. I still hear you: {problem}"
+    assert window.notes[1] in SPEAKING_BACK_NOTES
+    assert window.notes[2] == f"I cannot speak, so read my answers. I still hear you: {problem}"
+    assert len(window.notes) == 3
+
+
+class SwitchableMouth(FakeMouth):
+    """Speaks while its output is there, and fails while it is gone."""
+
+    output_is_there = True
+
+    def say(self, text):
+        if not self.output_is_there:
+            raise OSError("the output is gone")
+        super().say(text)
+
+
+SPEAKING_FAILED = "I cannot speak, so read my answers. I still hear you: the output is gone"
+
+
+def test_the_note_comes_again_after_a_minute_of_failed_sentences(window, ears):
+    mouth = SwitchableMouth()
+    mouth.output_is_there = False
+    clock = FakeClock()
+    headset = started_headset(window, ears, mouth, clock)
+
+    headset.say("It is done.")
+    clock.now += SPEAKING_NOTE_AGAIN_SECONDS
+    headset.say("Tests pass.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert window.notes == [SPEAKING_FAILED, SPEAKING_FAILED]
+
+
+def test_the_note_does_not_come_again_within_a_minute(window, ears):
+    mouth = SwitchableMouth()
+    mouth.output_is_there = False
+    clock = FakeClock()
+    headset = started_headset(window, ears, mouth, clock)
+
+    headset.say("It is done.")
+    clock.now += SPEAKING_NOTE_AGAIN_SECONDS - 1
+    headset.say("Tests pass.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert window.notes == [SPEAKING_FAILED]
+
+
+def test_a_spoken_sentence_after_failures_shows_that_speech_is_back(window, ears):
+    mouth = SwitchableMouth()
+    mouth.output_is_there = False
+    headset = started_headset(window, ears, mouth, FakeClock())
+
+    headset.say("It is done.")
+    mouth.output_is_there = True
+    headset.say("Tests pass.")
+    headset.say("One more thing.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert window.notes[0] == SPEAKING_FAILED
+    assert window.notes[1] in SPEAKING_BACK_NOTES
+    assert len(window.notes) == 2
+
+
+def test_a_spoken_sentence_without_a_failure_before_shows_no_note(window, ears):
+    headset = started_headset(window, ears, SwitchableMouth(), FakeClock())
+
+    headset.say("It is done.")
+    headset.say("Tests pass.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert window.notes == []
+
+
+def test_a_later_failure_is_logged_without_a_traceback_and_without_the_text(window, ears, caplog):
+    mouth = SwitchableMouth()
+    mouth.output_is_there = False
+    headset = started_headset(window, ears, mouth, FakeClock())
+
+    with caplog.at_level(logging.WARNING, logger="jarvia.desk.headset"):
+        headset.say("The secret plan is ready.")
+        headset.say("The second secret is here.")
+        mouth.output_is_there = True
+        headset.say("The third secret.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    records = [r for r in caplog.records if r.name == "jarvia.desk.headset"]
+    assert [r.getMessage() for r in records] == [
+        "mouth_failed",
+        "mouth_failed_again: the output is gone",
+        "mouth_back",
     ]
+    assert records[0].exc_info is not None
+    assert records[1].exc_info is None
+    assert "secret" not in caplog.text
 
 
 def test_without_a_listener_the_mouth_speaks_and_the_window_says_why(window):

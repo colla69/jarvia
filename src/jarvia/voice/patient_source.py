@@ -1,5 +1,6 @@
 """Keeps the ears going while the microphone is away, such as a headset that is switched off."""
 
+import logging
 import threading
 from collections.abc import Callable, Iterator
 from typing import Protocol
@@ -17,6 +18,8 @@ HEARING_BACK_NOTES = (
     "I can hear you again.",
     "Your microphone is there again.",
 )
+
+logger = logging.getLogger(__name__)
 
 
 class ClosableSource(Protocol):
@@ -61,6 +64,7 @@ class PatientSource:
                 for frame in self._source.frames():
                     if is_lost:
                         is_lost = False
+                        logger.warning("microphone_back")
                         self._report(varied(HEARING_BACK_NOTES))
                     yield frame
                 # The source ended without an error: it was closed, or it has no more sound.
@@ -68,5 +72,6 @@ class PatientSource:
             except AudioSourceError as error:
                 if not is_lost:
                     is_lost = True
+                    logger.warning("microphone_lost: %s", error)
                     self._report(HEARING_LOST_NOTE.format(problem=error))
             self._closed.wait(self._retry_seconds)
