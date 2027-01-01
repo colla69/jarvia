@@ -142,3 +142,72 @@ def test_tells_when_an_utterance_starts_and_ends_also_for_one_that_is_dropped():
         events.append("utterance")
 
     assert events == ["started", "ended", "started", "ended", "utterance"]
+
+
+RENEW_FRAMES = 32  # 1 second
+LAST_HEARING_FRAMES = 10  # 0.3 seconds of silence
+
+
+def _heard_lengths(probabilities, pause_seconds=1.0):
+    """The length in frames of each sound so far, and of each utterance, in their order."""
+    events = []
+    recorder = UtteranceRecorder(
+        ListOfFrames(len(probabilities)),
+        FakeDetector(probabilities),
+        pause_seconds,
+        renew_seconds=1.0,
+        on_utterance_grew=lambda sound: events.append(("so far", len(sound) // FRAME_SAMPLES)),
+    )
+    for utterance in recorder.utterances():
+        events.append(("utterance", len(utterance) // FRAME_SAMPLES))
+    return events
+
+
+def test_hands_over_the_sound_so_far_each_second_and_shortly_after_the_speech():
+    probabilities = [SPEECH] * 80 + [SILENCE] * 60
+
+    assert _heard_lengths(probabilities) == [
+        ("so far", RENEW_FRAMES),
+        ("so far", 2 * RENEW_FRAMES),
+        ("so far", 80 + LAST_HEARING_FRAMES),
+        ("utterance", 80 + 32),
+    ]
+
+
+def test_silence_alone_is_not_heard_again():
+    probabilities = [SPEECH] * 20 + [SILENCE] * 60
+
+    assert _heard_lengths(probabilities, pause_seconds=1.5) == [
+        ("so far", 20 + LAST_HEARING_FRAMES),
+        ("utterance", 20 + 47),
+    ]
+
+
+def test_speech_after_the_last_hearing_is_heard_before_the_utterance_ends():
+    probabilities = [SPEECH] * 20 + [SILENCE] * 15 + [SPEECH] * 5 + [SILENCE] * 9
+
+    assert _heard_lengths(probabilities) == [
+        ("so far", 20 + LAST_HEARING_FRAMES),
+        ("so far", 49),
+        ("utterance", 49),
+    ]
+
+
+def test_what_is_too_short_is_never_heard():
+    probabilities = [SPEECH] * (SHORTEST_SPEECH_FRAMES - 1) + [SILENCE] * 60
+
+    assert _heard_lengths(probabilities) == []
+
+
+def test_without_renewing_the_sound_so_far_is_never_handed_over():
+    probabilities = [SPEECH] * 80 + [SILENCE] * 60
+    heard = []
+    recorder = UtteranceRecorder(
+        ListOfFrames(len(probabilities)),
+        FakeDetector(probabilities),
+        0.8,
+        on_utterance_grew=heard.append,
+    )
+
+    assert len(list(recorder.utterances())) == 1
+    assert heard == []

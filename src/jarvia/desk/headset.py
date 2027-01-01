@@ -40,6 +40,10 @@ class HeadsetWindow(Listener, Speaker, Protocol):
 
     def report_listening_ended(self) -> None: ...
 
+    def report_heard_so_far(self, text: str) -> None:
+        """Show what the owner has said so far, while they still speak."""
+        ...
+
 
 class Mouth(Protocol):
     def say(self, text: str) -> None: ...
@@ -67,9 +71,11 @@ class VoiceParts(Protocol):
     def mouth_problem(self) -> str | None: ...
 
 
-# Gets the function for lines about fetched models, then the two for the listening state.
+# Gets the function for lines about fetched models, then the two for the listening state,
+# then the one for the text that was heard so far.
 BuildVoiceParts = Callable[
-    [Callable[[str], None], Callable[[], None], Callable[[], None]], VoiceParts
+    [Callable[[str], None], Callable[[], None], Callable[[], None], Callable[[str], None]],
+    VoiceParts,
 ]
 
 
@@ -80,6 +86,7 @@ def start_headset(config: Config, window: HeadsetWindow) -> "Headset":
         announce: Callable[[str], None],
         on_utterance_started: Callable[[], None],
         on_utterance_ended: Callable[[], None],
+        on_heard_so_far: Callable[[str], None],
     ) -> VoiceParts:
         from jarvia.voice.voice_parts import build_voice_parts
 
@@ -88,6 +95,7 @@ def start_headset(config: Config, window: HeadsetWindow) -> "Headset":
             announce,
             on_utterance_started=on_utterance_started,
             on_utterance_ended=on_utterance_ended,
+            on_heard_so_far=on_heard_so_far,
         )
 
     headset = Headset(window, build_real_parts)
@@ -174,7 +182,9 @@ class Headset:
             self._window.report_note(line)
 
         try:
-            parts = self._build_parts(announce, self._utterance_started, self._utterance_ended)
+            parts = self._build_parts(
+                announce, self._utterance_started, self._utterance_ended, self._heard_so_far
+            )
         except Exception as error:
             # Any problem of the voice leaves Jarvia with text, which still works.
             logger.exception("voice_did_not_start")
@@ -205,10 +215,16 @@ class Headset:
     def _utterance_ended(self) -> None:
         self._window.report_listening_ended()
 
+    def _heard_so_far(self, text: str) -> None:
+        if not self._spoke_during_the_utterance():
+            self._window.report_heard_so_far(text)
+
     def _pass_on(self, text: str) -> None:
         if not self._spoke_during_the_utterance():
             self._window.hear(text)
             return
+        # A partial line may already be on screen from before Jarvia spoke.
+        self._window.report_heard_so_far("")
         if not _is_stop_word(text):
             return
         self._cut_off()

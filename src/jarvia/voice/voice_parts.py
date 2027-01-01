@@ -8,6 +8,7 @@ from jarvia.settings.ears import EarsConfig
 from jarvia.settings.hearing import HearingConfig
 from jarvia.settings.mouth import MouthConfig
 from jarvia.voice.audio_sink import SoundDeviceSink
+from jarvia.voice.live_hearing import LiveHearing
 from jarvia.voice.microphone import Microphone
 from jarvia.voice.microphone_listener import MicrophoneListener
 from jarvia.voice.model_files import ModelFileError, models_folder
@@ -44,6 +45,7 @@ def build_voice_parts(
     *,
     on_utterance_started: Callable[[], None] = lambda: None,
     on_utterance_ended: Callable[[], None] = lambda: None,
+    on_heard_so_far: Callable[[str], None] = lambda text: None,
 ) -> VoiceParts:
     """Fetch and load each model now, so that a problem shows at the start.
 
@@ -51,8 +53,10 @@ def build_voice_parts(
     fetched. A part that cannot start is `None`, and the other part still starts. Raise
     `VoicePartFailed` only if neither part can start.
 
-    `announce` gets a line before each model that is fetched. The microphone opens only at
-    the first `next_utterance`, which raises `AudioSourceError` if it cannot.
+    `announce` gets a line before each model that is fetched. `on_heard_so_far` gets the
+    text of an utterance while the owner still speaks, each time it was renewed. The
+    microphone opens only at the first `next_utterance`, which raises `AudioSourceError` if
+    it cannot.
 
         parts = build_voice_parts(config, print)
         if parts.mouth is not None:
@@ -67,7 +71,9 @@ def build_voice_parts(
         mouth_problem = str(error)
     listener, listener_problem = None, None
     try:
-        listener = _listener(config, announce, on_utterance_started, on_utterance_ended)
+        listener = _listener(
+            config, announce, on_utterance_started, on_utterance_ended, on_heard_so_far
+        )
     except PART_PROBLEMS as error:
         listener_problem = str(error)
     if mouth is None and listener is None:
@@ -87,18 +93,22 @@ def _listener(
     announce: Callable[[str], None],
     on_utterance_started: Callable[[], None],
     on_utterance_ended: Callable[[], None],
+    on_heard_so_far: Callable[[str], None],
 ) -> MicrophoneListener:
     ears = config.section(EarsConfig)
     transcriber = WhisperTranscriber(config.section(HearingConfig), models_folder(), announce)
     transcriber.load()
+    live_hearing = LiveHearing(transcriber, on_heard_so_far)
     recorder = UtteranceRecorder(
         Microphone(ears.device),
         SileroDetector(),
         ears.pause_seconds,
+        renew_seconds=ears.renew_seconds,
+        on_utterance_grew=live_hearing.utterance_grew,
         on_utterance_started=on_utterance_started,
         on_utterance_ended=on_utterance_ended,
     )
-    return MicrophoneListener(recorder.utterances(), transcriber)
+    return MicrophoneListener(recorder.utterances(), live_hearing)
 
 
 def _mouth(mouth: MouthConfig, announce: Callable[[str], None]) -> SpokenSpeaker:
