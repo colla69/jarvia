@@ -23,7 +23,10 @@ EMPTY_LINE = CARD_IDLE
 # The teal of the card and the line of the session that the owner is connected to.
 CONNECTED = ORB_RESTING
 
-TRAY_IDLE = "#4a7bd0"
+BUTTON_ICON = TEXT
+BUTTON_ICON_MUTED = ORB_FAILED
+
+TRAY_IDLE ="#4a7bd0"
 TRAY_THINKING = "#d09a2a"
 TRAY_SPEAKING = "#3aa05a"
 TRAY_LISTENING = "#2a9fb0"
