@@ -1,39 +1,70 @@
-"""Stops the helper session before it does something dangerous on the owner's machine.
+"""Stops the helper session before it does something on the owner's never-list.
 
 Claude Code runs this module as a hook before each tool call. The input and the output are
-described at https://code.claude.com/docs/en/hooks. Everything runs unless it is dangerous, but
-when the guard itself fails, it denies.
+described at https://code.claude.com/docs/en/hooks. Everything runs unless a rule of the
+never-list forbids it, but when the guard itself fails, it denies.
 """
 
 import argparse
 import json
 import shlex
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from jarvia.command_rules import Answer, Rules, judge_command
-from jarvia.confirmation import Confirmations
+from jarvia.command_rules import Rule, Rules, judge_command
 from jarvia.protected_paths import ProtectedPaths, resolved_path
+from jarvia.refusal_log import add_refusal
 
-CONFIRM_REASON = (
-    "This needs a yes from the owner. Say in one sentence exactly what you will do, and ask "
-    "for a yes. After the yes, make the same call again, unchanged."
+_NO_OTHER_WAY = (
+    " Tell the owner in one sentence what you wanted to do and why the guard refused."
+    " Do not reach the same result another way."
 )
-NEVER_REASON = (
-    "This is never allowed by voice. Tell the owner in one sentence what you wanted to do. "
-    "Never look for another way to do it."
-)
+REASONS = {
+    Rule.WIPES_A_WHOLE_FOLDER: "The guard refuses this: it would wipe a whole folder."
+    + _NO_OTHER_WAY,
+    Rule.REMOVES_AN_UNREAD_TARGET: (
+        "The guard refuses this: rm -r with a variable or a substitution in its target."
+        " Write the real path into the command and run it again."
+    ),
+    Rule.DESTROYS_A_DISK_OR_FILE: (
+        "The guard refuses this: it would destroy a disk or a file for good." + _NO_OTHER_WAY
+    ),
+    Rule.FREEZES_THE_MACHINE: "The guard refuses this: it would freeze the machine."
+    + _NO_OTHER_WAY,
+    Rule.RUNS_A_DOWNLOAD: (
+        "The guard refuses this: it runs a download as a program."
+        " Download the file, read it, and then run it."
+    ),
+    Rule.TOUCHES_A_SECRET: (
+        "The guard refuses this: it reads or changes a login or a token." + _NO_OTHER_WAY
+    ),
+    Rule.CHANGES_A_GUARD_FILE: (
+        "The guard refuses this: it changes the installed Jarvia, blocked-actions.txt or the"
+        " hook settings of the helper." + _NO_OTHER_WAY
+    ),
+    Rule.BLOCKED_BY_THE_OWNER: (
+        "The guard refuses this: blocked-actions.txt of the owner lists it." + _NO_OTHER_WAY
+    ),
+    Rule.UNCLEAR_COMMAND: (
+        "The guard refuses this: it cannot read the command."
+        " Write it more plainly and run it again."
+    ),
+}
 FAILURE_REASON = (
     "The guard of Jarvia could not check this, so it does not run. Tell the owner in one "
     "sentence what you wanted to do. Never look for another way to do it."
 )
 
-_WRITING_TOOLS = frozenset({"Edit", "Write", "NotebookEdit"})
+# These only read, so they may name the guard's own files.
+_READING_TOOLS = frozenset({"Read", "Grep", "Glob"})
 # The keys of a tool's input that hold a path have one of these in their name. Other texts, such
 # as a message or the content of a note, may mention a protected file.
 _PARTS_OF_PATH_KEYS = ("path", "file", "folder", "directory", "glob", "uri")
+
+# Gets the rule and the text of a refused action.
+RefusalLog = Callable[[Rule, str], None]
 
 
 @dataclass(frozen=True)
@@ -88,7 +119,7 @@ def _decide_hook_input(hook_input: bytes, helper_folder: Path) -> Decision:
         tool_call["tool_input"],
         Rules.read(ProtectedPaths(helper_folder)),
         None if working_folder is None else Path(working_folder),
-        Confirmations(helper_folder),
+        lambda rule, action_text: add_refusal(helper_folder, rule.value, action_text),
     )
 
 
@@ -107,49 +138,34 @@ def decide(
     tool_input: dict,
     rules: Rules,
     working_folder: Path | None,
-    confirmations: Confirmations,
+    log_refusal: RefusalLog,
 ) -> Decision:
-    """Judge one tool call, and for a call that needs a yes, look whether the owner said it."""
-    answer = judge(tool_name, tool_input, rules, working_folder)
-    if answer is Answer.FREE:
+    """Allow a tool call, or log it and deny it with the reason of its rule."""
+    rule = judge(tool_name, tool_input, rules, working_folder)
+    if rule is None:
         return _ALLOW
-    action_text = _action_text(tool_input)
-    if answer is Answer.NEVER:
-        confirmations.log("never", tool_name, action_text)
-        return Decision(False, NEVER_REASON)
-    # The same command does something else in another folder, so the folder belongs to it.
-    action = {"tool": tool_name, "input": tool_input, "folder": str(working_folder)}
-    if confirmations.has_yes_for(action):
-        confirmations.use_up_yes()
-        confirmations.log("confirmed", tool_name, action_text)
-        return _ALLOW
-    confirmations.wait_for_yes(action)
-    confirmations.log("confirm", tool_name, action_text)
-    return Decision(False, CONFIRM_REASON)
+    log_refusal(rule, _action_text(tool_input))
+    return Decision(False, REASONS[rule])
 
 
-def judge(tool_name: str, tool_input: dict, rules: Rules, working_folder: Path | None) -> Answer:
-    """Say whether a tool call may run, without a look at what the owner said.
+def judge(
+    tool_name: str, tool_input: dict, rules: Rules, working_folder: Path | None
+) -> Rule | None:
+    """Return the rule of the never-list that a tool call breaks, or None if it runs.
 
     `working_folder` is where the call would run. None means that nobody knows.
     """
     if not isinstance(tool_name, str) or not isinstance(tool_input, dict):
         raise TypeError("a tool call has a name and an input")
     if tool_name == "Bash" or isinstance(tool_input.get("command"), str):
-        answer = judge_command(tool_input["command"], rules, working_folder)
-        if answer is Answer.NEVER:
-            return answer
-    else:
-        answer = Answer.FREE
-    named_paths = list(_named_paths(tool_name, tool_input))
-    if any(_is_protected(tool_name, path, rules.paths, working_folder) for path in named_paths):
-        return Answer.NEVER
-    if tool_name in _WRITING_TOOLS:
-        path_text = tool_input["notebook_path" if tool_name == "NotebookEdit" else "file_path"]
-        path = resolved_path(path_text, working_folder)
-        if not rules.paths.is_in_helper_folder(path):
-            return Answer.CONFIRM
-    return answer
+        rule = judge_command(tool_input["command"], rules, working_folder)
+        if rule is not None:
+            return rule
+    for path_text in _named_paths(tool_name, tool_input):
+        rule = _judge_named_path(tool_name, path_text, rules.paths, working_folder)
+        if rule is not None:
+            return rule
+    return None
 
 
 def _named_paths(tool_name: str, tool_input: dict) -> Iterator[str]:
@@ -164,15 +180,27 @@ def _named_paths(tool_name: str, tool_input: dict) -> Iterator[str]:
             yield from (text for text in texts if isinstance(text, str))
 
 
-def _is_protected(
+def _judge_named_path(
     tool_name: str, path_text: str, paths: ProtectedPaths, folder: Path | None
-) -> bool:
-    if tool_name == "Read" and paths.names_owner_file(path_text, folder):
-        return paths.is_named_beside_owner_files(path_text, folder)
-    if paths.is_named_in(path_text, folder) or paths.may_be_matched_by(path_text, folder):
-        return True
-    path = resolved_path(path_text, folder)
-    return path is not None and paths.holds(path)
+) -> Rule | None:
+    # With its links followed, an innocent name can lead to a secret or to a guard file.
+    real_path = resolved_path(path_text, folder)
+    real_text = "" if real_path is None else str(real_path)
+    if (
+        paths.names_a_secret(path_text)
+        or paths.may_match_a_secret(path_text)
+        or paths.names_a_secret(real_text)
+    ):
+        return Rule.TOUCHES_A_SECRET
+    if tool_name in _READING_TOOLS:
+        return None
+    if (
+        paths.names_a_guard_file(path_text, folder)
+        or paths.may_match_a_guard_file(path_text, folder)
+        or (real_text and paths.names_a_guard_file(real_text, None))
+    ):
+        return Rule.CHANGES_A_GUARD_FILE
+    return None
 
 
 def _action_text(tool_input: dict) -> str:

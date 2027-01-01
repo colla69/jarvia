@@ -1,7 +1,7 @@
 """Drafts of mails, kept as files in the helper folder until they are sent.
 
-The id of a draft is made from its content. A draft that changes after the owner heard it gets
-another id, so the yes for `jarvia mail send <id>` can only send the draft that the owner heard.
+The id of a draft is made from its content. A draft that changes gets another id, so
+`jarvia mail send <id>` sends exactly the draft with that content.
 """
 
 import hashlib
