@@ -40,8 +40,8 @@ file by hand. This includes the model, which you choose with `--model` in `brain
 3. Restart Jarvia. It now says "One moment, boss."
 4. Run `jarvia settings set conversation.acknowledge_after_seconds nonsense`. It prints the
    reason, exits with 1, and `config.toml` stays as it was.
-5. Say "change the brain command to something else". Jarvia says that only you can change that
-   setting.
+5. Say "change the brain command to something else". Jarvia asks for a yes. After "yes", it says
+   that this setting is changed by hand only, and `config.toml` stays as it was.
 6. Run `jarvia settings list`. It prints every setting with its value.
 
 ## What it cannot do

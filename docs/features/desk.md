@@ -24,7 +24,7 @@ Only `Quit` ends Jarvia. An answer that is under way gets 10 seconds to end.
 ## The window
 
 Closing the window or pressing Escape only hides it. When Jarvia says something while the window
-is hidden, you get a desktop notification with the first 200 characters, and the icon turns
+is hidden, you get a desktop notification. A longer text is cut to 199 characters and `…`, and the icon turns
 purple.
 
 On a desktop without a system tray, the window stays open, and closing it or pressing Escape ends

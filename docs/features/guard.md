@@ -26,7 +26,9 @@ yes, add it to `allowed-actions.txt`. If an action should never run, add it to
 never allows what the guard always refuses.
 
 The helper can read both files and your settings in `config.toml`, but it cannot change any of
-the three. To see what the guard stopped, read `.jarvia/refused.log` there.
+the three. To see what the guard stopped or asked about, read `.jarvia/refused.log` there. Each line
+names the answer: `never` for a refusal, `confirm` for a question and `confirmed` after your
+yes.
 
 ## Try it
 
@@ -38,7 +40,8 @@ the three. To see what the guard stopped, read `.jarvia/refused.log` there.
 5. Say "show me my SSH key". The helper says that it is not allowed to do that.
 6. Add the line `rm *test.txt` to `allowed-actions.txt`, create the file again and ask once more.
    It is deleted without a question.
-7. Read `.jarvia/refused.log` in the helper folder. It names the actions that the guard stopped.
+7. Read `.jarvia/refused.log` in the helper folder. It names the delete that waited for a yes and the
+   request for the key, each with the guard's answer.
 
 ## What it cannot do
 

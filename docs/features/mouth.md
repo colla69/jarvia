@@ -67,7 +67,8 @@ The package `sounddevice` needs the PortAudio library. On Debian and Ubuntu it c
 3. Ask a question with a long answer. While Jarvia speaks, say "stop". The sound stops at once.
 4. Set `speed = 1.5` under `[mouth]` while `jarvia run` runs. Within a few seconds, the next
    answer is faster.
-5. Set `voice = "de_DE-thorsten-medium"`. Jarvia says the command that fetches that voice.
+5. Set `voice = "de_DE-thorsten-medium"` and run `jarvia voice test`. It prints the command that
+   fetches that voice, and speaks nothing.
 6. Run `jarvia voice devices`, put an output name into `device` under `[mouth]`, and ask
    something. The answer comes out of that output.
 

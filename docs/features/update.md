@@ -49,8 +49,9 @@ again only after a crash.
 2. Run `jarvia service install`, if Jarvia does not start at login yet.
 3. Run `jarvia update status`. It names the version that runs.
 4. Run `jarvia update now`. With no new commit on `dev`, it prints `Already up to date.`
-5. After a new commit on `dev`, leave Jarvia alone for a few minutes. It says "Updating myself.
-   Back in a moment.", and after the restart it names the changes.
+5. With the installed copy running as the service, wait for a new commit on `dev`. Then leave
+   Jarvia alone. Within `check_every_minutes`, 15 by default, and a quiet minute, it says
+   "Updating myself. Back in a moment.", and after the restart it names the changes.
 6. Say "update yourself". The helper asks for a yes before it runs `jarvia update now`.
 
 ## What it cannot do

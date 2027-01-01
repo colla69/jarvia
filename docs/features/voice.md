@@ -64,7 +64,8 @@ another device keeps the headset in its good mode.
 
 1. Run `jarvia voice test`. Jarvia speaks one sentence, and prints what you say after it and how
    long hearing took.
-2. Say "turn the voice on", and "yes" when Jarvia asks. Restart `jarvia run`.
+2. Type "turn the voice on" in the window of `jarvia run`, and "yes" when Jarvia asks. Restart
+   `jarvia run`.
 3. Say "what's up?". The tray shows "listening" while you speak. The window shows your line, and
    Jarvia speaks the answer.
 4. Ask a question with a long answer. While Jarvia speaks, say "stop". The speech stops, and the
