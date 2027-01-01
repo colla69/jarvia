@@ -518,8 +518,9 @@ def test_the_settings_guard_every_tool_and_block_when_the_guard_fails(helper_fol
 def test_the_hook_reads_the_blocked_actions_of_the_helper(helper_folder):
     (helper_folder / "blocked-actions.txt").write_text("notify-send *\n")
 
-    assert run_guard(helper_folder, bash_call("notify-send x", helper_folder)) == (
-        REASONS[Rule.BLOCKED_BY_THE_OWNER]
+    assert (
+        run_guard(helper_folder, bash_call("notify-send x", helper_folder))
+        == (REASONS[Rule.BLOCKED_BY_THE_OWNER])
     )
     assert run_guard(helper_folder, bash_call("sudo ls", helper_folder)) is None
 

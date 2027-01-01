@@ -71,10 +71,13 @@ _SHELL_KEYWORDS = frozenset({"if", "then", "elif", "else", "do", "while", "until
 _COMMANDS_THAT_CHANGE_FOLDER = frozenset({"cd", "pushd", "popd"})
 _DOWNLOADERS = frozenset({"curl", "wget"})
 # These only read or list files, so they may name the guard's own files.
-_READING_COMMANDS = frozenset(
-    ["cat", "head", "tail", "du", "echo", "file", "for", "grep", "ls", "stat", "wc"]
-    + ["rg", "diff", "tree"]
-) | _COMMANDS_THAT_CHANGE_FOLDER
+_READING_COMMANDS = (
+    frozenset(
+        ["cat", "head", "tail", "du", "echo", "file", "for", "grep", "ls", "stat", "wc"]
+        + ["rg", "diff", "tree"]
+    )
+    | _COMMANDS_THAT_CHANGE_FOLDER
+)
 _READING_GIT_COMMANDS = frozenset(
     ["log", "show", "diff", "status", "blame", "grep", "ls-files", "rev-parse", "describe"]
 )
@@ -166,7 +169,8 @@ def _may_enter_the_installed_copy_unseen(
     if len(parts) < 2 or _folder_of_the_parts(parts, folder) is not None:
         return False
     return any(
-        part.words[:1] and part.words[0] in _COMMANDS_THAT_CHANGE_FOLDER
+        part.words[:1]
+        and part.words[0] in _COMMANDS_THAT_CHANGE_FOLDER
         and any(
             paths.is_install_folder(word, folder) or paths.names_a_guard_file(word, folder)
             for word in part.words[1:]
