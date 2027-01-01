@@ -29,7 +29,6 @@ QLabel#lastAnswer {{
 }}
 QLabel#stateWord {{
     font-size: 11px;
-    letter-spacing: 2px;
 }}
 QPlainTextEdit, QLineEdit, QPushButton {{
     background-color: {FIELD_BACKGROUND};
