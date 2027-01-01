@@ -34,9 +34,9 @@ def test_a_muted_icon_differs_from_the_icon_that_is_not_muted(application):
 
 
 def test_the_delete_icon_is_painted_and_differs_from_the_other_icons(application):
-    delete_image = icon_image(ButtonIcon.DELETE_THREAD)
+    delete_image = icon_image(ButtonIcon.DELETE)
 
     assert has_a_painted_pixel(delete_image)
     for other_icon in ButtonIcon:
-        if other_icon != ButtonIcon.DELETE_THREAD:
+        if other_icon != ButtonIcon.DELETE:
             assert delete_image != icon_image(other_icon)

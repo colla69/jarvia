@@ -39,7 +39,8 @@ Only `Quit` ends Jarvia. An answer that is under way gets 10 seconds to end.
 
 From top to bottom:
 
-1. **The orb.** It shows what Jarvia does.
+1. **The orb.** It shows what Jarvia does. It is small, stands at the top and keeps its size when
+   the window grows, so that the space below it is for the text.
 2. **The state in one word**, in the colour of the orb: `LISTENING`, `THINKING` or `SPEAKING`.
    Nothing stands there while Jarvia waits for you.
 3. **Your words.** While you speak, the text heard so far. The words that two hearings in a row
@@ -55,7 +56,11 @@ From top to bottom:
    picture from its file. Your words and the whole talk show your line followed by
    `(1 screenshot)` or `(2 screenshots)`. If a picture cannot be saved, the note says
    `I could not save the screenshot.`
-7. **The input line**, with small icon buttons beside it. Each button shows an icon and no
+7. **The input line**, with small icon buttons beside it. Enter sends what you typed.
+   Shift+Enter starts a new line, and Enter then sends all lines as one request. The field is
+   one line high when it is empty, grows with the text up to five lines, and then scrolls;
+   after Enter it is one line high again. The buttons stay at its bottom edge. A pasted text
+   keeps its line breaks. Each button shows an icon and no
    text; its name is in the tooltip. Left of the input line stands the button with three lines
    (tooltip `Whole talk`). It shows and hides the whole conversation as a chat: your lines
    stand in bubbles on the right, Jarvia's on the left, and above the first bubble of each
@@ -103,6 +108,17 @@ shows a dot, the session name and one small line:
 
 Without a session, the column says `No sessions yet.` A click on a card connects you to that
 session; [the connection](connection.md) says what happens then.
+
+Each card has a small bin button right of its name (`Stop and delete this session`). A click on
+the bin stops nothing yet: the card asks `Stop and delete?` with `yes` and `no` in place of its
+small line. `no` shows the card as before. `yes` first ends the connection if you are connected to
+that session. Then Jarvia asks the session to stop when it runs on this machine, takes its card
+off the board and deletes its thread `session NAME`. The threads `mail`, `updates`, `general` and
+those of other sessions stay. A session that Jarvia cannot stop keeps its card and its thread, and
+the note says `I could not stop alpha, so I left it on the list.` A session of another machine
+loses its card and its thread, and the note says that it may come back. Jarvia's own helper and
+router are never stopped this way. A click on the bin, on the question, on `yes` or on `no` does
+not connect you to the session, and the question stays while the cards refresh.
 
 At the foot of the column, under a thin line, stands a note about trouble that is not part of the
 talk: a problem with the sound devices or the voice, a conversation that failed, or a desktop
@@ -220,6 +236,12 @@ tray icon and no window.
 16. Click the bin right of `session alpha`. The row asks `Delete?` with `yes` and `no`. Click
     `no`: the bin comes back. Click the bin again, then `yes`: the row `session alpha` goes away.
     Restart Jarvia: it stays away, and `jarvia thread list` does not show it.
+    Then open a Claude Code session named `alpha` in a terminal, and wait for its card. Run
+    `jarvia thread add "session alpha" notice "alpha is done."`. Click the bin right of the name
+    on the card `alpha`. The card asks `Stop and delete?`. Click `no`: the card shows as before.
+    Click the bin again, then `yes`: the session in the terminal ends, the card `alpha` goes
+    away, and so does the row `session alpha`. `claude agents` no longer lists `alpha` as
+    running.
 17. Run `jarvia run` a second time. It prints `Jarvia is already running.`, and the window of the
     first one opens.
 18. Hide the window and run `jarvia show`. The window comes to the front.
@@ -244,11 +266,18 @@ tray icon and no window.
     light blue link under the orb. Move the mouse over it: the tooltip shows the address. Click
     it: the issue opens in your browser. With the voice on, listen: Jarvia speaks the name and no
     address.
-26. Ask for something that takes two or three sentences, such as "explain what a tray icon is".
+26. Make the window higher. The orb keeps its size, and the answer stays right under it. Press
+    `Whole talk`: the talk fills the space between the orb and the input line.
+27. Type "first", press Shift+Enter, type "second" and press Enter. Before Enter the field is
+    two lines high; after it, one line high again. Both lines go out as one request and stand
+    under each other under the orb.
+28. Ask for something that takes two or three sentences, such as "explain what a tray icon is".
     Under the orb, each sentence starts at the same left edge, with a gap between two sentences.
 
 ## What it cannot do
 
+- The size of the orb cannot be set.
+- The input line of `jarvia chat` has no Shift+Enter.
 - Without a system tray, it has no icon and no notifications, and the window cannot hide.
 - A notification shows at most 200 characters.
 - `jarvia show` cannot start Jarvia. It only brings a running one to the front.
@@ -260,6 +289,11 @@ tray icon and no window.
 - `WHAT HAPPENED` shows at most 8 rows, and an open thread its last 30 lines. It has no search,
   and you cannot type into a thread or rename it in the window.
 - A deleted thread cannot be brought back.
+- It cannot stop a session on another machine; it only takes the card and the thread away, and
+  the card may come back.
+- A stopped session is gone from the list for good; its conversation stays in Claude Code, where
+  you can resume it.
+- It asks the session to stop and does not force it.
 - A thread comes back, empty, when something new happens in its context.
 - The whole talk shows its last 200 lines.
 - A bubble shows no bold and no lists.

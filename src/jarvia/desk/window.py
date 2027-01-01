@@ -3,6 +3,7 @@
 import html
 import logging
 import queue
+import threading
 from collections.abc import Callable
 from pathlib import Path
 
@@ -117,6 +118,8 @@ class ConversationWindow(QWidget):
     _mute_buttons_wanted = Signal()
     # The new session name, or None. `object`, because a Qt `str` cannot carry None.
     _connection_changed = Signal(object)
+    # The note of `delete_session`, which can be empty.
+    _session_deletion_ended = Signal(str)
 
     def __init__(
         self,
@@ -128,6 +131,7 @@ class ConversationWindow(QWidget):
         thread_list: Callable[[], list[Thread]] | None = None,
         thread_lines: Callable[[str], list[ThreadLine]] | None = None,
         delete_thread: Callable[[str], None] = lambda title: None,
+        delete_session: Callable[[str], str] = lambda session_name: "",
         connection: Connection | None = None,
         screenshots_folder: Path | None = None,
     ) -> None:
@@ -137,6 +141,9 @@ class ConversationWindow(QWidget):
         the right one, in the order of their rows, and `thread_lines` the last lines of the
         thread with a title, the oldest first. Without them, the columns stay hidden.
         `delete_thread` removes the thread with a title for good, when the owner deletes it.
+        `delete_session` stops a session and removes its card and thread, when the owner
+        deletes its card. It runs in a thread of its own and gives a note to show, or an
+        empty text.
 
         With a `connection`, a click on a card connects the owner to that session, and the
         button `Back to Jarvia` or a click on the orb goes back.
@@ -200,8 +207,12 @@ class ConversationWindow(QWidget):
         self._thread_list = thread_list
         self._thread_lines = thread_lines
         self._delete_thread = delete_thread
+        self._delete_session = delete_session
+        self._connection = connection
         self._open_thread: str | None = None
         self._cards_column = SessionCards()
+        self._cards_column.session_deleted.connect(self._delete_session_of)
+        self._session_deletion_ended.connect(self._show_deleted_session)
         self._happened_column = HappenedFeed()
         self._happened_column.answered.connect(self._send_answer)
         self._happened_column.thread_chosen.connect(self._open_thread_of)
@@ -222,19 +233,22 @@ class ConversationWindow(QWidget):
             self._follow(connection)
 
         layout = QVBoxLayout()
-        layout.addWidget(self._orb, stretch=3)
+        layout.addWidget(self._orb)
         layout.addWidget(self._state_word)
         layout.addWidget(self._connection_row)
         layout.addWidget(self._owner_words_label)
         layout.addWidget(self._last_answer_label)
-        layout.addWidget(self._view, stretch=2)
+        layout.addWidget(self._view, stretch=1)
+        # While the whole talk is hidden, this keeps the text right under the orb.
+        layout.addStretch(0)
         layout.addWidget(self._waiting_label)
         layout.addWidget(self._screenshot_row)
         input_row = QHBoxLayout()
-        input_row.addWidget(self._whole_talk_button)
+        at_the_bottom = Qt.AlignmentFlag.AlignBottom
+        input_row.addWidget(self._whole_talk_button, alignment=at_the_bottom)
         input_row.addWidget(self._input, stretch=1)
-        input_row.addWidget(self._voice_mute_button)
-        input_row.addWidget(self._mic_mute_button)
+        input_row.addWidget(self._voice_mute_button, alignment=at_the_bottom)
+        input_row.addWidget(self._mic_mute_button, alignment=at_the_bottom)
         layout.addLayout(input_row)
         columns = QHBoxLayout(self)
         columns.addWidget(self._cards_column)
@@ -523,6 +537,31 @@ class ConversationWindow(QWidget):
             self._open_thread = None
         self._refresh_threads()
 
+    def _delete_session_of(self, session_name: str) -> None:
+        if self._connection is not None and self._connection.connected_to == session_name:
+            self._connection.back()
+        # Reading the list of `claude` can take a second, and the window must not freeze.
+        threading.Thread(
+            target=self._run_delete_session,
+            args=(session_name,),
+            name="delete-session",
+            daemon=True,
+        ).start()
+
+    def _run_delete_session(self, session_name: str) -> None:
+        try:
+            note = self._delete_session(session_name)
+        except Exception:
+            # The window goes on, and the card stays.
+            logger.exception("session_not_deleted")
+            note = ""
+        self._session_deletion_ended.emit(note)
+
+    def _show_deleted_session(self, note: str) -> None:
+        if note:
+            self.report_note(note)
+        self.refresh_columns()
+
     def _refresh_threads(self) -> None:
         if self._thread_list is None or self._thread_lines is None:
             return
@@ -807,4 +846,6 @@ def _coloured_words(sure: str, guessed: str) -> str:
 
 
 def _span(words: str, colour: str) -> str:
-    return '<span style="color: ' + colour + ';">' + html.escape(words) + "</span>"
+    # Rich text joins lines, so each line break of the owner's words becomes a <br>.
+    shown_words = html.escape(words).replace("\n", "<br>")
+    return '<span style="color: ' + colour + ';">' + shown_words + "</span>"

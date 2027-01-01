@@ -13,10 +13,10 @@ from PySide6.QtGui import QColor, QGuiApplication, QImage, QKeySequence  # noqa:
 from PySide6.QtTest import QTest  # noqa: E402
 
 from jarvia.connection import Connection  # noqa: E402
-from jarvia.desk.chat_view import ChatLine, ChatSide  # noqa: E402
-from jarvia.desk.orb import OrbWidget  # noqa: E402
+from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView  # noqa: E402
+from jarvia.desk.orb import ORB_HEIGHT_PIXELS, OrbWidget  # noqa: E402
 from jarvia.desk.state import DeskState  # noqa: E402
-from jarvia.desk.window import ConversationWindow  # noqa: E402
+from jarvia.desk.window import WINDOW_SIZE, ConversationWindow  # noqa: E402
 from jarvia.session_board import Card, CardState  # noqa: E402
 from jarvia.threads import LineAuthor, Thread, ThreadLine  # noqa: E402
 
@@ -37,8 +37,8 @@ def window(application):
 
 
 def type_and_press_enter(window, text):
-    line = window.findChild(QtWidgets.QLineEdit)
-    line.setText(text)
+    line = window.input_line
+    line.setPlainText(text)
     QTest.keyClick(line, Qt.Key.Key_Return)
 
 
@@ -74,7 +74,85 @@ def test_the_input_line_is_empty_after_enter(window):
 
     type_and_press_enter(window, "Hello")
 
-    assert window.findChild(QtWidgets.QLineEdit).text() == ""
+    assert window.input_line.text() == ""
+
+
+def test_shift_enter_starts_a_new_line_and_sends_nothing(window):
+    window.show()
+    QTest.keyClicks(window.input_line, "first")
+
+    QTest.keyClick(window.input_line, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+    window.end_conversation()
+
+    assert window.input_line.text() == "first\n"
+    assert window.next_utterance() is None
+
+
+def test_enter_sends_all_lines_as_one_request(window):
+    window.show()
+    QTest.keyClicks(window.input_line, "first")
+    QTest.keyClick(window.input_line, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+    QTest.keyClicks(window.input_line, "second")
+
+    QTest.keyClick(window.input_line, Qt.Key.Key_Return)
+
+    assert window.next_utterance() == "first\nsecond"
+    assert window.input_line.text() == ""
+
+
+def test_the_enter_key_of_the_number_pad_sends_too(window):
+    window.show()
+    QTest.keyClicks(window.input_line, "Hello")
+
+    QTest.keyClick(window.input_line, Qt.Key.Key_Enter, Qt.KeyboardModifier.KeypadModifier)
+
+    assert window.next_utterance() == "Hello"
+    assert window.input_line.text() == ""
+
+
+def test_only_line_breaks_send_nothing(window):
+    window.show()
+
+    type_and_press_enter(window, " \n\n  \n")
+    window.end_conversation()
+
+    assert window.next_utterance() is None
+    assert window.shown_text == ""
+
+
+def test_the_input_field_grows_up_to_five_lines_and_shrinks_after_enter(window):
+    window.show()
+    line = window.input_line
+    empty_height = line.height()
+
+    line.setPlainText("one\ntwo\nthree")
+    three_lines_height = line.height()
+    line.setPlainText("1\n2\n3\n4\n5")
+    five_lines_height = line.height()
+    line.setPlainText("1\n2\n3\n4\n5\n6\n7\n8")
+    eight_lines_height = line.height()
+    QTest.keyClick(line, Qt.Key.Key_Return)
+
+    assert empty_height < three_lines_height < five_lines_height
+    assert eight_lines_height == five_lines_height
+    assert line.height() == empty_height
+
+
+def test_the_owner_words_show_the_line_breaks(window):
+    window.show()
+
+    type_and_press_enter(window, "first\nsecond")
+
+    label = window.findChild(QtWidgets.QLabel, "ownerWords")
+    assert "first<br>second" in label.text()
+
+
+def test_escape_in_the_input_field_hides_the_window(window):
+    window.show()
+
+    QTest.keyClick(window.input_line, Qt.Key.Key_Escape)
+
+    assert not window.isVisible()
 
 
 def test_say_from_another_thread_adds_a_line_with_the_name(window):
@@ -960,6 +1038,43 @@ def test_the_last_answer_shows_a_link(window):
     assert answer_label.textInteractionFlags() & Qt.TextInteractionFlag.LinksAccessibleByMouse
 
 
+def bottom_in_window(window, widget):
+    return widget.mapTo(window, widget.rect().bottomLeft()).y()
+
+
+def test_the_orb_keeps_its_height_when_the_window_grows(window):
+    window.show()
+    QtWidgets.QApplication.processEvents()
+    assert window.orb.height() == ORB_HEIGHT_PIXELS
+
+    window.resize(WINDOW_SIZE[0], WINDOW_SIZE[1] + 300)
+    QtWidgets.QApplication.processEvents()
+
+    assert window.orb.height() == ORB_HEIGHT_PIXELS
+
+
+def test_the_whole_talk_takes_more_height_than_the_orb(window):
+    window.show()
+
+    window.whole_talk_button.setChecked(True)
+    QtWidgets.QApplication.processEvents()
+
+    assert window.findChild(ChatView).height() > window.orb.height()
+
+
+def test_the_last_answer_stands_right_under_the_orb(window):
+    window.show()
+    type_and_press_enter(window, "How is the build?")
+    window.next_utterance()
+    window.say("It is done.")
+    wait_until(lambda: window.shown_last_answer == "It is done.")
+    QtWidgets.QApplication.processEvents()
+
+    answer_label = window.findChild(QtWidgets.QLabel, "lastAnswer")
+    assert bottom_in_window(window, answer_label) < window.height() / 2
+    assert bottom_in_window(window, window.input_line) > window.height() - 60
+
+
 @pytest.fixture
 def window_with_threads(application):
     """A window with the threads `session alpha` and `mail`, and the titles it deleted."""
@@ -1091,6 +1206,17 @@ def test_pasting_text_still_works(screenshot_window):
     assert screenshot_window.waiting_screenshots == []
 
 
+def test_a_pasted_text_keeps_its_line_breaks(window):
+    window.show()
+    QGuiApplication.clipboard().setText("first\nsecond")
+
+    press_the_paste_key(window.input_line)
+    window.end_conversation()
+
+    assert window.input_line.text() == "first\nsecond"
+    assert window.next_utterance() is None
+
+
 def test_without_a_folder_a_pasted_picture_does_nothing(window):
     window.show()
 
@@ -1138,3 +1264,80 @@ def test_deleting_the_open_thread_goes_back_to_the_rows(window_with_threads):
     assert deleted == ["mail"]
     assert feed.open_thread_title is None
     assert feed.shown_thread_titles == ["session alpha"]
+
+
+@pytest.fixture
+def window_that_deletes_sessions(application):
+    """A window with cards for alpha and beta. Deleting a session takes its card away.
+
+    Yields the window, its connection, the deleted names and, for each name, whether the
+    owner was still connected to it when it was deleted.
+    """
+    board_cards = [
+        Card("alpha", CardState.IDLE, "", time.time()),
+        Card("beta", CardState.WORKING, "", time.time()),
+    ]
+    connection = Connection()
+    deleted = []
+    connected_while_deleting = []
+    notes = {"beta": "beta does not run on this machine."}
+
+    def delete_session(session_name):
+        connected_while_deleting.append(connection.connected_to == session_name)
+        board_cards[:] = [card for card in board_cards if card.session_name != session_name]
+        deleted.append(session_name)
+        return notes.get(session_name, "")
+
+    created = ConversationWindow(
+        "Friday",
+        session_cards=lambda: list(board_cards),
+        thread_list=lambda: [],
+        thread_lines=lambda title: [],
+        delete_session=delete_session,
+        connection=connection,
+    )
+    created.show()
+    yield created, connection, deleted, connected_while_deleting
+    created.hide()
+    created.end_conversation()
+    created.deleteLater()
+
+
+def delete_card(window, session_name):
+    column = window.session_cards_column
+    QTest.mouseClick(column.delete_button(session_name), Qt.MouseButton.LeftButton)
+    QTest.mouseClick(column.delete_answer_button(session_name, "yes"), Qt.MouseButton.LeftButton)
+
+
+def test_deleting_a_session_calls_delete_session_with_its_name(window_that_deletes_sessions):
+    window, connection, deleted, _ = window_that_deletes_sessions
+
+    delete_card(window, "alpha")
+
+    wait_until(lambda: window.session_cards_column.shown_card_names == ["beta"])
+    assert deleted == ["alpha"]
+    assert window.shown_note == ""
+
+
+def test_deleting_the_connected_session_leaves_the_connection_first(
+    window_that_deletes_sessions,
+):
+    window, connection, deleted, connected_while_deleting = window_that_deletes_sessions
+    click_card(window, "alpha")
+    assert connection.connected_to == "alpha"
+
+    delete_card(window, "alpha")
+
+    wait_until(lambda: deleted == ["alpha"])
+    assert connected_while_deleting == [False]
+    assert connection.connected_to is None
+    assert window.shown_connection_text == ""
+
+
+def test_the_note_of_delete_session_shows(window_that_deletes_sessions):
+    window, _, deleted, _ = window_that_deletes_sessions
+
+    delete_card(window, "beta")
+
+    wait_until(lambda: window.shown_note == "beta does not run on this machine.")
+    assert deleted == ["beta"]
