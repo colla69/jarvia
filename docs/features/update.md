@@ -8,7 +8,7 @@ new one does not start.
 
 Run `jarvia update install` once. It builds the newest version into `install/` in the helper
 folder. If Jarvia starts at login, the service starts the installed copy from then on. If not,
-run `jarvia service install` afterwards.
+run `jarvia service install` afterwards; see [start at login](service.md).
 
 The guard refuses none of these commands. It refuses only a change in `install/` by the helper.
 
@@ -18,7 +18,9 @@ The guard refuses none of these commands. It refuses only a change in `install/`
 | `jarvia update now` | Gets the newest version, switches to it and restarts the service |
 | `jarvia update status` | Says which version runs, and which newer one is known |
 
-The copy follows the branch `dev` of `https://github.com/colla69/jarvia.git`. To follow another
+The copy follows the branch `dev` of `https://github.com/colla69/jarvia.git`. Every change arrives
+there first, so you get new things early, and now and then something is broken. An update
+downloads code from the public repository and runs it on your machine with your rights. To follow another
 branch or your own fork, set `branch` or `repository` under `[update]`. Only you can change
 `[update]`; `jarvia settings set` refuses it. Do not change anything in `install/`. To remove the
 copy, run `jarvia service uninstall` first and then delete `install/`.

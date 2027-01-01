@@ -31,7 +31,6 @@ from jarvia.github_watch import GitHubWatch
 from jarvia.guard import settings_with_guard
 from jarvia.helper import HelperError, helper_folder, needs_survey
 from jarvia.local_sessions import LocalSessionWatch, local_session_names
-from jarvia.notice_history import PastNotice, recent_notices
 from jarvia.notices import (
     INBOX_FOLDER_NAME,
     NOTICE_LOG_NAME,
@@ -60,15 +59,19 @@ from jarvia.threads import (
     THREADS_FOLDER_NAME,
     UPDATES_THREAD,
     LineAuthor,
+    Thread,
+    ThreadLine,
     add_line,
+    lines_of,
     remove_old_threads,
     thread_for_text,
+    threads,
 )
 from jarvia.waits import WAITS_FOLDER_NAME, WaitWatch, clear_waits, open_waits, waiting_line
 
 EXIT_HELPER_ERROR = 2
-# The notices in the right column of the window of `jarvia run`.
-PAST_NOTICES_SHOWN = 8
+# The lines of a thread that the window of `jarvia run` shows when it is open.
+OPEN_THREAD_LINES = 30
 
 # The brain gets this before the owner says anything. It starts the `survey` skill.
 SURVEY_REQUEST = "This is the first start on this machine. Run the survey."
@@ -463,12 +466,22 @@ def current_session_cards() -> list[Card]:
         return []
 
 
-def current_past_notices() -> list[PastNotice]:
-    """The last notices, the newest first, for the right column of the window."""
+def current_thread_list() -> list[Thread]:
+    """The threads now, the newest first, for the right column of the window."""
     try:
-        return recent_notices(helper_folder() / NOTICE_LOG_NAME, PAST_NOTICES_SHOWN)
+        return threads(helper_folder() / THREADS_FOLDER_NAME)
     except OSError:
-        logger.exception("notice_log_not_readable")
+        # The window goes on without the threads.
+        logger.exception("threads_not_readable")
+        return []
+
+
+def current_thread_lines(title: str) -> list[ThreadLine]:
+    """The last lines of one thread, the oldest first, for the right column of the window."""
+    try:
+        return lines_of(helper_folder() / THREADS_FOLDER_NAME, title, OPEN_THREAD_LINES)
+    except OSError:
+        logger.exception("threads_not_readable")
         return []
 
 

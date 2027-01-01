@@ -50,7 +50,9 @@ Jarvia does what the line asks, sends the answer to that session and says nothin
 ## Opening and stopping
 
 Say "open a session in alpha". Jarvia looks for a folder called `alpha` directly inside one of
-the folders in `projects.txt` of the helper folder. Case, spaces, `-` and `_` do not count. It
+the folders in `projects.txt` of the helper folder, one folder per line, such as `~/code`. The
+first look at the machine fills that file in, and you can change it at any time. Case, spaces,
+`-` and `_` do not count in the name of a project. It
 starts `claude remote-control --name alpha` there, so you can also reach the session from the
 Claude app. The session runs on after Jarvia ends, and it asks you before each action in the
 usual way. Its output goes to `sessions/alpha.log` in the helper folder.

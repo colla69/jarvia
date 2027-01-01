@@ -81,7 +81,6 @@ jarvia thread show mail --lines 20
 
 ## What it cannot do
 
-- The window still shows `WHAT HAPPENED` from `notices.log`, not the threads.
 - The model can pick the wrong thread. A line cannot be moved to another thread afterwards, and
   threads cannot be merged or renamed.
 - A line that you say about a session while not connected goes to `session NAME` only if the
