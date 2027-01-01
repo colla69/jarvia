@@ -56,15 +56,15 @@ def _link_at(match: re.Match) -> tuple[str, str | None, int]:
 
 
 def _without_signs_at_the_end(address: str) -> str:
-    while address:
-        last = address[-1]
-        if last in _SIGNS_AFTER_AN_ADDRESS:
-            address = address[:-1]
-        elif last == ")" and address.count("(") < address.count(")"):
-            address = address[:-1]
-        else:
-            break
+    while address and _ends_with_a_sign_after_the_address(address):
+        address = address[:-1]
     return address
+
+
+def _ends_with_a_sign_after_the_address(address: str) -> bool:
+    last = address[-1]
+    unpaired_bracket = last == ")" and address.count("(") < address.count(")")
+    return last in _SIGNS_AFTER_AN_ADDRESS or unpaired_bracket
 
 
 def _anchor(words: str, address: str, link_colour: str) -> str:
