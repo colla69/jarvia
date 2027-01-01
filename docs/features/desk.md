@@ -43,7 +43,11 @@ From top to bottom:
 5. **A note**, such as a problem with the voice, and the waiting lines, such as
    `Waiting for alpha, 3 min`.
 6. **The input line**, and beside it the button `Whole talk`. It shows and hides the whole
-   conversation. The conversation is hidden at the start.
+   conversation. The conversation is hidden at the start. With the voice on, two more buttons
+   stand beside it. While `Mute voice` is pressed, it reads `Voice off`, and Jarvia speaks
+   nothing; each answer still stands in the window, and a sentence that is spoken at the press
+   stops. While `Mute mic` is pressed, it reads `Mic off`, and Jarvia drops all that the
+   microphone hears; typing still works. A second press switches each one on again.
 
 The orb by state:
 
@@ -151,31 +155,35 @@ tray icon and no window.
 5. Press `Whole talk` to see the whole conversation, and press it again to hide it.
 6. With the voice on, speak. The orb turns light green and its ring follows your voice. Your words
    appear while you speak, the new ones grey.
-7. Run `jarvia board set alpha asks "Delete the old copies?"` in a terminal. Within 2 seconds,
+7. With the voice on, press `Mute voice` and ask something. The answer stands under the orb, and
+   you hear nothing. Press `Voice off` to hear Jarvia again.
+8. With the voice on, press `Mute mic` and speak. Nothing appears in the window, and the orb does
+   not follow your voice. Type a line: Jarvia answers it. Press `Mic off` to be heard again.
+9. Run `jarvia board set alpha asks "Delete the old copies?"` in a terminal. Within 2 seconds,
    the card `alpha` appears on the left with an amber border, and the question stands on the
    right. Click `yes`. The line `Answer for alpha: yes` goes into the conversation.
-8. Open a Claude Code session in a terminal, in some project, and give it a name. Within 10
-   seconds its card appears on the left with a grey dot, without a word from you. Close the
-   session. Within 10 seconds the card goes away. A card that asks keeps its question.
-9. Make the window narrower than 800 pixels. Both columns go away.
-10. Press Escape. The window hides, and Jarvia keeps running.
-11. Run `jarvia notify "Test notice."` in a terminal. A desktop notification shows the text, and
+10. Open a Claude Code session in a terminal, in some project, and give it a name. Within 10
+    seconds its card appears on the left with a grey dot, without a word from you. Close the
+    session. Within 10 seconds the card goes away. A card that asks keeps its question.
+11. Make the window narrower than 800 pixels. Both columns go away.
+12. Press Escape. The window hides, and Jarvia keeps running.
+13. Run `jarvia notify "Test notice."` in a terminal. A desktop notification shows the text, and
     the icon turns purple. Open the window: the row `updates` stands on top of `WHAT HAPPENED`,
     with `Test notice.` under it.
-12. Run `jarvia thread add "session alpha" notice "alpha is done."` and
+14. Run `jarvia thread add "session alpha" notice "alpha is done."` and
     `jarvia thread add mail notice "Two new mails."`. Within 2 seconds, the rows `mail`,
     `session alpha` and `updates` stand on the right, in this order. Click `session alpha`: its
     lines show, the newest at the bottom. Click `back`: the rows come back.
-13. Click the card `alpha` on the left. The thread `session alpha` opens. Click `Back to Jarvia`:
+15. Click the card `alpha` on the left. The thread `session alpha` opens. Click `Back to Jarvia`:
     the rows come back.
-14. Run `jarvia run` a second time. It prints `Jarvia is already running.`, and the window of the
+16. Run `jarvia run` a second time. It prints `Jarvia is already running.`, and the window of the
     first one opens.
-15. Hide the window and run `jarvia show`. The window comes to the front.
-16. Choose `Quit` in the menu of the icon. The icon goes away, and `jarvia show` now prints
+17. Hide the window and run `jarvia show`. The window comes to the front.
+18. Choose `Quit` in the menu of the icon. The icon goes away, and `jarvia show` now prints
     `Jarvia is not running. Start it with: jarvia run`.
-17. With the voice on, restart the service, or wait for an update, and listen. Jarvia says
+19. With the voice on, restart the service, or wait for an update, and listen. Jarvia says
     `I am back.` or another wording of it once, and the line stands in the window.
-18. In a terminal, run `jarvia chat` and type "what's up?". The answer follows your line. Press
+20. In a terminal, run `jarvia chat` and type "what's up?". The answer follows your line. Press
     Ctrl+D to stop.
 
 ## What it cannot do
@@ -195,7 +203,11 @@ tray icon and no window.
 - The question and the result on a card come only from the helper. A card that Jarvia sets to
   `asks` by itself has no question on it.
 - A card does not say on which machine the session runs.
-- It has no muted state, because Jarvia cannot be muted yet.
+- The mute buttons show only with the voice on.
+- A mute does not survive a restart.
+- `Mute mic` does not close the microphone. Jarvia still reads it and drops what it hears.
+- While the microphone is muted, "stop" does not cut the speech off. Use `Mute voice`.
+- The tray icon does not show a mute, and there is no spoken command and no key for it.
 - `I am back.` does not say why Jarvia restarted. Jarvia says nothing when it stops.
 - The loudness comes from the microphone frames as they are read. While the hearing model works on
   a long utterance, the ring can stand still for a moment and then catch up.

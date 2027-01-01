@@ -402,6 +402,73 @@ def test_the_transcript_is_hidden_at_the_start_and_the_button_shows_it(window):
     assert not window.shows_whole_talk
 
 
+class MuteCalls:
+    """Notes which of the four mute functions the window calls."""
+
+    def __init__(self):
+        self.calls = []
+
+    def functions(self):
+        return (
+            lambda: self.calls.append("mute voice"),
+            lambda: self.calls.append("unmute voice"),
+            lambda: self.calls.append("mute listening"),
+            lambda: self.calls.append("unmute listening"),
+        )
+
+
+def test_the_mute_buttons_are_hidden_until_the_voice_asks_for_them(window):
+    window.show()
+
+    assert not window.voice_mute_button.isVisibleTo(window)
+    assert not window.mic_mute_button.isVisibleTo(window)
+
+    window.show_mute_buttons(*MuteCalls().functions())
+    wait_until(lambda: window.voice_mute_button.isVisibleTo(window))
+
+    assert window.mic_mute_button.isVisibleTo(window)
+
+
+def test_the_voice_button_calls_mute_and_then_unmute_and_changes_its_text(window):
+    mute_calls = MuteCalls()
+    window.show_mute_buttons(*mute_calls.functions())
+    button = window.voice_mute_button
+    assert button.text() == "Mute voice"
+
+    button.click()
+    assert mute_calls.calls == ["mute voice"]
+    assert button.text() == "Voice off"
+
+    button.click()
+    assert mute_calls.calls == ["mute voice", "unmute voice"]
+    assert button.text() == "Mute voice"
+
+
+def test_the_mic_button_calls_mute_and_then_unmute_and_changes_its_text(window):
+    mute_calls = MuteCalls()
+    window.show_mute_buttons(*mute_calls.functions())
+    button = window.mic_mute_button
+    assert button.text() == "Mute mic"
+
+    button.click()
+    assert mute_calls.calls == ["mute listening"]
+    assert button.text() == "Mic off"
+
+    button.click()
+    assert mute_calls.calls == ["mute listening", "unmute listening"]
+    assert button.text() == "Mute mic"
+
+
+def test_a_typed_line_is_still_sent_while_the_mic_is_muted(window):
+    window.show()
+    window.show_mute_buttons(*MuteCalls().functions())
+    window.mic_mute_button.click()
+
+    type_and_press_enter(window, "How is the build?")
+
+    assert window.next_utterance() == "How is the build?"
+
+
 def test_the_state_word_follows_the_state(window):
     window.report_listening_started()
     wait_until(lambda: window.state == DeskState.LISTENING)

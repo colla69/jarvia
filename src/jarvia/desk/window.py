@@ -35,6 +35,10 @@ COLUMNS_REFRESH_MILLISECONDS = 2000
 # A narrower window shows only the middle.
 NARROWEST_WIDTH_WITH_COLUMNS = 800
 WHOLE_TALK_BUTTON_TEXT = "Whole talk"
+MUTE_VOICE_BUTTON_TEXT = "Mute voice"
+VOICE_MUTED_BUTTON_TEXT = "Voice off"
+MUTE_MIC_BUTTON_TEXT = "Mute mic"
+MIC_MUTED_BUTTON_TEXT = "Mic off"
 BACK_BUTTON_TEXT = "Back to Jarvia"
 # While the owner is connected to a session, the orb shrinks to this share of its size.
 CONNECTED_ORB_SIZE_SHARE = 0.5
@@ -81,6 +85,7 @@ class ConversationWindow(QWidget):
     _listening_ended = Signal()
     _heard_so_far_arrived = Signal(str)
     _sound_level_arrived = Signal(float)
+    _mute_buttons_wanted = Signal()
     # The new session name, or None. `object`, because a Qt `str` cannot carry None.
     _connection_changed = Signal(object)
 
@@ -143,6 +148,14 @@ class ConversationWindow(QWidget):
         self._whole_talk_button.setCheckable(True)
         self._whole_talk_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._whole_talk_button.toggled.connect(self._view.setVisible)
+        self._mute_voice = _do_nothing
+        self._unmute_voice = _do_nothing
+        self._mute_listening = _do_nothing
+        self._unmute_listening = _do_nothing
+        self._voice_mute_button = _hidden_toggle_button(MUTE_VOICE_BUTTON_TEXT)
+        self._voice_mute_button.toggled.connect(self._switch_voice)
+        self._mic_mute_button = _hidden_toggle_button(MUTE_MIC_BUTTON_TEXT)
+        self._mic_mute_button.toggled.connect(self._switch_listening)
 
         self._session_cards = session_cards
         self._thread_list = thread_list
@@ -179,6 +192,8 @@ class ConversationWindow(QWidget):
         input_row = QHBoxLayout()
         input_row.addWidget(self._input, stretch=1)
         input_row.addWidget(self._whole_talk_button)
+        input_row.addWidget(self._voice_mute_button)
+        input_row.addWidget(self._mic_mute_button)
         layout.addLayout(input_row)
         columns = QHBoxLayout(self)
         columns.addWidget(self._cards_column)
@@ -206,6 +221,7 @@ class ConversationWindow(QWidget):
         self._listening_ended.connect(self._show_listening_ended)
         self._heard_so_far_arrived.connect(self._show_heard_so_far)
         self._sound_level_arrived.connect(self._orb.show_level)
+        self._mute_buttons_wanted.connect(self._show_mute_buttons)
         self._refresh()
 
     @property
@@ -244,6 +260,14 @@ class ConversationWindow(QWidget):
     @property
     def back_button(self) -> QPushButton:
         return self._back_button
+
+    @property
+    def voice_mute_button(self) -> QPushButton:
+        return self._voice_mute_button
+
+    @property
+    def mic_mute_button(self) -> QPushButton:
+        return self._mic_mute_button
 
     @property
     def orb(self) -> OrbWidget:
@@ -320,6 +344,23 @@ class ConversationWindow(QWidget):
     def report_sound_level(self, level: float) -> None:
         """Let the orb follow the microphone, from 0.0 to 1.0. Can be called from any thread."""
         self._sound_level_arrived.emit(level)
+
+    def show_mute_buttons(
+        self,
+        mute_voice: Callable[[], None],
+        unmute_voice: Callable[[], None],
+        mute_listening: Callable[[], None],
+        unmute_listening: Callable[[], None],
+    ) -> None:
+        """Show the two mute buttons, and call these when the owner presses them.
+
+        Can be called from any thread.
+        """
+        self._mute_voice = mute_voice
+        self._unmute_voice = unmute_voice
+        self._mute_listening = mute_listening
+        self._unmute_listening = unmute_listening
+        self._mute_buttons_wanted.emit()
 
     def send(self, text: str) -> None:
         """Send a line as if the owner had typed it. Only in the Qt main thread.
@@ -486,6 +527,26 @@ class ConversationWindow(QWidget):
         self._status.listening_ended()
         self._refresh()
 
+    def _show_mute_buttons(self) -> None:
+        self._voice_mute_button.setVisible(True)
+        self._mic_mute_button.setVisible(True)
+
+    def _switch_voice(self, muted: bool) -> None:
+        if muted:
+            self._mute_voice()
+            self._voice_mute_button.setText(VOICE_MUTED_BUTTON_TEXT)
+        else:
+            self._unmute_voice()
+            self._voice_mute_button.setText(MUTE_VOICE_BUTTON_TEXT)
+
+    def _switch_listening(self, muted: bool) -> None:
+        if muted:
+            self._mute_listening()
+            self._mic_mute_button.setText(MIC_MUTED_BUTTON_TEXT)
+        else:
+            self._unmute_listening()
+            self._mic_mute_button.setText(MUTE_MIC_BUTTON_TEXT)
+
     def _stop_taking_lines(self, note: str) -> None:
         self._takes_lines = False
         self._input.setEnabled(False)
@@ -517,6 +578,18 @@ class ConversationWindow(QWidget):
         self._view.setPlainText("\n".join(lines))
         scroll_bar = self._view.verticalScrollBar()
         scroll_bar.setValue(scroll_bar.maximum())
+
+
+def _do_nothing() -> None:
+    pass
+
+
+def _hidden_toggle_button(text: str) -> QPushButton:
+    button = QPushButton(text)
+    button.setCheckable(True)
+    button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    button.setVisible(False)
+    return button
 
 
 def _plain_label(object_name: str) -> QLabel:

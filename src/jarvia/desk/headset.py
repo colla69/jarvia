@@ -70,6 +70,16 @@ class HeadsetWindow(Listener, Speaker, Protocol):
         """Show how loud the microphone is, from 0.0 to 1.0."""
         ...
 
+    def show_mute_buttons(
+        self,
+        mute_voice: Callable[[], None],
+        unmute_voice: Callable[[], None],
+        mute_listening: Callable[[], None],
+        unmute_listening: Callable[[], None],
+    ) -> None:
+        """Show the two mute buttons, and call these when the owner presses them."""
+        ...
+
 
 class Mouth(Protocol):
     def say(self, text: str) -> None: ...
@@ -153,6 +163,12 @@ def start_headset(
         window.report_note(SETTINGS_PROBLEM_NOTE.format(problem=problem))
 
     headset = Headset(config, window, build_real_parts, start_line=start_line)
+    window.show_mute_buttons(
+        headset.mute_voice,
+        headset.unmute_voice,
+        headset.mute_listening,
+        headset.unmute_listening,
+    )
     headset.start()
     SettingsWatcher(config_path, headset.use_config, report_settings_problem).start()
     return headset
@@ -174,6 +190,10 @@ class Headset:
 
     New sound settings through `use_config` stop the listener. The thread then builds the
     parts again from them, and listens again.
+
+    `mute_voice` makes the headset speak nothing and only show each answer. `mute_listening`
+    drops all that the microphone hears, also "stop" and "quiet". The microphone stays open.
+    Neither mute survives a restart.
 
     A `start_line` is said once, after the first build of the parts, with a mouth or without
     one, and before the first heard line is passed on. A later build does not say it again.
@@ -217,6 +237,9 @@ class Headset:
         self._utterance_started_at = -float("inf")
         self._conversation_waits = False
         self._rest_of_answer_is_silent = False
+        # Set by the owner's mute buttons, from the Qt main thread.
+        self._voice_is_muted = False
+        self._listening_is_muted = False
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
@@ -246,6 +269,27 @@ class Headset:
         if listener is not None:
             listener.stop()
 
+    def mute_voice(self) -> None:
+        """Speak nothing until `unmute_voice`, and stop the sentence spoken now. Any thread."""
+        self._voice_is_muted = True
+        mouth = self._speaking_mouth
+        if mouth is not None:
+            mouth.stop()
+
+    def unmute_voice(self) -> None:
+        """Speak again, from the next sentence on. Can be called from any thread."""
+        self._voice_is_muted = False
+
+    def mute_listening(self) -> None:
+        """Drop all that the microphone hears until `unmute_listening`. Any thread."""
+        self._listening_is_muted = True
+        self._window.report_heard_so_far("")
+        self._window.report_listening_ended()
+
+    def unmute_listening(self) -> None:
+        """Pass on what the microphone hears again. Can be called from any thread."""
+        self._listening_is_muted = False
+
     def next_utterance(self) -> str | None:
         self._conversation_waits = True
         self._rest_of_answer_is_silent = False
@@ -262,7 +306,7 @@ class Headset:
     def _say_alone(self, text: str) -> None:
         self._window.say(text)
         mouth = self._mouth
-        if mouth is None or self._rest_of_answer_is_silent:
+        if mouth is None or self._rest_of_answer_is_silent or self._voice_is_muted:
             return
         # New sound settings can bring a new mouth while this one speaks. A stop word must
         # still reach this one.
@@ -349,7 +393,7 @@ class Headset:
                 self._utterance_started,
                 self._utterance_ended,
                 self._heard_so_far,
-                self._window.report_sound_level,
+                self._sound_level,
                 # Spoken from the thread of the microphone, which sends no sound at that moment.
                 self.say,
             )
@@ -392,16 +436,23 @@ class Headset:
 
     def _utterance_started(self) -> None:
         self._utterance_started_at = self._clock()
-        self._window.report_listening_started()
+        if not self._listening_is_muted:
+            self._window.report_listening_started()
 
     def _utterance_ended(self) -> None:
         self._window.report_listening_ended()
 
     def _heard_so_far(self, text: str) -> None:
-        if not self._spoke_during_the_utterance():
+        if not self._listening_is_muted and not self._spoke_during_the_utterance():
             self._window.report_heard_so_far(text)
 
+    def _sound_level(self, level: float) -> None:
+        if not self._listening_is_muted:
+            self._window.report_sound_level(level)
+
     def _pass_on(self, text: str) -> None:
+        if self._listening_is_muted:
+            return
         if not self._spoke_during_the_utterance():
             self._window.hear(text)
             return

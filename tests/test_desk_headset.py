@@ -79,6 +79,9 @@ class FakeHeadsetWindow:
     def report_brain_failure(self):
         pass
 
+    def show_mute_buttons(self, mute_voice, unmute_voice, mute_listening, unmute_listening):
+        pass
+
 
 class FakeEars:
     """Hears what a test hands it. Each utterance starts and ends when it is taken."""
@@ -812,3 +815,127 @@ def test_without_a_start_line_nothing_is_said(window):
     assert window.spoken == []
     assert mouth.spoken == []
     end_listening(headset, ears)
+
+
+def test_a_muted_voice_shows_the_text_and_speaks_nothing(window, ears):
+    mouth = FakeMouth()
+    headset = started_headset(window, ears, mouth)
+
+    headset.mute_voice()
+    headset.say("It is done.")
+
+    assert window.spoken == ["It is done."]
+    assert mouth.spoken == []
+
+
+def test_muting_the_voice_stops_the_sentence_that_is_spoken(window, ears):
+    mouth = FakeMouth(blocks=True)
+    headset = started_headset(window, ears, mouth)
+    speaking = threading.Thread(target=headset.say, args=("A long answer.",))
+    speaking.start()
+    mouth.speaking.wait(WAIT_SECONDS)
+
+    headset.mute_voice()
+    speaking.join(WAIT_SECONDS)
+
+    assert not speaking.is_alive()
+    assert mouth.stop_calls == 1
+
+
+def test_an_unmuted_voice_speaks_the_next_sentence_of_the_same_answer(window, ears):
+    mouth = FakeMouth(blocks=True)
+    headset = started_headset(window, ears, mouth)
+    speaking = threading.Thread(target=headset.say, args=("A long answer.",))
+    speaking.start()
+    mouth.speaking.wait(WAIT_SECONDS)
+    headset.mute_voice()
+    speaking.join(WAIT_SECONDS)
+    headset.say("Said while muted.")
+
+    headset.unmute_voice()
+    headset.say("The rest of the answer.")
+
+    assert mouth.spoken == ["A long answer.", "The rest of the answer."]
+
+
+def test_a_muted_voice_shows_no_note_about_speaking(window, ears):
+    class FailingMouth(FakeMouth):
+        def say(self, text):
+            raise OSError("the output is gone")
+
+    headset = started_headset(window, ears, FailingMouth())
+
+    headset.mute_voice()
+    headset.say("It is done.")
+
+    assert window.spoken == ["It is done."]
+    assert window.notes == []
+
+
+def test_muted_listening_passes_on_no_heard_line(window, ears):
+    headset = started_headset(window, ears, FakeMouth())
+
+    headset.mute_listening()
+    ears.hear("This is a talk with somebody else.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert window.heard == []
+
+
+def test_muted_listening_reports_no_partial_text_no_listening_state_and_no_sound_level(
+    window, ears
+):
+    headset = started_headset(window, ears, FakeMouth())
+    headset.mute_listening()
+    window.heard_so_far.clear()
+    window.listening.clear()
+
+    ears.on_sound_level(0.4)
+    ears.hear_in_parts("This is", "This is a talk.", between=lambda: None)
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert window.heard_so_far == []
+    assert "started" not in window.listening
+    assert window.sound_levels == []
+
+
+def test_muting_listening_clears_the_partial_text_and_ends_the_listening_state(window, ears):
+    headset = started_headset(window, ears, FakeMouth())
+
+    headset.mute_listening()
+
+    assert window.heard_so_far == [""]
+    assert window.listening == ["ended"]
+
+
+def test_muted_listening_drops_a_stop_word_while_jarvia_speaks(window, ears):
+    mouth = FakeMouth(blocks=True)
+    headset = started_headset(window, ears, mouth)
+    headset.mute_listening()
+    speaking = threading.Thread(target=headset.say, args=("A long answer.",))
+    speaking.start()
+    mouth.speaking.wait(WAIT_SECONDS)
+
+    ears.hear("Stop.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert mouth.stop_calls == 0
+    assert window.heard == []
+    mouth.stop()
+    speaking.join(WAIT_SECONDS)
+
+
+def test_unmuted_listening_passes_on_the_next_heard_line(window, ears):
+    headset = started_headset(window, ears, FakeMouth())
+    headset.mute_listening()
+
+    ears.hear("Dropped.")
+    # Runs in the thread of the listener, after the line before was dropped.
+    ears.hear_in_parts("Heard", "Heard.", between=headset.unmute_listening)
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert window.heard == ["Heard."]

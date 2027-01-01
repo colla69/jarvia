@@ -45,6 +45,9 @@ an earlier one, because it hears more of the sentence. Jarvia hears the utteranc
 after 0.3 seconds of silence. If you stay silent, that text is your line, so nothing is heard
 again when the pause ends the utterance.
 
+The button `Mute mic` in [the window](desk.md#the-window) makes Jarvia drop all that the
+microphone hears until you press it again.
+
 ## How Jarvia cuts the sound
 
 - An utterance starts when the model hears speech. It keeps the 0.3 seconds before that, so
