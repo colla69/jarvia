@@ -23,6 +23,8 @@ this machine: no text and no sound leaves it.
   When the sound output takes more than one second to play the start of a sound, the log gets a
   line `output_slow`, with the seconds.
 - Jarvia can be cut off in the middle. The sound then stops at once.
+- The button `Mute voice` in [the window](desk.md#the-window) keeps Jarvia silent until you press
+  it again; the answers still show.
 
 ## The voice
 
