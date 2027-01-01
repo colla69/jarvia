@@ -5,7 +5,7 @@ import time
 import numpy
 import pytest
 
-from jarvia.voice import named_device
+from jarvia.voice import audio_sink, named_device
 from jarvia.voice.audio_sink import SoundDeviceSink
 from jarvia.voice.sound_library import PortAudioMissing
 from jarvia.voice.speech_engine import SpokenSound
@@ -336,3 +336,40 @@ def test_a_quick_start_of_the_output_logs_nothing(library, caplog):
         sink.play(a_sound(120))
 
     assert caplog.messages == []
+
+
+class FakeTimer:
+    """Notes what the timer would call, and fires only when the test says so."""
+
+    made = []
+
+    def __init__(self, seconds, function, args=()):
+        self.function = function
+        self.args = args
+        self.daemon = False
+        FakeTimer.made.append(self)
+
+    def start(self):
+        pass
+
+    def cancel(self):
+        # Like a real timer whose function already runs: too late to cancel.
+        pass
+
+    def fire(self):
+        self.function(*self.args)
+
+
+def test_a_timer_that_fires_late_leaves_the_stream_of_a_newer_sound_open(library, monkeypatch):
+    FakeTimer.made = []
+    monkeypatch.setattr(audio_sink.threading, "Timer", FakeTimer)
+    sink = SoundDeviceSink()
+    sink.play(a_sound(10))
+    sink.play(a_sound(10))
+    first_timer, second_timer = FakeTimer.made
+
+    first_timer.fire()
+    assert not library.streams[0].closed
+
+    second_timer.fire()
+    assert library.streams[0].closed

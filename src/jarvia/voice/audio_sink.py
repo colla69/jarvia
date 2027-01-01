@@ -83,6 +83,8 @@ class SoundDeviceSink:
         self._kept: _KeptStream | None = None
         self._idle_timer: threading.Timer | None = None
         self._idle = False
+        # Counts the calls of `play`, so a timer that fired late sees that a sound came since.
+        self._plays_started = 0
 
     def play(self, sound: SpokenSound) -> None:
         started = self._clock()
@@ -90,6 +92,7 @@ class SoundDeviceSink:
         with self._stream_lock:
             self._cancel_idle_timer()
             self._idle = False
+            self._plays_started += 1
             try:
                 chosen = choose_output(self._wanted_device, self._sounddevice)
             except ValueError:
@@ -106,9 +109,17 @@ class SoundDeviceSink:
         self._stop_request.set()
 
     def close_idle_stream(self) -> None:
-        """Close the kept stream if no sound was played since the timer started."""
+        """Close the kept stream if no sound is playing."""
         with self._stream_lock:
             if self._idle:
+                self._close_kept_stream()
+
+    def _close_if_no_play_since(self, plays_when_the_timer_started: int) -> None:
+        """Close the kept stream if no sound was played since the timer started."""
+        # `Timer.cancel` does nothing once the timer runs, and the timer may have waited for
+        # the lock while a new sound played.
+        with self._stream_lock:
+            if self._idle and self._plays_started == plays_when_the_timer_started:
                 self._close_kept_stream()
 
     def _stream_for(self, chosen: ChosenDevice, sound_rate: int) -> _KeptStream:
@@ -151,7 +162,9 @@ class SoundDeviceSink:
             logger.warning("output_slow seconds=%.1f", seconds)
 
     def _start_idle_timer(self) -> None:
-        self._idle_timer = threading.Timer(self._keep_open_seconds, self.close_idle_stream)
+        self._idle_timer = threading.Timer(
+            self._keep_open_seconds, self._close_if_no_play_since, args=(self._plays_started,)
+        )
         self._idle_timer.daemon = True
         self._idle_timer.start()
 

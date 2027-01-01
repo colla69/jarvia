@@ -22,12 +22,13 @@ def test_a_long_sentence_is_cut_after_commas():
     ]
 
 
-def test_a_short_clause_joins_its_neighbour():
-    sentence = "Well, as it turns out, the plan we made last week works better than we thought; yes."
+SHORT_START_AND_END = (
+    "Well, as it turns out, the plan we made last week works better than we thought; yes."
+)
 
-    assert split_into_clauses(sentence) == [
-        "Well, as it turns out, the plan we made last week works better than we thought; yes.",
-    ]
+
+def test_a_short_clause_joins_its_neighbour():
+    assert split_into_clauses(SHORT_START_AND_END) == [SHORT_START_AND_END]
 
 
 def test_a_short_clause_in_the_middle_joins_the_clause_after_it():
@@ -55,7 +56,7 @@ def test_a_sentence_without_a_mark_is_one_clause_however_long():
     "sentence",
     [
         LONG_SENTENCE,
-        "Well, as it turns out, the plan we made last week works better than we thought; yes.",
+        SHORT_START_AND_END,
         "Look: one, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve.",
         "The first part of this sentence is long,  with two spaces after the comma, see?",
     ],
