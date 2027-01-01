@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 from jarvia.abilities import plugin_folder
 from jarvia.announcer import Announcer
@@ -279,6 +280,7 @@ def _following_connection(
         yield
     finally:
         wishes.stop()
+        announcer.stop()
 
 
 @contextlib.contextmanager
@@ -311,6 +313,21 @@ def _current_session_names() -> list[str]:
     return [card.session_name for card in current_session_cards()]
 
 
+# Of several changes within this many seconds, Jarvia says only the last one.
+SETTLE_SECONDS = 1.5
+
+
+class Cancellable(Protocol):
+    def cancel(self) -> None: ...
+
+
+def start_daemon_timer(seconds: float, action: Callable[[], None]) -> Cancellable:
+    timer = threading.Timer(seconds, action)
+    timer.daemon = True
+    timer.start()
+    return timer
+
+
 class ConnectionAnnouncer:
     """Puts the sentence for each change of the connection into the inbox, for Jarvia to say.
 
@@ -318,31 +335,73 @@ class ConnectionAnnouncer:
         connection.on_changed(ConnectionAnnouncer(helper_folder(), "sir").announce)
     """
 
-    def __init__(self, helper_folder: Path, address: str) -> None:
+    def __init__(
+        self,
+        helper_folder: Path,
+        address: str,
+        start_timer: Callable[[float, Callable[[], None]], Cancellable] = start_daemon_timer,
+    ) -> None:
         self._helper_folder = helper_folder
         self._address = address
+        self._start_timer = start_timer
+        # `announce` runs in the thread that changed the connection, `announce_settled` in the
+        # thread of the timer.
+        self._lock = threading.Lock()
         self._connected_to: str | None = None
+        self._last_said_session: str | None = None
+        self._left_session: str | None = None
+        self._waiting_timer: Cancellable | None = None
 
     def start_from(self, session_name: str | None) -> None:
         """Know the session connected before this announcer was told, without a sentence."""
-        self._connected_to = session_name
+        with self._lock:
+            self._connected_to = session_name
+            self._last_said_session = session_name
 
     def announce(self, session_name: str | None) -> None:
-        left_session = self._connected_to
-        self._connected_to = session_name
+        """Note the change, and say it once the connection has not changed for a while."""
+        with self._lock:
+            if session_name is None:
+                self._left_session = self._connected_to
+            self._connected_to = session_name
+            if self._waiting_timer is not None:
+                self._waiting_timer.cancel()
+            self._waiting_timer = self._start_timer(SETTLE_SECONDS, self.announce_settled)
+
+    def announce_settled(self) -> None:
+        with self._lock:
+            self._waiting_timer = None
+            if self._connected_to == self._last_said_session:
+                return
+            self._last_said_session = self._connected_to
+            connected_to = self._connected_to
+            left_session = self._left_session
         try:
-            write_notice(self._helper_folder / INBOX_FOLDER_NAME, self._sentence(left_session))
+            write_notice(
+                self._helper_folder / INBOX_FOLDER_NAME, self._sentence(connected_to, left_session)
+            )
         except OSError:
             # The window still shows the change.
             logger.exception("connection_notice_not_written")
 
-    def _sentence(self, left_session: str | None) -> str:
-        if self._connected_to is not None:
-            return f"Connected, {self._address}."
+    def stop(self) -> None:
+        with self._lock:
+            if self._waiting_timer is not None:
+                self._waiting_timer.cancel()
+            self._waiting_timer = None
+
+    def _sentence(self, connected_to: str | None, left_session: str | None) -> str:
+        if connected_to is not None:
+            return f"Connected to {spoken_session_name(connected_to)}, {self._address}."
         board_folder = self._helper_folder / BOARD_FOLDER_NAME
         if left_session is not None and not has_card(board_folder, left_session):
             return f"{left_session} is gone. Back with me, {self._address}."
         return f"Back with me, {self._address}."
+
+
+def spoken_session_name(session_name: str) -> str:
+    """The session name as the mouth says it, without "underscore"."""
+    return session_name.replace("_", " ").strip()
 
 
 @contextlib.contextmanager
