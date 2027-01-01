@@ -66,7 +66,7 @@ hints = ["Jarvia"]                    # names and rare words that you say
 folder = ""                           # the folder with your books, such as "~/Books"
 
 [mail]
-accounts = {}                         # add one with `jarvia mail add <name> <address>`
+accounts = {}                         # add one by voice, or with `jarvia mail add`
 
 [mouth]
 voice = "en_GB-alan-medium"           # the Piper voice, in "models" of the helper folder
