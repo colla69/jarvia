@@ -1,10 +1,9 @@
 import queue
 import threading
 import time
-from types import SimpleNamespace
-
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
