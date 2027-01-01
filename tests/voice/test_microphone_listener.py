@@ -29,6 +29,20 @@ def test_an_utterance_without_text_is_skipped():
     assert listener.next_utterance() == "Stop."
 
 
+def test_stop_closes_the_source_and_ends_the_input():
+    closed = []
+    listener = MicrophoneListener(
+        [sound_number(1), sound_number(2)],
+        FakeTranscriber({1: "One.", 2: "Two."}),
+        close_source=lambda: closed.append(True),
+    )
+
+    listener.stop()
+
+    assert closed == [True]
+    assert listener.next_utterance() is None
+
+
 def test_no_more_utterances_ends_the_input():
     listener = MicrophoneListener([sound_number(1)], FakeTranscriber({1: ""}))
 

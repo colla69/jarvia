@@ -1,17 +1,31 @@
 import queue
 import threading
 import time
+from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from fakes import FakeBrain
+from jarvia.config import Config, load_config
 from jarvia.conversation import run_conversation
 from jarvia.desk.headset import Headset
+from jarvia.settings.brain import BrainConfig
+from jarvia.settings.ears import EarsConfig
+from jarvia.settings.mouth import MouthConfig
 from jarvia.voice.audio_source import AudioSourceError
 from jarvia.voice.transcriber import TranscriberError
 
 WAIT_SECONDS = 5
+# A missing file gives the default of every setting.
+DEFAULT_CONFIG = load_config(Path(__file__).parent / "no-settings-here.toml")
+
+
+def changed_config(config, section_type, **changes):
+    """The same settings, with some values of one section changed."""
+    changed_section = replace(config.section(section_type), **changes)
+    return Config({**config.sections, section_type: changed_section})
 
 
 class FakeHeadsetWindow:
@@ -63,6 +77,7 @@ class FakeEars:
         self.on_started = None
         self.on_ended = None
         self.on_heard_so_far = lambda text: None
+        self.stop_calls = 0
         self._items = queue.Queue()
 
     def hear(self, text):
@@ -77,6 +92,10 @@ class FakeEars:
 
     def end(self):
         self._items.put(None)
+
+    def stop(self):
+        self.stop_calls += 1
+        self.end()
 
     def next_utterance(self):
         item = self._items.get(timeout=WAIT_SECONDS)
@@ -136,13 +155,13 @@ def voice_parts(listener, mouth, listener_problem=None, mouth_problem=None):
 def started_headset(window, ears, mouth):
     """A headset whose voice parts are ready, after one heard line that is taken away again."""
 
-    def build_parts(announce, on_utterance_started, on_utterance_ended, on_heard_so_far):
+    def build_parts(config, announce, on_utterance_started, on_utterance_ended, on_heard_so_far):
         ears.on_started = on_utterance_started
         ears.on_ended = on_utterance_ended
         ears.on_heard_so_far = on_heard_so_far
         return voice_parts(listener=ears, mouth=mouth)
 
-    headset = Headset(window, build_parts)
+    headset = Headset(DEFAULT_CONFIG, window, build_parts)
     headset.start()
     ears.hear("Ready?")
     assert headset.next_utterance() == "Ready?"
@@ -287,10 +306,10 @@ def test_quiet_while_the_conversation_waits_cuts_the_speech_and_reaches_the_conv
 
 
 def test_a_part_that_fails_at_the_start_leaves_jarvia_with_text_and_one_sentence(window):
-    def build_parts(announce, on_utterance_started, on_utterance_ended, on_heard_so_far):
+    def build_parts(config, announce, on_utterance_started, on_utterance_ended, on_heard_so_far):
         raise RuntimeError("There is no microphone.")
 
-    headset = Headset(window, build_parts)
+    headset = Headset(DEFAULT_CONFIG, window, build_parts)
     headset.start()
     headset.join(WAIT_SECONDS)
     headset.say("It is done.")
@@ -354,10 +373,10 @@ def test_a_mouth_that_fails_leaves_the_text_in_the_window_and_the_listener_going
 def test_without_a_listener_the_mouth_speaks_and_the_window_says_why(window):
     mouth = FakeMouth()
 
-    def build_parts(announce, on_utterance_started, on_utterance_ended, on_heard_so_far):
+    def build_parts(config, announce, on_utterance_started, on_utterance_ended, on_heard_so_far):
         return voice_parts(None, mouth, listener_problem="The speech model is broken.")
 
-    headset = Headset(window, build_parts)
+    headset = Headset(DEFAULT_CONFIG, window, build_parts)
     headset.start()
     headset.join(WAIT_SECONDS)
     headset.say("It is done.")
@@ -370,12 +389,12 @@ def test_without_a_listener_the_mouth_speaks_and_the_window_says_why(window):
 
 
 def test_without_a_mouth_heard_lines_reach_the_window_and_the_window_says_why(window, ears):
-    def build_parts(announce, on_utterance_started, on_utterance_ended, on_heard_so_far):
+    def build_parts(config, announce, on_utterance_started, on_utterance_ended, on_heard_so_far):
         ears.on_started = on_utterance_started
         ears.on_ended = on_utterance_ended
         return voice_parts(ears, None, mouth_problem="The voice is missing.")
 
-    headset = Headset(window, build_parts)
+    headset = Headset(DEFAULT_CONFIG, window, build_parts)
     headset.start()
     headset.say("It is done.")
     ears.hear("Thanks.")
@@ -390,15 +409,147 @@ def test_without_a_mouth_heard_lines_reach_the_window_and_the_window_says_why(wi
 
 
 def test_the_lines_about_a_fetched_model_go_away_when_the_voice_is_ready(window, ears):
-    def build_parts(announce, on_utterance_started, on_utterance_ended, on_heard_so_far):
+    def build_parts(config, announce, on_utterance_started, on_utterance_ended, on_heard_so_far):
         announce("Fetching the speech model small, 488 MB.")
         ears.on_started = on_utterance_started
         ears.on_ended = on_utterance_ended
         return voice_parts(listener=ears, mouth=FakeMouth())
 
-    headset = Headset(window, build_parts)
+    headset = Headset(DEFAULT_CONFIG, window, build_parts)
     headset.start()
     ears.end()
     headset.join(WAIT_SECONDS)
 
     assert window.notes == ["Fetching the speech model small, 488 MB.", ""]
+
+
+class PartsInTurn:
+    """Builds the parts of the headset: the next ears and mouth each time, or a failure."""
+
+    def __init__(self, *parts):
+        self.configs = []
+        self._parts = list(parts)
+
+    def __call__(self, config, announce, on_utterance_started, on_utterance_ended, on_heard):
+        self.configs.append(config)
+        ears, mouth = self._parts.pop(0)
+        if isinstance(ears, Exception):
+            raise ears
+        ears.on_started = on_utterance_started
+        ears.on_ended = on_utterance_ended
+        ears.on_heard_so_far = on_heard
+        return voice_parts(listener=ears, mouth=mouth)
+
+
+def ready_headset(window, build_parts, first_ears):
+    """A headset whose first parts are in use, after one heard line that is taken away again."""
+    headset = Headset(DEFAULT_CONFIG, window, build_parts)
+    headset.start()
+    first_ears.hear("Ready?")
+    assert headset.next_utterance() == "Ready?"
+    return headset
+
+
+def test_changed_ears_stop_the_old_listener_and_the_new_one_hears(window):
+    old_ears, new_ears = FakeEars(), FakeEars()
+    build_parts = PartsInTurn((old_ears, FakeMouth()), (new_ears, FakeMouth()))
+    headset = ready_headset(window, build_parts, old_ears)
+    new_config = changed_config(DEFAULT_CONFIG, EarsConfig, pause_seconds=2.5)
+
+    headset.use_config(new_config)
+    new_ears.hear("Are you there?")
+
+    assert headset.next_utterance() == "Are you there?"
+    assert old_ears.stop_calls == 1
+    assert build_parts.configs == [DEFAULT_CONFIG, new_config]
+    assert window.notes == ["I use the new sound settings."]
+    end_listening(headset, new_ears)
+
+
+def end_listening(headset, ears):
+    """End the thread of the headset, so that it does not outlive the test."""
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+
+def test_a_changed_mouth_speaks_the_next_sentence(window):
+    old_ears, new_ears = FakeEars(), FakeEars()
+    old_mouth, new_mouth = FakeMouth(), FakeMouth()
+    build_parts = PartsInTurn((old_ears, old_mouth), (new_ears, new_mouth))
+    headset = ready_headset(window, build_parts, old_ears)
+
+    headset.say("Before.")
+    headset.use_config(changed_config(DEFAULT_CONFIG, MouthConfig, speed=1.5))
+    wait_until(lambda: "I use the new sound settings." in window.notes)
+    headset.say("After.")
+
+    assert old_mouth.spoken == ["Before."]
+    assert new_mouth.spoken == ["After."]
+    end_listening(headset, new_ears)
+
+
+def test_stop_cuts_off_the_old_mouth_that_still_speaks_after_a_change(window):
+    old_ears, new_ears = FakeEars(), FakeEars()
+    old_mouth, new_mouth = FakeMouth(blocks=True), FakeMouth()
+    build_parts = PartsInTurn((old_ears, old_mouth), (new_ears, new_mouth))
+    headset = ready_headset(window, build_parts, old_ears)
+    speaking = threading.Thread(target=headset.say, args=("A long answer.",))
+    speaking.start()
+    old_mouth.speaking.wait(WAIT_SECONDS)
+
+    headset.use_config(changed_config(DEFAULT_CONFIG, MouthConfig, speed=1.5))
+    wait_until(lambda: "I use the new sound settings." in window.notes)
+    new_ears.hear("Stop.")
+    speaking.join(WAIT_SECONDS)
+
+    assert not speaking.is_alive()
+    assert old_mouth.stop_calls == 1
+    end_listening(headset, new_ears)
+
+
+@pytest.mark.parametrize(
+    "new_config",
+    [
+        replace(DEFAULT_CONFIG),
+        changed_config(DEFAULT_CONFIG, BrainConfig, command="another-claude"),
+    ],
+    ids=["equal sections", "another section"],
+)
+def test_settings_without_a_sound_change_build_nothing_and_stop_nothing(window, new_config):
+    ears = FakeEars()
+    build_parts = PartsInTurn((ears, FakeMouth()))
+    headset = ready_headset(window, build_parts, ears)
+
+    headset.use_config(new_config)
+    ears.hear("Still here?")
+
+    assert headset.next_utterance() == "Still here?"
+    assert ears.stop_calls == 0
+    assert build_parts.configs == [DEFAULT_CONFIG]
+    end_listening(headset, ears)
+
+
+def test_parts_that_do_not_build_give_the_note_and_a_later_change_builds_again(window):
+    first_ears, last_ears = FakeEars(), FakeEars()
+    build_parts = PartsInTurn(
+        (first_ears, FakeMouth()),
+        (RuntimeError("There is no microphone."), None),
+        (last_ears, FakeMouth()),
+    )
+    headset = ready_headset(window, build_parts, first_ears)
+    broken_config = changed_config(DEFAULT_CONFIG, EarsConfig, device="Gone headset")
+    last_config = changed_config(DEFAULT_CONFIG, EarsConfig, device="Desk headset")
+
+    headset.use_config(broken_config)
+    wait_until(lambda: len(window.notes) == 1)
+    headset.join(WAIT_SECONDS)
+    headset.use_config(last_config)
+    last_ears.hear("Better now?")
+
+    assert headset.next_utterance() == "Better now?"
+    assert build_parts.configs == [DEFAULT_CONFIG, broken_config, last_config]
+    assert window.notes == [
+        "The voice does not work, so I go on with text only: There is no microphone.",
+        "I use the new sound settings.",
+    ]
+    end_listening(headset, last_ears)

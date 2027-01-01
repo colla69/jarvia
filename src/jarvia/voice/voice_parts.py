@@ -99,8 +99,9 @@ def _listener(
     transcriber = WhisperTranscriber(config.section(HearingConfig), models_folder(), announce)
     transcriber.load()
     live_hearing = LiveHearing(transcriber, on_heard_so_far)
+    microphone = Microphone(ears.device)
     recorder = UtteranceRecorder(
-        Microphone(ears.device),
+        microphone,
         SileroDetector(),
         ears.pause_seconds,
         renew_seconds=ears.renew_seconds,
@@ -108,7 +109,7 @@ def _listener(
         on_utterance_started=on_utterance_started,
         on_utterance_ended=on_utterance_ended,
     )
-    return MicrophoneListener(recorder.utterances(), live_hearing)
+    return MicrophoneListener(recorder.utterances(), live_hearing, microphone.close)
 
 
 def _mouth(mouth: MouthConfig, announce: Callable[[str], None]) -> SpokenSpeaker:

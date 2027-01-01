@@ -4,6 +4,7 @@ import argparse
 import logging
 import sys
 import threading
+from pathlib import Path
 from typing import Protocol
 
 from jarvia.commands import EXIT_OK
@@ -64,7 +65,7 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
     def converse_in(window: DeskWindow) -> None:
         activity = OwnerActivity(SystemClock())
         speaking = threading.Lock()
-        ears_and_mouth = ears_and_mouth_of(config, window)
+        ears_and_mouth = ears_and_mouth_of(config, start.config_path, window)
         with updating_by_itself(config.section(UpdateConfig), ears_and_mouth, speaking, activity):
             converse(
                 config,
@@ -85,14 +86,17 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
     )
 
 
-def ears_and_mouth_of(config: Config, window: DeskWindow) -> DeskWindow:
-    """The window, and with the voice on, also the microphone and the mouth."""
+def ears_and_mouth_of(config: Config, config_path: Path, window: DeskWindow) -> DeskWindow:
+    """The window, and with the voice on, also the microphone and the mouth.
+
+    The voice follows changes of `config_path` while it runs.
+    """
     if not config.section(VoiceConfig).enabled:
         return window
     # Not at the top of the file: without the voice, no sound library may load.
     from jarvia.desk.headset import start_headset
 
-    return start_headset(config, window)
+    return start_headset(config, config_path, window)
 
 
 def _report_healthy_start() -> None:

@@ -21,6 +21,9 @@ hints = ["Jarvia"]
 | `language` | The language you speak. With `auto`, whisper detects it for each utterance, and a short one can be taken for the wrong language |
 | `hints` | Names and rare words that whisper should expect, so that it spells them right |
 
+When you change `[hearing]` while `jarvia run` runs, Jarvia uses the new settings within a few
+seconds, without a restart. A new model is fetched first, if it is not there yet.
+
 ## The model
 
 Jarvia fetches the model from Hugging Face the first time it needs it, and says before that how
