@@ -49,6 +49,33 @@ The orb by state:
 
 The orb paints itself only while the window is open and the orb moves.
 
+## Sessions and what happened
+
+Two columns stand beside the middle.
+
+**Left: `SESSIONS`.** One card for each session on the board that the helper keeps with
+`jarvia board`, the sessions that ask first. A card shows a dot, the session name and one small
+line:
+
+| State | Dot | Small line |
+|---|---|---|
+| working | blue | `working, 4 min`, or `working, less than 1 min` |
+| asks | amber, and the card has an amber border | `needs your answer` |
+| done | green | `done` |
+| idle | grey | nothing |
+
+Without a session, the column says `No sessions yet.` A click on a card does nothing yet.
+
+**Right: `WHAT HAPPENED`.** The last 8 things that Jarvia said unasked, the newest on top, each
+with its time, such as `14:07 alpha is done.` A long one is cut after two lines.
+
+Above them stands the question of the first session that asks: `alpha asks:`, the question, and
+the buttons `yes` and `no`. A click sends `Answer for alpha: yes` (or `no`) as if you had typed
+it, and the helper passes it on.
+
+Both columns read the board and the log again every 2 seconds, only while the window is open. A
+window narrower than 800 pixels hides both columns.
+
 Closing the window or pressing Escape only hides it. When Jarvia says something while the window
 is hidden, you get a desktop notification. A longer text is cut to 199 characters and `…`, and the
 icon turns purple.
@@ -77,13 +104,17 @@ users on one machine each have their own Jarvia.
 5. Press `Whole talk` to see the whole conversation, and press it again to hide it.
 6. With the voice on, speak. The orb turns light green and its ring follows your voice. Your words
    appear while you speak, the new ones grey.
-7. Press Escape. The window hides, and Jarvia keeps running.
-8. Run `jarvia notify "Test notice."` in a terminal. A desktop notification shows the text, and
-   the icon turns purple.
-9. Run `jarvia run` a second time. It prints `Jarvia is already running.`, and the window of the
-   first one opens.
-10. Hide the window and run `jarvia show`. The window comes to the front.
-11. Choose `Quit` in the menu of the icon. The icon goes away, and `jarvia show` now prints
+7. Run `jarvia board set alpha asks "Delete the old copies?"` in a terminal. Within 2 seconds,
+   the card `alpha` appears on the left with an amber border, and the question stands on the
+   right. Click `yes`. The line `Answer for alpha: yes` goes into the conversation.
+8. Make the window narrower than 800 pixels. Both columns go away.
+9. Press Escape. The window hides, and Jarvia keeps running.
+10. Run `jarvia notify "Test notice."` in a terminal. A desktop notification shows the text, and
+    the icon turns purple. Open the window: the notice stands on top of `WHAT HAPPENED`.
+11. Run `jarvia run` a second time. It prints `Jarvia is already running.`, and the window of the
+    first one opens.
+12. Hide the window and run `jarvia show`. The window comes to the front.
+13. Choose `Quit` in the menu of the icon. The icon goes away, and `jarvia show` now prints
     `Jarvia is not running. Start it with: jarvia run`.
 
 ## What it cannot do
@@ -94,7 +125,11 @@ users on one machine each have their own Jarvia.
 - It cannot run twice for the same user, not even with another `--config`.
 - If an answer takes longer than 10 seconds after `Quit`, a `claude` process can be left
   behind.
-- The window shows no sessions and no list of what happened. These come later.
+- A click on a session card does nothing yet.
+- Only the first session that asks shows its question. The answers are only `yes` and `no`; for
+  any other answer, type it.
+- The columns show only what the helper put on the board. A session that the helper does not
+  know about has no card.
 - It has no muted state, because Jarvia cannot be muted yet.
 - The loudness comes from the microphone frames as they are read. While the hearing model works on
   a long utterance, the ring can stand still for a moment and then catch up.

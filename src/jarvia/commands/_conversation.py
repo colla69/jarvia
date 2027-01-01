@@ -27,9 +27,10 @@ from jarvia.conversation import run_conversation
 from jarvia.github_watch import GitHubWatch
 from jarvia.guard import settings_with_guard
 from jarvia.helper import HelperError, helper_folder, needs_survey
+from jarvia.notice_history import PastNotice, recent_notices
 from jarvia.notices import INBOX_FOLDER_NAME, NOTICE_LOG_NAME, NoticeInbox, SeveralSources
 from jarvia.ports import Brain, Listener, NoticeSource, Speaker
-from jarvia.session_board import BOARD_FOLDER_NAME, clear_board
+from jarvia.session_board import BOARD_FOLDER_NAME, Card, cards, clear_board
 from jarvia.settings._example import example_config
 from jarvia.settings.brain import BrainConfig
 from jarvia.settings.character import CharacterConfig
@@ -40,6 +41,8 @@ from jarvia.settings.watch import WatchConfig
 from jarvia.waits import WAITS_FOLDER_NAME, WaitWatch, clear_waits, open_waits, waiting_line
 
 EXIT_HELPER_ERROR = 2
+# The notices in the right column of the window of `jarvia run`.
+PAST_NOTICES_SHOWN = 8
 
 # The brain gets this before the owner says anything. It starts the `survey` skill.
 SURVEY_REQUEST = "This is the first start on this machine. Run the survey."
@@ -199,6 +202,25 @@ def current_waiting_lines() -> list[str]:
         return []
     now = time.time()
     return [waiting_line(wait, now) for wait in waits]
+
+
+def current_session_cards() -> list[Card]:
+    """The cards of the board now, for the left column of the window."""
+    try:
+        return cards(helper_folder() / BOARD_FOLDER_NAME)
+    except OSError:
+        # The window goes on without the cards.
+        logger.exception("board_not_readable")
+        return []
+
+
+def current_past_notices() -> list[PastNotice]:
+    """The last notices, the newest first, for the right column of the window."""
+    try:
+        return recent_notices(helper_folder() / NOTICE_LOG_NAME, PAST_NOTICES_SHOWN)
+    except OSError:
+        logger.exception("notice_log_not_readable")
+        return []
 
 
 @contextlib.contextmanager

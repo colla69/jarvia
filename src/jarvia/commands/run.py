@@ -11,6 +11,8 @@ from jarvia.commands import EXIT_OK
 from jarvia.commands._conversation import (
     StartFailed,
     converse,
+    current_past_notices,
+    current_session_cards,
     current_waiting_lines,
     ready_start,
 )
@@ -83,6 +85,8 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         start_note=start.old_settings_note,
         on_ready=_report_healthy_start,
         waiting_lines=current_waiting_lines,
+        session_cards=current_session_cards,
+        past_notices=current_past_notices,
     )
 
 

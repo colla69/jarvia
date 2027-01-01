@@ -5,7 +5,7 @@ import queue
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QCloseEvent, QKeyEvent, QShowEvent
+from PySide6.QtGui import QCloseEvent, QHideEvent, QKeyEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -17,14 +17,22 @@ from PySide6.QtWidgets import (
 )
 
 from jarvia.desk import style
+from jarvia.desk.happened_feed import HappenedFeed
 from jarvia.desk.heard_words import sure_and_guessed
 from jarvia.desk.orb import OrbWidget
 from jarvia.desk.orb_motion import orb_look
+from jarvia.desk.session_cards import SessionCards
 from jarvia.desk.state import OWNER_NAME, DeskState, DeskStatus, Transcript, notification_text
+from jarvia.notice_history import PastNotice
+from jarvia.session_board import Card, CardState
 
 WINDOW_SIZE = (900, 640)
 # The waiting lines change by the minute, so a new look every few seconds is enough.
 WAITING_LINES_REFRESH_MILLISECONDS = 5000
+# A new question on the board must show soon, and the files are small.
+COLUMNS_REFRESH_MILLISECONDS = 2000
+# A narrower window shows only the middle.
+NARROWEST_WIDTH_WITH_COLUMNS = 800
 WHOLE_TALK_BUTTON_TEXT = "Whole talk"
 # The word under the orb. A state that is not here shows no word.
 STATE_WORDS = {
@@ -76,8 +84,14 @@ class ConversationWindow(QWidget):
         *,
         closing_quits: bool = False,
         waiting_lines: Callable[[], list[str]] | None = None,
+        session_cards: Callable[[], list[Card]] | None = None,
+        past_notices: Callable[[], list[PastNotice]] | None = None,
     ) -> None:
-        """`waiting_lines` gives the lines above the input line, such as `Waiting for alpha`."""
+        """`waiting_lines` gives the lines above the input line, such as `Waiting for alpha`.
+
+        `session_cards` gives the cards of the left column, and `past_notices` the notices of
+        the right one, the newest first. Without them, the columns stay hidden.
+        """
         super().__init__()
         self._name = name
         self._closing_quits = closing_quits
@@ -117,7 +131,13 @@ class ConversationWindow(QWidget):
         self._whole_talk_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._whole_talk_button.toggled.connect(self._view.setVisible)
 
-        layout = QVBoxLayout(self)
+        self._session_cards = session_cards
+        self._past_notices = past_notices
+        self._cards_column = SessionCards()
+        self._happened_column = HappenedFeed()
+        self._happened_column.answered.connect(self._send_answer)
+
+        layout = QVBoxLayout()
         layout.addWidget(self._orb, stretch=3)
         layout.addWidget(self._state_word)
         layout.addWidget(self._owner_words_label)
@@ -129,7 +149,15 @@ class ConversationWindow(QWidget):
         input_row.addWidget(self._input, stretch=1)
         input_row.addWidget(self._whole_talk_button)
         layout.addLayout(input_row)
+        columns = QHBoxLayout(self)
+        columns.addWidget(self._cards_column)
+        columns.addLayout(layout, stretch=1)
+        columns.addWidget(self._happened_column)
         self._input.setFocus()
+        self._columns_timer = QTimer(self)
+        self._columns_timer.timeout.connect(self.refresh_columns)
+        self.refresh_columns()
+        self._show_columns_that_fit()
         self._waiting_timer = QTimer(self)
         if waiting_lines is not None:
             self._waiting_timer.timeout.connect(self.refresh_waiting_lines)
@@ -176,6 +204,28 @@ class ConversationWindow(QWidget):
     def shown_waiting_text(self) -> str:
         """The waiting lines on the screen, or an empty text when the label is hidden."""
         return self._waiting_label.text() if self._waiting_label.isVisibleTo(self) else ""
+
+    @property
+    def session_cards_column(self) -> SessionCards:
+        return self._cards_column
+
+    @property
+    def happened_column(self) -> HappenedFeed:
+        return self._happened_column
+
+    @property
+    def shows_columns(self) -> bool:
+        return self._cards_column.isVisibleTo(self) or self._happened_column.isVisibleTo(self)
+
+    def refresh_columns(self) -> None:
+        """Show the cards and notices as they are now. Only in the Qt main thread."""
+        if self._session_cards is not None:
+            cards = self._session_cards()
+            self._cards_column.show_cards(cards)
+            asking = [card for card in cards if card.state == CardState.ASKS]
+            self._happened_column.show_question(asking[0] if asking else None)
+        if self._past_notices is not None:
+            self._happened_column.show_notices(self._past_notices())
 
     def refresh_waiting_lines(self) -> None:
         """Show the waiting lines as they are now. Only in the Qt main thread."""
@@ -279,6 +329,26 @@ class ConversationWindow(QWidget):
         super().showEvent(event)
         self._status.window_opened()
         self._refresh()
+        self.refresh_columns()
+        # The files are read again only while the owner can see them.
+        self._columns_timer.start(COLUMNS_REFRESH_MILLISECONDS)
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        super().hideEvent(event)
+        self._columns_timer.stop()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._show_columns_that_fit()
+
+    def _show_columns_that_fit(self) -> None:
+        wide_enough = self.width() >= NARROWEST_WIDTH_WITH_COLUMNS
+        self._cards_column.setVisible(wide_enough and self._session_cards is not None)
+        feed_has_data = self._session_cards is not None or self._past_notices is not None
+        self._happened_column.setVisible(wide_enough and feed_has_data)
+
+    def _send_answer(self, session_name: str, answer: str) -> None:
+        self.send(f"Answer for {session_name}: {answer}")
 
     def _send_typed_line(self) -> None:
         text = self._input.text()

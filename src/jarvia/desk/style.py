@@ -14,6 +14,13 @@ ORB_THINKING = "#b392f0"
 ORB_SPEAKING = "#f0b429"
 ORB_FAILED = "#f85149"
 
+CARD_WORKING = "#58a6ff"
+CARD_ASKS = "#f0b429"
+CARD_DONE = "#3fb950"
+CARD_IDLE = "#6e7681"
+# The grey of a line with no data, such as `No sessions yet.`
+EMPTY_LINE = CARD_IDLE
+
 TRAY_IDLE = "#4a7bd0"
 TRAY_THINKING = "#d09a2a"
 TRAY_SPEAKING = "#3aa05a"
@@ -46,5 +53,29 @@ QPlainTextEdit, QLineEdit, QPushButton {{
 }}
 QPushButton:checked {{
     border-color: {ORB_RESTING};
+}}
+QLabel#columnTitle {{
+    color: {LAST_ANSWER};
+    font-size: 11px;
+}}
+QLabel#emptyLine {{
+    color: {EMPTY_LINE};
+}}
+QLabel#cardLine {{
+    color: {LAST_ANSWER};
+    font-size: 11px;
+}}
+QFrame#sessionCard {{
+    border: 1px solid {BORDER};
+    border-radius: 4px;
+}}
+QFrame#sessionCard[asks="true"] {{
+    border-color: {CARD_ASKS};
+}}
+QFrame#sessionCard QLabel {{
+    border: none;
+}}
+QLabel#questionTitle {{
+    color: {CARD_ASKS};
 }}
 """
