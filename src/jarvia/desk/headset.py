@@ -223,6 +223,8 @@ class Headset:
         if not self._spoke_during_the_utterance():
             self._window.hear(text)
             return
+        # A partial line may already be on screen from before Jarvia spoke.
+        self._window.report_heard_so_far("")
         if not _is_stop_word(text):
             return
         self._cut_off()

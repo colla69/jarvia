@@ -68,6 +68,10 @@ class FakeEars:
     def hear(self, text):
         self._items.put(text)
 
+    def hear_in_parts(self, partial, whole, between):
+        """Shows `partial` first, runs `between`, then hears `whole` as the utterance."""
+        self._items.put(SimpleNamespace(partial=partial, whole=whole, between=between))
+
     def fail(self, error):
         self._items.put(error)
 
@@ -78,6 +82,13 @@ class FakeEars:
         item = self._items.get(timeout=WAIT_SECONDS)
         if isinstance(item, Exception):
             raise item
+        if isinstance(item, SimpleNamespace):
+            self.on_started()
+            self.on_heard_so_far(item.partial)
+            item.between()
+            self.on_heard_so_far(item.whole)
+            self.on_ended()
+            return item.whole
         if item is not None:
             self.on_started()
             self.on_heard_so_far(item)
@@ -208,7 +219,28 @@ def test_what_is_heard_while_jarvia_speaks_is_dropped(window, ears):
     headset.join(WAIT_SECONDS)
 
     assert window.heard == ["Thanks."]
-    assert window.heard_so_far == ["Thanks."]
+    assert window.heard_so_far == ["", "Thanks."]
+
+
+@pytest.mark.parametrize("words", ["How is the build going on the", "Stop."])
+def test_a_dropped_utterance_clears_the_words_already_shown(window, ears, words):
+    mouth = FakeMouth(blocks=True)
+    headset = started_headset(window, ears, mouth)
+    speaking = threading.Thread(target=headset.say, args=("A long answer.",))
+
+    def jarvia_starts_to_speak():
+        speaking.start()
+        mouth.speaking.wait(WAIT_SECONDS)
+
+    ears.hear_in_parts("How is the build", words, between=jarvia_starts_to_speak)
+    wait_until(lambda: window.heard_so_far[-1:] == [""])
+    mouth.stop()
+    speaking.join(WAIT_SECONDS)
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert window.heard_so_far == ["How is the build", ""]
+    assert window.heard == []
 
 
 def test_stop_alone_cuts_the_answer_off_and_silences_its_rest(window, ears):
