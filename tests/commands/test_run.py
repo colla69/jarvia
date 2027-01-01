@@ -77,6 +77,25 @@ def test_run_answers_in_the_window_and_closes_the_brain(config_path, tmp_path, d
     assert last_utterance["text"] == "How is the build?"
 
 
+def test_a_line_while_connected_goes_to_the_session_through_the_brain(config_path, desk):
+    desk.connected_before_the_conversation = "alpha"
+    desk.utterances = ["Run the tests."]
+    brain = FakeBrain([["Sent."]])
+
+    assert main(["run"], lambda config: brain) == 0
+
+    assert brain.questions == ["[to session alpha] Run the tests."]
+
+
+def test_chat_has_no_connection(config_path, monkeypatch):
+    monkeypatch.setattr("sys.stdin", io.StringIO("Run the tests.\n"))
+    brain = FakeBrain([["Done."]])
+
+    assert main(["chat"], lambda config: brain) == 0
+
+    assert brain.questions == ["Run the tests."]
+
+
 def test_run_gives_the_window_the_board_and_the_last_notices(config_path, tmp_path, desk):
     assert main(["run"], lambda config: FakeBrain([])) == 0
     set_card(tmp_path / "board", "alpha", CardState.ASKS, "Delete the old copies?")

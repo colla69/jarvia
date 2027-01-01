@@ -20,6 +20,7 @@ from jarvia.commands._dependencies import Dependencies
 from jarvia.commands._options import add_config_option
 from jarvia.commands._self_update import updating_by_itself
 from jarvia.config import Config
+from jarvia.connection import Connection
 from jarvia.helper import helper_folder
 from jarvia.notices import INBOX_FOLDER_NAME
 from jarvia.ports import Listener, Speaker
@@ -63,6 +64,8 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         show_start_error(failure.message)
         return failure.exit_code
     config = start.config
+    # Made anew at each start, so a connection never survives a restart.
+    connection = Connection()
 
     def converse_in(window: DeskWindow) -> None:
         activity = OwnerActivity(SystemClock())
@@ -76,6 +79,7 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
                 ears_and_mouth,
                 on_brain_failure=window.report_brain_failure,
                 speaking=speaking,
+                connection=connection,
             )
 
     return run_desk(
@@ -87,6 +91,7 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         waiting_lines=current_waiting_lines,
         session_cards=current_session_cards,
         past_notices=current_past_notices,
+        connection=connection,
     )
 
 
