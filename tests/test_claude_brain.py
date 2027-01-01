@@ -375,9 +375,7 @@ def test_asks_again_in_a_new_session_when_the_saved_one_is_gone(
     first_start, second_start = read_starts(report_path)
     assert first_start["arguments"][-2:] == ["--resume", SAVED_SESSION_ID]
     assert "--resume" not in second_start["arguments"]
-    assert [message["message"]["content"] for message in read_user_messages(report_path)] == [
-        "Hi"
-    ]
+    assert [message["message"]["content"] for message in read_user_messages(report_path)] == ["Hi"]
     assert "helper_session_not_resumed" in caplog.text
     assert session_file.read_text() == NEW_SESSION_ID
 
