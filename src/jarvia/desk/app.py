@@ -13,8 +13,8 @@ from jarvia.connection import Connection
 from jarvia.desk.single_instance import ShowRequests, ask_running_jarvia_to_show, instance_name
 from jarvia.desk.tray import DeskTray
 from jarvia.desk.window import ConversationWindow
-from jarvia.notice_history import PastNotice
 from jarvia.session_board import Card
+from jarvia.threads import Thread, ThreadLine
 
 EXIT_OK = 0
 # An answer that is under way when the owner quits gets this long to end.
@@ -34,14 +34,15 @@ def run_desk(
     on_ready: Callable[[], None] = lambda: None,
     waiting_lines: Callable[[], list[str]] | None = None,
     session_cards: Callable[[], list[Card]] | None = None,
-    past_notices: Callable[[], list[PastNotice]] | None = None,
+    thread_list: Callable[[], list[Thread]] | None = None,
+    thread_lines: Callable[[str], list[ThreadLine]] | None = None,
     connection: Connection | None = None,
 ) -> int:
     """Run `converse` in a worker thread, with the window as its listener and speaker.
 
     The window shows `start_note` from the beginning, and the lines of `waiting_lines` above
-    the input line. It shows the cards of `session_cards` on the left, and the notices of
-    `past_notices` on the right. It connects the owner to a session through `connection`.
+    the input line. It shows the cards of `session_cards` on the left, and the threads of
+    `thread_list` and `thread_lines` on the right. It connects the owner to a session through `connection`.
     `on_ready` is called once, when the tray icon or the window is up. Return when the owner
     chooses Quit, after the conversation has ended.
     """
@@ -53,7 +54,8 @@ def run_desk(
         closing_quits=not has_tray,
         waiting_lines=waiting_lines,
         session_cards=session_cards,
-        past_notices=past_notices,
+        thread_list=thread_list,
+        thread_lines=thread_lines,
         connection=connection,
     )
     window.quit_requested.connect(application.quit)

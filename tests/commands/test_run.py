@@ -3,6 +3,7 @@ import io
 import json
 import subprocess
 import sys
+from datetime import datetime
 
 import pytest
 
@@ -16,6 +17,7 @@ from jarvia.phrases import ACKNOWLEDGEMENTS
 from jarvia.router import Route
 from jarvia.session_board import CardState, set_card
 from jarvia.start_line import BACK_LINES
+from jarvia.threads import THREADS_FOLDER_NAME, LineAuthor, add_line
 from jarvia.update.watcher import OwnerActivity
 
 
@@ -158,13 +160,40 @@ def test_chat_has_no_connection(config_path, monkeypatch, router):
     assert not router.is_started
 
 
-def test_run_gives_the_window_the_board_and_the_last_notices(config_path, tmp_path, desk):
+def test_run_gives_the_window_the_board_and_the_threads(config_path, tmp_path, desk):
     assert main(["run"], lambda config: FakeBrain([])) == 0
     set_card(tmp_path / "board", "alpha", CardState.ASKS, "Delete the old copies?")
-    (tmp_path / "notices.log").write_text("2030-05-01 14:07:00 alpha is done.\n")
+    threads_folder = tmp_path / THREADS_FOLDER_NAME
+    add_line(threads_folder, "mail", LineAuthor.NOTICE, "Two new mails.", datetime(2030, 5, 1, 9))
+    for minute in range(35):
+        add_line(
+            threads_folder,
+            "session alpha",
+            LineAuthor.NOTICE,
+            f"Step {minute}.",
+            datetime(2030, 5, 1, 14, minute),
+        )
 
     assert [card.session_name for card in desk.session_cards()] == ["alpha"]
-    assert [notice.text for notice in desk.past_notices()] == ["alpha is done."]
+    assert [thread.title for thread in desk.thread_list()] == ["session alpha", "mail"]
+    alpha_lines = desk.thread_lines("session alpha")
+    assert len(alpha_lines) == 30
+    assert alpha_lines[-1].text == "Step 34."
+
+
+def test_current_thread_list_returns_nothing_when_the_folder_cannot_be_read(
+    config_path, desk, monkeypatch
+):
+    assert main(["run"], lambda config: FakeBrain([])) == 0
+
+    def unreadable_threads(*arguments):
+        raise PermissionError("not allowed")
+
+    monkeypatch.setattr(_conversation, "threads", unreadable_threads)
+    monkeypatch.setattr(_conversation, "lines_of", unreadable_threads)
+
+    assert desk.thread_list() == []
+    assert desk.thread_lines("mail") == []
 
 
 def test_an_unreadable_board_gives_the_window_no_cards(config_path, desk, monkeypatch):
