@@ -33,7 +33,8 @@ contains, and how Jarvia gets to know a machine.
   headset, so Jarvia needs no mute logic of its own. A muted microphone is silence.
 - **The helper session is the brain.** It is a real Claude Code session, so it has
   Claude Code's own list of sessions, including those on other machines over Remote
-  Control, and its own tool to message them. Jarvia keeps no project list.
+  Control, and its own tool to message them. Jarvia keeps no project list; `projects.txt` in
+  the helper folder names only the folders that hold projects.
 - **The unmodified `claude` command.** Jarvia never handles a Claude login. The owner
   signs in to Claude Code as usual.
 - **Jarvia speaks up.** It runs beside the sessions, so it can say that a job finished.
@@ -74,7 +75,6 @@ change to the rest. None of the engines has been run on the owner's machines yet
   starts gets the same session list and messaging tools as an interactive session.
   This is the first thing to test.
 - **Spoken-style answers.** One to three sentences.
-- **Speaking up.** How a finished job reaches the helper session.
 - **Speed.** How long each step takes on a real machine.
 - **Mute from the headset's call button.** Later.
 - **Speaking over Jarvia.** Only "stop" and "quiet" cut the speech off so far. Interrupting
