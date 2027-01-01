@@ -72,11 +72,16 @@ class ConnectionWishes:
             self.look_once()
 
     def _take_wish(self) -> None:
+        # Moved to a name of its own before reading, so a wish written meanwhile stays.
+        taken_path = self._wish_path.with_name(f"connection-taken-{uuid.uuid4().hex}.tmp")
         try:
-            text = self._wish_path.read_text(encoding="utf-8")
+            self._wish_path.rename(taken_path)
         except FileNotFoundError:
             return
-        self._wish_path.unlink(missing_ok=True)
+        try:
+            text = taken_path.read_text(encoding="utf-8")
+        finally:
+            taken_path.unlink(missing_ok=True)
         try:
             session_name = json.loads(text)["session"]
         except (ValueError, KeyError, TypeError) as error:

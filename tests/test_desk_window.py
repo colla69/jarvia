@@ -619,3 +619,13 @@ def test_a_change_from_another_thread_reaches_the_window(connected_window):
     worker.start()
     worker.join()
     wait_until(lambda: window.shown_connection_text == "")
+
+
+def test_an_answer_while_connected_is_not_shown_as_a_line_to_the_session(connected_window):
+    window, connection = connected_window
+    click_card(window, "alpha")
+
+    window.happened_column.answered.emit("beta", "yes")
+
+    assert window.next_utterance() == "Answer for beta: yes"
+    assert window.shown_text.startswith("You: Answer for beta: yes")

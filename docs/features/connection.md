@@ -26,6 +26,9 @@ Each of your lines goes to that session. The whole talk shows it as `You to alph
 helper marks the card as working and waits for the reply. Jarvia says the reply as the session
 wrote it, in sentences that can be spoken, and adds nothing of its own.
 
+A click on `yes` or `no` under the question of a session still goes to the session that asked,
+not to the connected one. It shows as `You: Answer for beta: yes`.
+
 ## Back
 
 Click `Back to Jarvia`, or click the orb. Jarvia says `Back with me, sir.`, and the orb grows
@@ -57,7 +60,5 @@ A connection does not survive a restart of Jarvia.
 - Code and tables in a reply are not read. Jarvia says in a few words that it left them out.
 - Going back by voice while connected does not work yet; the line would go to the session. Click
   `Back to Jarvia` or the orb. This comes with the next issue.
-- While connected, a click on `yes` or `no` under a question of another session also goes to the
-  connected session. Go back first, then answer.
 - `jarvia chat` has no connection.
 - Only one session at a time.

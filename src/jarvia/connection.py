@@ -52,8 +52,24 @@ class Connection:
             callback(session_name)
 
 
+ANSWER_LINE_START = "Answer for "
+
+
+def answer_line(session_name: str, answer: str) -> str:
+    """The line that answers the question of a session, such as `Answer for alpha: yes`."""
+    return f"{ANSWER_LINE_START}{session_name}: {answer}"
+
+
+def is_for_the_connection(text: str) -> bool:
+    """Whether a line goes to the connected session. An answer goes to the session it names."""
+    return not text.startswith(ANSWER_LINE_START)
+
+
 class ConnectedBrain:
     """Asks the brain to pass each line on to the connected session, and else asks it directly.
+
+    An answer to the question of a session, such as `Answer for beta: yes`, always goes to the
+    brain directly, so it reaches the session that asked.
 
     Example:
         brain = ConnectedBrain(claude_brain, connection)
@@ -67,7 +83,7 @@ class ConnectedBrain:
 
     def ask(self, text: str) -> Iterator[str]:
         session_name = self._connection.connected_to
-        if session_name is None:
+        if session_name is None or not is_for_the_connection(text):
             yield from self._brain.ask(text)
         else:
             yield from self._brain.ask(f"[to session {session_name}] {text}")

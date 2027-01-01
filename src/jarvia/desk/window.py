@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from jarvia.connection import Connection
+from jarvia.connection import Connection, answer_line, is_for_the_connection
 from jarvia.desk import style
 from jarvia.desk.happened_feed import HappenedFeed
 from jarvia.desk.heard_words import sure_and_guessed
@@ -327,7 +327,8 @@ class ConversationWindow(QWidget):
         self._heard_so_far = ""
         self._sure_owner_words, self._guessed_owner_words = text, ""
         self._last_answer = ""
-        self._transcript.add_owner_line(text, self._connected_to)
+        session_name = self._connected_to if is_for_the_connection(text) else None
+        self._transcript.add_owner_line(text, session_name)
         self._refresh()
         self._sent_lines.put(text)
 
@@ -401,7 +402,7 @@ class ConversationWindow(QWidget):
         self._cards_column.show_connected(session_name)
 
     def _send_answer(self, session_name: str, answer: str) -> None:
-        self.send(f"Answer for {session_name}: {answer}")
+        self.send(answer_line(session_name, answer))
 
     def _send_typed_line(self) -> None:
         text = self._input.text()

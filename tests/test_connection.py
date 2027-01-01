@@ -150,3 +150,29 @@ def test_a_wish_from_before_the_start_is_dropped(tmp_path):
 
     assert not (tmp_path / CONNECTION_WISH_NAME).exists()
     assert connection.connected_to is None
+
+
+def test_an_answer_for_a_session_reaches_the_brain_directly_while_connected():
+    brain = FakeBrain([["Passed on."]])
+    connection = Connection()
+    connection.connect("alpha")
+
+    list(ConnectedBrain(brain, connection).ask("Answer for beta: yes"))
+
+    assert brain.questions == ["Answer for beta: yes"]
+
+
+def test_a_wish_written_after_the_last_look_is_taken_at_the_next(tmp_path):
+    board_folder = tmp_path / "board"
+    set_card(board_folder, "alpha", CardState.IDLE)
+    set_card(board_folder, "beta", CardState.IDLE)
+    connection = Connection()
+    wishes = ConnectionWishes(tmp_path, connection)
+
+    wish_connection(tmp_path, "alpha")
+    wishes.look_once()
+    wish_connection(tmp_path, "beta")
+    wishes.look_once()
+
+    assert connection.connected_to == "beta"
+    assert [path.name for path in tmp_path.iterdir()] == ["board"]

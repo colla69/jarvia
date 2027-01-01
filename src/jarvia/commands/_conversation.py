@@ -181,6 +181,8 @@ def _following_connection(
         return
     announcer = ConnectionAnnouncer(folder, config.section(CharacterConfig).address)
     connection.on_changed(announcer.announce)
+    # The window may have connected while the brain started.
+    announcer.start_from(connection.connected_to)
     wishes = ConnectionWishes(folder, connection)
     wishes.start()
     try:
@@ -200,6 +202,10 @@ class ConnectionAnnouncer:
         self._helper_folder = helper_folder
         self._address = address
         self._connected_to: str | None = None
+
+    def start_from(self, session_name: str | None) -> None:
+        """Know the session connected before this announcer was told, without a sentence."""
+        self._connected_to = session_name
 
     def announce(self, session_name: str | None) -> None:
         left_session = self._connected_to
