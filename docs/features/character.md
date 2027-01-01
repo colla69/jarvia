@@ -59,7 +59,7 @@ every line.
 2. Ask something that takes a while, such as "look at this machine again". After two seconds,
    Jarvia says "One moment, sir." or another wording of it.
 3. Ask something slow a second time. Jarvia says a different wording than the first time.
-4. Say "call me boss from now on", and "yes" when Jarvia asks. Restart Jarvia.
+4. Say "call me boss from now on". Jarvia changes the setting without a question. Restart Jarvia.
 5. Ask something slow again. Jarvia now ends the line with "boss", as in "One moment, boss."
 6. Restart `jarvia run` a few times. The line after each start, such as "I am back.", changes
    from one start to another. It can repeat, because each start begins with no memory of the

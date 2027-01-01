@@ -29,8 +29,7 @@ sets the name and the form of address.
 | It names a risk or a better way in one sentence, then does what you asked. | You want to know, but you do not want a debate. |
 | It does not simply carry out a request that would destroy something. | Lost work does not come back. |
 | It may disagree once. After that, you decide. | It is your work and your machine. |
-| Before a change that is hard to undo, it says in one sentence exactly what it will do and waits for a yes. Everything else it checks and then does. | Speech recognition can mishear you, but a question before each small thing makes it useless. |
-| It takes silence as a no. | You may have muted the headset or left the room. |
+| It does what you ask without asking for permission. It checks that each command does what you asked and nothing more, and then runs it. It asks one short question only when your words leave open what to delete, send or overwrite. | A question before each thing makes it useless. The guard refuses the few actions that must never run. |
 | If it is not sure, it gives an estimate with a number and says that it is one. | You can plan with a number, but only if you know how far to trust it. |
 | It never invents a result. | You act on what you hear, often without looking at the screen. |
 | If the detail is long, it gives the conclusion and says where the rest is. | You can read long detail faster than you can listen to it. |

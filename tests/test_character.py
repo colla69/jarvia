@@ -27,12 +27,16 @@ def test_each_rule_is_one_line():
     assert all(rule.startswith("- ") for rule in speaking_rules + acting_rules)
 
 
-def test_only_what_is_hard_to_undo_waits_for_a_yes():
+def test_the_character_does_not_wait_for_a_yes():
+    prompt = character_prompt("Ada", "captain")
+
     assert (
-        "- Before anything that is hard to undo, say in one sentence exactly what you will do "
-        "and wait for a yes. Silence is a no. For everything else, check that the command does "
-        "what was asked, and then just do it."
-    ) in character_prompt().splitlines()
+        "- Do what is asked without asking for permission. Check that the command does what was "
+        "asked and nothing more, and then run it. Ask one short question only when the words of "
+        "captain leave open what to delete, send or overwrite."
+    ) in prompt.splitlines()
+    assert "wait for a yes" not in prompt
+    assert "Silence is a no" not in prompt
 
 
 @pytest.mark.parametrize("empty_text", ["", " \t\n"])

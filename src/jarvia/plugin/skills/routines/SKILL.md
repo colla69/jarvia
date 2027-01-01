@@ -20,8 +20,7 @@ If the folder does not exist, there are no routines yet.
 1. Find the file whose first line fits the name. If no file fits, or if several fit, say which routines exist and ask. Then stop.
 2. Read the file.
 3. Do the steps in their order. The guard checks each step as it checks everything else you do.
-4. If the guard asks for a yes, say what the step will do and wait. After the yes, do the step again, unchanged, and go on.
-5. If the guard never allows a step, stop and say which step it refused. Do not look for another way to do it.
+4. If the guard refuses a step, stop. Tell the owner in one sentence which step it refused and why. Do not reach the same result another way.
 
 ## When the owner asks which routines exist
 

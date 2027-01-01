@@ -38,15 +38,15 @@ helper_every_minutes = 5     # how often to ask the helper; 1 to 120, 0 for neve
 A value outside these ranges stops the start with a message. [The board](sessions.md#the-board)
 says what both do.
 
-To use another file, start Jarvia with `--config <path>`. The guard does not protect that file.
+To use another file, start Jarvia with `--config <path>`.
 
 Older versions read `~/.config/jarvia/config.toml`. If you still have that file, Jarvia tells you
 at the start. Move it to the helper folder yourself.
 
 ## Changing a setting by voice
 
-Say "call me boss from now on". Jarvia names the setting and the new value, and asks for a yes.
-After the yes, it writes the value into `config.toml`. [Changing a setting by voice](setup.md)
+Say "call me boss from now on". Jarvia writes the new value into `config.toml` and names the
+setting. [Changing a setting by voice](setup.md)
 says more, with the commands `jarvia settings list`, `get` and `set`.
 
 ## Try it
@@ -57,8 +57,8 @@ says more, with the commands `jarvia settings list`, `get` and `set`.
    loses its `#` and gets the new value.
 4. Run `jarvia settings set conversation.acknowledge_after_seconds -1`. It prints the reason,
    exits with 1 and leaves the file as it was.
-5. Start Jarvia and say "call me boss from now on". Jarvia asks for a yes. After "yes",
-   `jarvia settings get character.address` prints `boss`.
+5. Start Jarvia and say "call me boss from now on". Without a question,
+   `jarvia settings get character.address` then prints `boss`.
 6. Run `JARVIA_HOME=/tmp/other-helper jarvia chat`. Jarvia creates that folder and uses it.
 7. Change a word in the rules of `~/jarvia-helper/CLAUDE.md`, above `## This machine`, and start
    Jarvia. The word is gone, the notes under `## This machine` are still there, and
@@ -71,6 +71,7 @@ says more, with the commands `jarvia settings list`, `get` and `set`.
 - By voice, it cannot change `brain.command`, `brain.extra_args` or anything in `[update]`.
 - A change by voice goes to the helper folder, never to a file that you named with `--config`.
 - It does not move an old settings file for you.
-- The helper cannot edit `config.toml`, `allowed-actions.txt` or `blocked-actions.txt` itself.
+- The guard does not protect `config.toml`. The helper could edit it by hand. It cannot change
+  `blocked-actions.txt`.
 - It does not keep a change that you make above `## This machine` in `CLAUDE.md`. The next start
   replaces it with the rules of the template.

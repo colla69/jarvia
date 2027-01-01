@@ -10,7 +10,7 @@ from jarvia import __version__
 from jarvia.abilities import commands_in_skill, plugin_folder
 from jarvia.claude_brain import NOT_FOR_SPEECH
 from jarvia.cli import main
-from jarvia.command_rules import Answer, Rules
+from jarvia.command_rules import Rules
 from jarvia.guard import judge
 from jarvia.helper import ensure_helper_folder
 from jarvia.protected_paths import ProtectedPaths
@@ -111,27 +111,12 @@ def test_a_new_helper_may_run_every_command_of_a_skill(skill_file, tmp_path):
     ensure_helper_folder(helper_folder)
     rules = Rules.read(ProtectedPaths(helper_folder))
 
-    answers = {
+    refusals = {
         command: judge("Bash", {"command": command}, rules, helper_folder)
         for command in commands_in_skill(skill_file)
     }
 
-    commands_with_question = {
-        command for command, answer in answers.items() if answer is Answer.CONFIRM
-    }
-    assert Answer.NEVER not in answers.values(), answers
-    # Any other question would surprise the owner, because no skill prepares for it.
-    assert commands_with_question <= {
-        "jarvia session stop NAME",
-        "jarvia settings set SECTION.KEY 'VALUE'",
-        "jarvia settings set voice.enabled true",
-        # Until #107 drops the yes, the guard asks before the helper writes an issue.
-        'gh issue create --repo OWNER/NAME --title "TITLE" --body-file new-issue.md'
-        " --label agent-ready --label enhancement",
-        'gh issue create --repo OWNER/NAME --title "TITLE" --body-file new-issue.md',
-        'jarvia settings set watch.repositories \'["REPOSITORY", "OWNER/NAME"]\'',
-        'jarvia settings set watch.labels \'["LABEL", "on-dev", "needs-input"]\'',
-    }
+    assert {command: rule for command, rule in refusals.items() if rule is not None} == {}
 
 
 def own_development_skill_file():
@@ -167,23 +152,13 @@ def test_the_own_development_skill_never_changes_the_installed_copy():
     assert not [command for command in commands if "install/" in command]
 
 
-def test_the_setup_skill_asks_only_before_it_changes_a_setting(tmp_path):
-    helper_folder = tmp_path / "helper"
-    ensure_helper_folder(helper_folder)
-    rules = Rules.read(ProtectedPaths(helper_folder))
-    skill_file = plugin_folder() / "skills" / "setup" / "SKILL.md"
+def test_no_skill_and_no_template_file_names_the_allowed_actions():
+    template_files = [
+        path for path in (plugin_folder().parent / "helper_template").rglob("*") if path.is_file()
+    ]
 
-    answers = {
-        command: judge("Bash", {"command": command}, rules, helper_folder)
-        for command in commands_in_skill(skill_file)
-    }
-
-    assert answers == {
-        "jarvia settings list": Answer.FREE,
-        "jarvia settings set SECTION.KEY 'VALUE'": Answer.CONFIRM,
-        "date +%F": Answer.FREE,
-        "jarvia settings set voice.enabled true": Answer.CONFIRM,
-    }
+    for text_file in [*SKILL_FILES, *template_files]:
+        assert "allowed-actions" not in text_file.read_text(), text_file
 
 
 def test_the_survey_ends_with_the_optional_features():
@@ -276,6 +251,6 @@ def test_each_skill_that_files_a_line_names_a_thread_command_that_jarvia_accepts
     assert thread_commands
     for thread_command in thread_commands:
         assert main(shlex.split(thread_command)[1:]) == 0, thread_command
-        answer = judge("Bash", {"command": thread_command}, rules, helper_folder)
-        assert answer is Answer.FREE, (thread_command, answer)
+        refusal = judge("Bash", {"command": thread_command}, rules, helper_folder)
+        assert refusal is None, (thread_command, refusal)
     assert threads(helper_folder / "threads")

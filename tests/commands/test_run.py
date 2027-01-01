@@ -1,6 +1,5 @@
 import contextlib
 import io
-import json
 import subprocess
 import sys
 
@@ -55,7 +54,6 @@ def test_chat_and_run_hold_the_same_conversation(config_path, tmp_path, monkeypa
     conversations = []
 
     def recording_run_conversation(listener, brain, speaker, **settings):
-        settings["record_utterance"] = settings["record_utterance"] is not None
         settings["speaking"] = settings["speaking"] is not None
         settings["acknowledgement"] = settings["acknowledgement"]()
         conversations.append(settings)
@@ -89,8 +87,6 @@ def test_run_answers_in_the_window_and_closes_the_brain(config_path, tmp_path, d
     assert answer == ["It is done.", "Tests pass."]
     assert brain.questions == ["How is the build?"]
     assert brain.is_closed
-    last_utterance = json.loads((tmp_path / ".jarvia" / "last-utterance.json").read_text())
-    assert last_utterance["text"] == "How is the build?"
 
 
 def test_a_line_while_connected_goes_to_the_session_through_the_brain(config_path, desk):
