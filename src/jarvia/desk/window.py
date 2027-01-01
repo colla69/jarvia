@@ -219,12 +219,14 @@ class ConversationWindow(QWidget):
             self._follow(connection)
 
         layout = QVBoxLayout()
-        layout.addWidget(self._orb, stretch=3)
+        layout.addWidget(self._orb)
         layout.addWidget(self._state_word)
         layout.addWidget(self._connection_row)
         layout.addWidget(self._owner_words_label)
         layout.addWidget(self._last_answer_label)
-        layout.addWidget(self._view, stretch=2)
+        layout.addWidget(self._view, stretch=1)
+        # While the whole talk is hidden, this keeps the text right under the orb.
+        layout.addStretch(0)
         layout.addWidget(self._waiting_label)
         layout.addWidget(self._screenshot_row)
         input_row = QHBoxLayout()

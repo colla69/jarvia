@@ -13,10 +13,10 @@ from PySide6.QtGui import QColor, QGuiApplication, QImage, QKeySequence  # noqa:
 from PySide6.QtTest import QTest  # noqa: E402
 
 from jarvia.connection import Connection  # noqa: E402
-from jarvia.desk.chat_view import ChatLine, ChatSide  # noqa: E402
-from jarvia.desk.orb import OrbWidget  # noqa: E402
+from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView  # noqa: E402
+from jarvia.desk.orb import ORB_HEIGHT_PIXELS, OrbWidget  # noqa: E402
 from jarvia.desk.state import DeskState  # noqa: E402
-from jarvia.desk.window import ConversationWindow  # noqa: E402
+from jarvia.desk.window import WINDOW_SIZE, ConversationWindow  # noqa: E402
 from jarvia.session_board import Card, CardState  # noqa: E402
 from jarvia.threads import LineAuthor, Thread, ThreadLine  # noqa: E402
 
@@ -990,6 +990,43 @@ def test_the_last_answer_shows_a_link(window):
     answer_label = window.findChild(QtWidgets.QLabel, "lastAnswer")
     assert '<a href="https://example.org/42"' in answer_label.text()
     assert answer_label.textInteractionFlags() & Qt.TextInteractionFlag.LinksAccessibleByMouse
+
+
+def bottom_in_window(window, widget):
+    return widget.mapTo(window, widget.rect().bottomLeft()).y()
+
+
+def test_the_orb_keeps_its_height_when_the_window_grows(window):
+    window.show()
+    QtWidgets.QApplication.processEvents()
+    assert window.orb.height() == ORB_HEIGHT_PIXELS
+
+    window.resize(WINDOW_SIZE[0], WINDOW_SIZE[1] + 300)
+    QtWidgets.QApplication.processEvents()
+
+    assert window.orb.height() == ORB_HEIGHT_PIXELS
+
+
+def test_the_whole_talk_takes_more_height_than_the_orb(window):
+    window.show()
+
+    window.whole_talk_button.setChecked(True)
+    QtWidgets.QApplication.processEvents()
+
+    assert window.findChild(ChatView).height() > window.orb.height()
+
+
+def test_the_last_answer_stands_right_under_the_orb(window):
+    window.show()
+    type_and_press_enter(window, "How is the build?")
+    window.next_utterance()
+    window.say("It is done.")
+    wait_until(lambda: window.shown_last_answer == "It is done.")
+    QtWidgets.QApplication.processEvents()
+
+    answer_label = window.findChild(QtWidgets.QLabel, "lastAnswer")
+    assert bottom_in_window(window, answer_label) < window.height() / 2
+    assert bottom_in_window(window, window.input_line) > window.height() - 60
 
 
 @pytest.fixture
