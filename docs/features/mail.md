@@ -83,3 +83,25 @@ Jarvia puts the copy there.
 Each command changes one mail at most. The helper session may run every command but `add` and
 `remove`. The guard refuses those two for it. For `send`, `archive` and `trash`, the guard waits
 for your yes, and one yes allows one unchanged call.
+
+## Try it
+
+1. Create an app password and run `jarvia mail add private you@gmail.com`, as above. It prints
+   `Added the account private (you@gmail.com).`
+2. Run `jarvia mail accounts`. It names the account and its address.
+3. Start Jarvia and ask "any unread mail?". The helper names the unread mails, and they stay
+   unread.
+4. Say "read me the first one". Jarvia says the mail in short.
+5. Say "answer it and say I will call tomorrow". Jarvia reads the recipient, the subject and the
+   text, and asks for a yes. Say "no". Nothing is sent.
+6. Ask again and say "yes". The mail goes out, and the draft is gone from `mail-drafts/`.
+7. Say "archive that mail". Jarvia asks for a yes, and after it, the mail leaves the inbox.
+
+## What it cannot do
+
+- It never deletes a mail for good; trashing only moves it.
+- It cannot send an attachment.
+- It lists at most 20 unread mails for each account, and it searches only the inbox.
+- It cannot add or remove an account by voice. Only you can, in a terminal.
+- It sends only over SMTP with TLS on port 465.
+- It signs in only with an app password, not with your normal password.

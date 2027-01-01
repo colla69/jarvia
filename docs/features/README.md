@@ -1,0 +1,22 @@
+# What Jarvia can do
+
+These pages say what each feature of Jarvia does, so that you can test it by using it. Each page
+ends with `Try it`, the steps to try the feature, and `What it cannot do`, the limits you will
+run into.
+
+| Page | What the feature does |
+|---|---|
+| [Books](books.md) | Finds the books of your library and reads them aloud, with a bookmark in each |
+| [The character](character.md) | Gives Jarvia its name, the way it addresses you and its short, dry way of answering |
+| [The desk](desk.md) | Runs Jarvia in the background with a tray icon and a text window, once for each user |
+| [Ears](ears.md) | Takes sound from the microphone and cuts it into utterances |
+| [The guard](guard.md) | Lets the helper do what is safe, asks for your yes before risky actions and blocks dangerous ones |
+| [Hearing](hearing.md) | Turns each utterance into text with whisper.cpp, on your machine |
+| [Mail](mail.md) | Reads, answers, writes and files mail over IMAP, and sends only after your yes |
+| [The mouth](mouth.md) | Speaks text aloud with Piper, on your machine |
+| [Notices](notices.md) | Says unasked what a script, a finished job, a wait or a label on GitHub has to tell |
+| [Sessions](sessions.md) | Names, messages, opens and stops Claude Code sessions, waits for their reply and keeps a board of them |
+| [Settings](settings.md) | Keeps your settings in the helper folder and says where that folder is |
+| [Changing a setting by voice](setup.md) | Changes one setting after your yes, by voice or with `jarvia settings` |
+| [The update](update.md) | Keeps an installed copy of Jarvia that updates itself and goes back when a version fails |
+| [The voice](voice.md) | Joins ears, hearing and mouth, so that you talk to `jarvia run` through a headset |

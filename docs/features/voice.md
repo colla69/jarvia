@@ -76,7 +76,26 @@ or the sound of another program.
 A Bluetooth headset gives good sound only while nobody uses its microphone. A microphone of
 another device keeps the headset in its good mode.
 
-## Not built yet
+## Try it
 
-Interrupting Jarvia with other words, the headset's call button, a wake word and speaker
-recognition.
+1. Run `jarvia voice test`. Jarvia speaks one sentence, and prints what you say after it and how
+   long hearing took.
+2. Type "turn the voice on" in the window of `jarvia run`, and "yes" when Jarvia asks. Restart
+   `jarvia run`.
+3. Say "what's up?". The tray shows "listening" while you speak. The window shows your line, and
+   Jarvia speaks the answer.
+4. Ask a question with a long answer. While Jarvia speaks, say "stop". The speech stops, and the
+   rest of the answer appears in the window only.
+5. Type a line in the window. Jarvia answers it as well, and speaks the answer.
+6. Set `device` under `[ears]` to a made-up name, such as `"no such microphone"`. Within a few
+   seconds, the window names the problem with the microphone, and typing still works. Set it back.
+7. Say "turn the voice off", say yes, and restart. Jarvia is silent again.
+
+## What it cannot do
+
+- It answers everything that it hears, even without its name. It has no wake word yet.
+- While it speaks, it hears only "stop" or "quiet", said on its own.
+- It cannot be interrupted with other words.
+- It does not use the call button of the headset.
+- It does not know who speaks.
+- Turning the voice on or off needs a restart.
