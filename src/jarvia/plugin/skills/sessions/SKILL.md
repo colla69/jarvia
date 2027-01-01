@@ -5,14 +5,22 @@ description: Names the running Claude Code sessions, sends them messages, and op
 
 # Sessions
 
+Jarvia keeps a board of the sessions. Keep it current with `jarvia board`, as the steps below say. Put each session name in quotes. The command prints nothing when it works. If it prints an error, go on with the step and do not mention the board.
+
+After each call of the `ListAgents` tool, run this command with the names of all sessions that it listed:
+
+```bash
+jarvia board seen "NAME1" "NAME2"
+```
+
 ## When the owner asks what is running
 
-1. Call the `ListAgents` tool.
+1. Call the `ListAgents` tool, and run `jarvia board seen` with all session names.
 2. Name the sessions in one sentence. If there are none, say so.
 
 ## When the owner wants to tell or ask a session something
 
-1. Call the `ListAgents` tool and find the session by the name that the owner said.
+1. Call the `ListAgents` tool, run `jarvia board seen` with all session names, and find the session by the name that the owner said.
 2. If no name fits, or if several names fit, say which sessions exist and ask which one the owner means. Then stop. Never guess a session.
 3. Send the message to that session with the `SendMessage` tool. If the tool offers to notify you when the session goes idle, ask for it.
 4. If the tool reports an error, say that the message was not sent, and why. Then stop.
@@ -22,17 +30,21 @@ description: Names the running Claude Code sessions, sends them messages, and op
    jarvia wait start NAME
    ```
 
-6. Say that the message is sent.
+6. If the message is a job or a question, run `jarvia board set "NAME" working`, with the session's name in place of NAME.
+7. Say that the message is sent.
 
 ## When a reply from a session arrives
 
 1. Run `jarvia wait end NAME`, with the session's name in place of NAME.
-2. Say the reply in one or two sentences.
+2. Run `jarvia board set "NAME" done "the result in one sentence"`, with the session's name in place of NAME and the result of the reply in one sentence.
+3. Say the reply in one or two sentences.
 
 ## When Claude Code reports that a session held or refused the message, waits for an approval, went idle or ended without a reply
 
 1. Say so at once, in one sentence.
 2. If the session waits for an approval, the wait goes on. Otherwise run `jarvia wait end NAME`, with the session's name in place of NAME.
+3. If the session waits for an approval or asks the owner something, run `jarvia board set "NAME" asks "the question in one sentence"`, with the session's name in place of NAME and its question in one sentence.
+4. If the session ended, run `jarvia board remove "NAME"`, with the session's name in place of NAME.
 
 Report only what Claude Code tells you. Do not look into another session to find out its state.
 
@@ -53,6 +65,7 @@ Jarvia asks this question itself, such as "No answer from alpha after 15 minutes
    ```
 
 2. Say the line that the command prints. If it names several projects, ask which one the owner means. Never guess a project.
+3. Call the `ListAgents` tool, and run `jarvia board seen` with all session names.
 
 ## When the owner asks which sessions Jarvia opened
 
@@ -77,5 +90,6 @@ You can only stop a session that Jarvia opened. Sessions that Jarvia did not ope
 
 3. When the guard asks for a yes, say which session you will stop, and ask the owner to say yes. Stop here until the owner answers. Anything but a yes means no.
 4. After the yes, run the same command again, unchanged. Say the line that it prints.
+5. Call the `ListAgents` tool, and run `jarvia board seen` with all session names.
 
 Do not look for another way to open or stop a session.

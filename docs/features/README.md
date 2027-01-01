@@ -15,7 +15,7 @@ run into.
 | [Mail](mail.md) | Reads, answers, writes and files mail over IMAP, and sends only after your yes |
 | [The mouth](mouth.md) | Speaks text aloud with Piper, on your machine |
 | [Notices](notices.md) | Says unasked what a script, a finished job, a wait or a label on GitHub has to tell |
-| [Sessions](sessions.md) | Names, messages, opens and stops Claude Code sessions, and waits for their reply |
+| [Sessions](sessions.md) | Names, messages, opens and stops Claude Code sessions, waits for their reply and keeps a board of them |
 | [Settings](settings.md) | Keeps your settings in the helper folder and says where that folder is |
 | [Changing a setting by voice](setup.md) | Changes one setting after your yes, by voice or with `jarvia settings` |
 | [The update](update.md) | Keeps an installed copy of Jarvia that updates itself and goes back when a version fails |

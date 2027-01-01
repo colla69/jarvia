@@ -1,7 +1,8 @@
 # Sessions
 
 The helper names your running Claude Code sessions and sends them messages. It also opens and
-stops sessions with Remote Control in your projects, and waits for a reply when you expect one.
+stops sessions with Remote Control in your projects, waits for a reply when you expect one, and
+keeps a board of what each session does.
 
 ## Naming and messaging
 
@@ -55,6 +56,41 @@ Say "stop the session in alpha" to stop one. The guard asks for your yes first.
 Remote Control asks once whether to turn it on, and whether you trust a folder. Answer both by
 running `claude remote-control` once in the project folder yourself.
 
+## The board
+
+Jarvia keeps a small board of your sessions: which exist, which work, which wait for you and
+with what question, and which are done. The helper session fills it with `jarvia board` each
+time it looks at the sessions or hears from one. The board lives in the folder `board/` of
+the helper folder, with one file for each session.
+
+Each session has one of these states:
+
+| State | Meaning | Text |
+|---|---|---|
+| `asks` | the session waits for an approval or asks you something | the question |
+| `working` | the session got a job or a question | none |
+| `done` | the session replied | the result in one sentence |
+| `idle` | the session exists, and nothing else is known | none |
+
+`jarvia board list` prints one line for each session, what needs you first:
+
+```text
+alpha: asks - Shall I push the branch?
+beta: working
+gamma: done - The tests pass.
+```
+
+The other actions are for the helper session:
+
+| Command | What it does |
+|---|---|
+| `jarvia board set "NAME" STATE [TEXT]` | gives the session a state, and a text for `asks` and `done` |
+| `jarvia board seen "NAME1" "NAME2"` | keeps exactly these sessions; a new one gets `idle` |
+| `jarvia board remove "NAME"` | takes the session off the board |
+
+Each new conversation starts with an empty board, because the new helper session knows
+nothing of the old one.
+
 ## Try it
 
 1. Put the folder that holds your projects into `projects.txt` of the helper folder, such as
@@ -63,7 +99,8 @@ running `claude remote-control` once in the project folder yourself.
 3. Start Jarvia and say "open a session in alpha". Jarvia says `Opened a session in alpha.`
 4. Say "which sessions did you open?". Jarvia names alpha.
 5. Say "ask alpha what the last commit was". Jarvia says that the message is sent, and
-   `Waiting for alpha` appears. When alpha answers, the line goes away, and Jarvia says the reply.
+   `Waiting for alpha` appears. `jarvia board list` shows `alpha: working`. When alpha answers,
+   the line goes away, Jarvia says the reply, and the board shows `alpha: done` with the result.
 6. Say "open a session in alhpa". Jarvia says that no project is called that and names the
    closest ones.
 7. Say "stop the session in alpha". Jarvia asks for a yes. Say "yes". Jarvia says
@@ -75,5 +112,8 @@ running `claude remote-control` once in the project folder yourself.
 - It finds only a project that is a folder directly inside a folder of `projects.txt`.
 - It cannot answer the first questions of Remote Control for you.
 - It knows only what Claude Code reports about another session. It does not look into it.
-- Open waits are forgotten when Jarvia starts again.
+- Open waits and the board are forgotten when Jarvia starts again.
 - A session that it opened asks for each action in that session, not through Jarvia.
+- The board is only as fresh as the helper's last look at the sessions. A session that
+  finished or asked something since then still shows its old state.
+- A session that Jarvia never heard of is not on the board.
