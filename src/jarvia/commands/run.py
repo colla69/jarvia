@@ -25,8 +25,8 @@ from jarvia.connection import Connection
 from jarvia.helper import helper_folder
 from jarvia.notices import INBOX_FOLDER_NAME
 from jarvia.phrases import varied
-from jarvia.refusal_log import STATE_FOLDER_NAME
 from jarvia.ports import Listener, Speaker
+from jarvia.refusal_log import STATE_FOLDER_NAME
 from jarvia.settings.character import CharacterConfig
 from jarvia.settings.update import UpdateConfig
 from jarvia.settings.voice import VoiceConfig

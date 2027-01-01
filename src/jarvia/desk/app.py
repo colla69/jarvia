@@ -44,8 +44,9 @@ def run_desk(
     The window shows `start_note` from the beginning, and the lines of `waiting_lines` above
     the input line. It shows the cards of `session_cards` on the left, and the threads of
     `thread_list` and `thread_lines` on the right. It connects the owner to a session through
-    `connection`. It keeps pasted screenshots in `screenshots_folder`. `on_ready` is called once, when the tray icon or the window is up. Return when
-    the owner chooses Quit, after the conversation has ended.
+    `connection`. It keeps pasted screenshots in `screenshots_folder`. `on_ready` is called
+    once, when the tray icon or the window is up. Return when the owner chooses Quit, after the
+    conversation has ended.
     """
     application = _application()
     application.setQuitOnLastWindowClosed(False)
