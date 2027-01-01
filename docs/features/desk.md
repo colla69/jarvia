@@ -174,7 +174,7 @@ tray icon and no window.
     `Jarvia is not running. Start it with: jarvia run`.
 17. With the voice on, restart the service, or wait for an update, and listen. Jarvia says
     `I am back.` or another wording of it once, and the line stands in the window.
-16. In a terminal, run `jarvia chat` and type "what's up?". The answer follows your line. Press
+18. In a terminal, run `jarvia chat` and type "what's up?". The answer follows your line. Press
     Ctrl+D to stop.
 
 ## What it cannot do
