@@ -530,8 +530,9 @@ def test_the_hook_takes_the_working_folder_from_its_input(helper_folder):
     installed_copy.mkdir()
 
     assert run_guard(helper_folder, bash_call("make", helper_folder)) is None
-    assert run_guard(helper_folder, bash_call("make", installed_copy)) == (
-        REASONS[Rule.CHANGES_A_GUARD_FILE]
+    assert (
+        run_guard(helper_folder, bash_call("make", installed_copy))
+        == (REASONS[Rule.CHANGES_A_GUARD_FILE])
     )
 
 
@@ -571,8 +572,9 @@ def test_the_helper_cannot_replace_the_guard_with_a_file_of_its_own(helper_folde
     for name in ["jarvia/__init__.py", "jarvia/guard.py", "json.py"]:
         (helper_folder / name).write_text("raise SystemExit('replaced')\n")
 
-    assert run_guard(helper_folder, bash_call("cat .env", helper_folder)) == (
-        REASONS[Rule.TOUCHES_A_SECRET]
+    assert (
+        run_guard(helper_folder, bash_call("cat .env", helper_folder))
+        == (REASONS[Rule.TOUCHES_A_SECRET])
     )
 
 
