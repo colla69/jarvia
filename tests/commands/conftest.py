@@ -14,6 +14,42 @@ def router(monkeypatch):
     return fake
 
 
+class FakeSessionListRefresh:
+    """Records how the conversation set up the refresh, and never asks the brain."""
+
+    def __init__(self, brain, every_seconds, is_wanted, *, after_opening):
+        self.every_seconds = every_seconds
+        self.is_wanted = is_wanted
+        self.after_opening = after_opening
+        self.is_running = False
+
+    def start(self):
+        self.is_running = True
+
+    def stop(self):
+        self.is_running = False
+
+
+@pytest.fixture(autouse=True)
+def session_list_refreshes(monkeypatch):
+    """No test may run the real `claude agents`, nor ask a fake brain for the session list.
+
+    Holds each refresh that a conversation made.
+    """
+    monkeypatch.setattr(
+        "jarvia.commands._conversation.local_session_names", lambda *args, **kwargs: None
+    )
+    made = []
+
+    def make(*args, **kwargs):
+        refresh = FakeSessionListRefresh(*args, **kwargs)
+        made.append(refresh)
+        return refresh
+
+    monkeypatch.setattr("jarvia.commands._conversation.SessionListRefresh", make)
+    return made
+
+
 @pytest.fixture
 def config_path(tmp_path, monkeypatch):
     """The config file in the helper folder of this test, which is `tmp_path`."""
@@ -40,6 +76,10 @@ class FakeDeskWindow(FakeListener, FakeSpeaker):
         FakeSpeaker.__init__(self)
         self.brain_failures = 0
         self.notes = []
+        self.is_visible = False
+
+    def isVisible(self):
+        return self.is_visible
 
     def report_brain_failure(self):
         self.brain_failures += 1

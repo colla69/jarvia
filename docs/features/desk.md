@@ -61,9 +61,13 @@ The orb paints itself only while the window is open and the orb moves.
 
 Two columns stand beside the middle.
 
-**Left: `SESSIONS`.** One card for each session on the board that the helper keeps with
-`jarvia board`, the sessions that ask first. A card shows a dot, the session name and one small
-line:
+**Left: `SESSIONS`.** One card for each session on [the board](sessions.md#the-board), the
+sessions that ask first. You do not need to ask for the list. Jarvia looks at the sessions of this
+machine every 5 seconds, so a new one has a card within about 10 seconds, and a closed one loses
+it as fast. It asks the helper for the sessions of every machine right after the start, and then
+every 5 minutes while the window is open. So a session of another machine appears at the latest 5
+minutes after it opened. `[sessions]` in the [settings](settings.md) changes both times. A card
+shows a dot, the session name and one small line:
 
 | State | Dot | Small line |
 |---|---|---|
@@ -116,16 +120,19 @@ users on one machine each have their own Jarvia.
 7. Run `jarvia board set alpha asks "Delete the old copies?"` in a terminal. Within 2 seconds,
    the card `alpha` appears on the left with an amber border, and the question stands on the
    right. Click `yes`. The line `Answer for alpha: yes` goes into the conversation.
-8. Make the window narrower than 800 pixels. Both columns go away.
-9. Press Escape. The window hides, and Jarvia keeps running.
-10. Run `jarvia notify "Test notice."` in a terminal. A desktop notification shows the text, and
+8. Open a Claude Code session in a terminal, in some project, and give it a name. Within 10
+   seconds its card appears on the left with a grey dot, without a word from you. Close the
+   session. Within 10 seconds the card goes away. A card that asks keeps its question.
+9. Make the window narrower than 800 pixels. Both columns go away.
+10. Press Escape. The window hides, and Jarvia keeps running.
+11. Run `jarvia notify "Test notice."` in a terminal. A desktop notification shows the text, and
     the icon turns purple. Open the window: the notice stands on top of `WHAT HAPPENED`.
-11. Run `jarvia run` a second time. It prints `Jarvia is already running.`, and the window of the
+12. Run `jarvia run` a second time. It prints `Jarvia is already running.`, and the window of the
     first one opens.
-12. Hide the window and run `jarvia show`. The window comes to the front.
-13. Choose `Quit` in the menu of the icon. The icon goes away, and `jarvia show` now prints
+13. Hide the window and run `jarvia show`. The window comes to the front.
+14. Choose `Quit` in the menu of the icon. The icon goes away, and `jarvia show` now prints
     `Jarvia is not running. Start it with: jarvia run`.
-14. With the voice on, restart the service, or wait for an update, and listen. Jarvia says
+15. With the voice on, restart the service, or wait for an update, and listen. Jarvia says
     `I am back.` or another wording of it once, and the line stands in the window.
 
 ## What it cannot do
@@ -138,8 +145,11 @@ users on one machine each have their own Jarvia.
   behind.
 - Only the first session that asks shows its question. The answers are only `yes` and `no`; for
   any other answer, type it.
-- The columns show only what the helper put on the board. A session that the helper does not
-  know about has no card.
+- A session of another machine appears only when the helper lists it, up to 5 minutes later.
+  While the window is hidden, Jarvia does not ask the helper again.
+- The state of a card comes only from the helper. A new session is `idle` until the helper
+  hears from it.
+- A card does not say on which machine the session runs.
 - It has no muted state, because Jarvia cannot be muted yet.
 - `I am back.` does not say why Jarvia restarted. Jarvia says nothing when it stops.
 - The loudness comes from the microphone frames as they are read. While the hearing model works on

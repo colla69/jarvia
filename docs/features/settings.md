@@ -27,6 +27,17 @@ page names its own.
 While `jarvia run` runs with the voice on, it picks up changes to `[ears]`, `[hearing]` and `[mouth]` within a few
 seconds, without a restart. Every other change needs a restart.
 
+The section `[sessions]` says how the left column of the window finds your sessions:
+
+```toml
+[sessions]
+local_every_seconds = 5      # how often to look at this machine; 2 to 300, 0 for never
+helper_every_minutes = 5     # how often to ask the helper; 1 to 120, 0 for never
+```
+
+A value outside these ranges stops the start with a message. [The board](sessions.md#the-board)
+says what both do.
+
 To use another file, start Jarvia with `--config <path>`.
 
 Older versions read `~/.config/jarvia/config.toml`. If you still have that file, Jarvia tells you
