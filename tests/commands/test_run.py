@@ -297,3 +297,59 @@ def test_with_the_voice_off_run_says_once_that_it_is_back(config_path, desk):
 
     back_lines_spoken = [line for line in desk.windows[0].spoken if line in BACK_LINES]
     assert len(back_lines_spoken) == 1
+
+
+def test_run_asks_for_the_session_list_while_the_window_is_visible(
+    config_path, desk, session_list_refreshes
+):
+    assert main(["run"], lambda config: FakeBrain([])) == 0
+
+    (refresh,) = session_list_refreshes
+    assert refresh.every_seconds == 5 * 60
+    assert refresh.is_wanted() is False
+    desk.windows[0].is_visible = True
+    assert refresh.is_wanted() is True
+    assert not refresh.is_running
+
+
+def test_with_helper_every_minutes_0_jarvia_never_asks_for_the_session_list(
+    config_path, desk, session_list_refreshes
+):
+    config_path.write_text("[sessions]\nhelper_every_minutes = 0\n")
+
+    assert main(["run"], lambda config: FakeBrain([])) == 0
+
+    assert session_list_refreshes == []
+
+
+def test_run_puts_the_sessions_of_this_machine_on_the_board(
+    config_path, tmp_path, desk, monkeypatch
+):
+    config_path.write_text('[brain]\ncommand = "my-claude"\n')
+    reads = []
+
+    def local_session_names(command, excluded_folders):
+        reads.append((command, excluded_folders))
+        return ["alpha"]
+
+    monkeypatch.setattr("jarvia.commands._conversation.local_session_names", local_session_names)
+
+    assert main(["run"], lambda config: FakeBrain([])) == 0
+
+    command, excluded_folders = reads[0]
+    assert command == "my-claude"
+    assert tmp_path in excluded_folders
+    assert [card.session_name for card in desk.session_cards()] == ["alpha"]
+
+
+def test_with_local_every_seconds_0_jarvia_never_reads_this_machine(config_path, desk, monkeypatch):
+    config_path.write_text("[sessions]\nlocal_every_seconds = 0\n")
+    reads = []
+    monkeypatch.setattr(
+        "jarvia.commands._conversation.local_session_names",
+        lambda *args, **kwargs: reads.append(args),
+    )
+
+    assert main(["run"], lambda config: FakeBrain([])) == 0
+
+    assert reads == []

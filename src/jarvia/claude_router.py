@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import threading
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import IO, Protocol
 
 from jarvia.claude_brain import environment_for_child_programs
@@ -36,11 +37,16 @@ class RouterProcess(Protocol):
 ProcessStarter = Callable[[list[str]], RouterProcess]
 
 
+def router_folder() -> Path:
+    """The folder in which the router's `claude` runs: the one for temporary files."""
+    return Path(tempfile.gettempdir())
+
+
 def start_claude_process(command_line: list[str]) -> RouterProcess:
     """Start `claude` in the folder for temporary files, so it finds no project's CLAUDE.md."""
     return subprocess.Popen(
         command_line,
-        cwd=tempfile.gettempdir(),
+        cwd=router_folder(),
         env=environment_for_child_programs(),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
