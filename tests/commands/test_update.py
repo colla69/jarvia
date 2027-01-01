@@ -184,7 +184,7 @@ def test_run_marks_an_installed_version_as_healthy_and_reports_the_way_back(
     layout.rolled_back.write_text("0123456789\n")
     monkeypatch.setattr("sys.prefix", str(layout.current / "venv"))
 
-    assert main(["run"], lambda config: FakeBrain([])) == 0
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
 
     assert (layout.version_folder(name) / "healthy").exists()
     assert layout.failed_names() == {"0123456789"}
@@ -203,7 +203,7 @@ def test_run_says_the_news_of_an_installed_version_at_its_start(
         "jarvia.update.watcher.write_notice", lambda folder, text: notices.append((folder, text))
     )
 
-    assert main(["run"], lambda config: FakeBrain([])) == 0
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
 
     assert notices == [(tmp_path / "notices", "Updated: feat: speak.")]
     assert not layout.news.exists()
@@ -214,7 +214,7 @@ def test_run_from_a_working_folder_leaves_the_installed_copy_alone(remote, layou
     main(["update", "install"])
     layout.rolled_back.write_text("0123456789\n")
 
-    assert main(["run"], lambda config: FakeBrain([])) == 0
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
 
     assert not (layout.version_folder(name) / "healthy").exists()
     assert layout.rolled_back.exists()

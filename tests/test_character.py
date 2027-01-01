@@ -23,7 +23,7 @@ def test_each_rule_is_one_line():
     assert acting.splitlines()[0] == "How you act:"
     speaking_rules = speaking.splitlines()[1:]
     acting_rules = acting.splitlines()[1:]
-    assert (len(speaking_rules), len(acting_rules)) == (4, 7)
+    assert (len(speaking_rules), len(acting_rules)) == (5, 7)
     assert all(rule.startswith("- ") for rule in speaking_rules + acting_rules)
 
 

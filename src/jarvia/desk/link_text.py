@@ -21,7 +21,7 @@ def text_with_links(text: str, link_colour: str) -> str:
     """The text as rich text: each web address a link, everything else shown as it is.
 
     Example:
-        text_with_links("See [issue 42](https://example.org/42).", "#79c0ff")
+        text_with_links("See [issue 42](https://example.org/42).", style.LINK)
     """
     parts = []
     position = 0

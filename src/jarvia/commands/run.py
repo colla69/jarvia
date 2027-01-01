@@ -37,6 +37,7 @@ from jarvia.update.switch import mark_healthy, report_rollback
 from jarvia.update.watcher import ActivityListener, OwnerActivity, SystemClock, report_news
 
 ALREADY_RUNNING_LINE = "Jarvia is already running."
+HELPER_SESSION_FILE_NAME = "helper-session"
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +102,9 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
                 on_note=window.report_note,
                 # Asking the helper costs a turn, so only an open window gets a fresh list.
                 session_list_wanted=window.isVisible,
+                # Only `run` continues, as `chat` can run beside it, and a session must never
+                # be open in two places.
+                session_file=helper_folder() / STATE_FOLDER_NAME / HELPER_SESSION_FILE_NAME,
             )
 
     return run_desk(

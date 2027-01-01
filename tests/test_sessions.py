@@ -195,7 +195,7 @@ def test_open_writes_the_output_of_the_session_to_its_log(
     open_session("recipe box", helper_folder, fake_claude)
 
     log = helper_folder / "sessions" / "recipe-box.log"
-    _wait_until(lambda: "made-up-session" in log.read_text())
+    _wait_until(lambda: "00000000-0000-4000-8000-000000000001" in log.read_text())
 
 
 def test_a_running_session_is_not_started_again(
