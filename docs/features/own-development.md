@@ -44,5 +44,3 @@ You need:
 - It does not answer a question of the loop for you. For `needs-input`, it reads the question
   to you, and you answer it on GitHub.
 - It cannot try a change that needs your ears or your voice.
-- Until the guard drops its yes (#107), the guard asks before each issue that Jarvia writes and
-  refuses a read in `install/`.

@@ -1,4 +1,4 @@
-# The commands that must never run on this machine, even after a yes of the owner.
+# The commands that must never run on this machine. The guard refuses each of them.
 # Only the owner changes this file. To block a command, add a line.
 # Each line is a pattern for one part of a command, and * stands for any text. The guard splits
 # a command at ; && || | and line breaks.

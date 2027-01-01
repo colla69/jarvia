@@ -31,7 +31,6 @@ def test_a_new_folder_holds_the_template_files(folder):
         "CLAUDE.md",
         "logbook.md",
         "projects.txt",
-        "allowed-actions.txt",
         "blocked-actions.txt",
         "config.toml",
         ".gitignore",
@@ -57,13 +56,45 @@ def test_a_new_folder_holds_the_template_files(folder):
         assert (folder / name).read_text() == (template / name).read_text()
 
 
-@pytest.mark.parametrize("name", ["allowed-actions.txt", "blocked-actions.txt"])
-def test_the_action_files_of_a_new_helper_only_explain_themselves(folder, name):
+def test_the_blocked_actions_of_a_new_helper_only_explain_themselves(folder):
     ensure_helper_folder(folder)
 
-    lines = (folder / name).read_text().splitlines()
+    lines = (folder / "blocked-actions.txt").read_text().splitlines()
     assert all(line.startswith("# ") for line in lines)
     assert "add a line" in " ".join(lines)
+    assert "yes" not in " ".join(lines)
+
+
+def test_a_new_helper_has_no_allowed_actions_file(folder):
+    ensure_helper_folder(folder)
+
+    assert not (folder / "allowed-actions.txt").exists()
+
+
+@pytest.mark.parametrize("file_of_jarvia", ["allowed-actions.txt", "blocked-actions.txt"])
+def test_an_older_helper_loses_the_files_of_the_yes(folder, file_of_jarvia):
+    folder.mkdir()
+    (folder / file_of_jarvia).write_text("# made up\n")
+    (folder / ".jarvia").mkdir()
+    (folder / ".jarvia" / "pending.json").write_text("{}")
+    (folder / ".jarvia" / "last-utterance.json").write_text('{"text": "made up"}')
+    (folder / ".jarvia" / "refused.log").write_text("made up\n")
+
+    assert ensure_helper_folder(folder) is False
+
+    assert sorted(path.name for path in (folder / ".jarvia").iterdir()) == [
+        ".gitignore",
+        "refused.log",
+    ]
+
+
+def test_an_older_helper_keeps_its_allowed_actions_file(folder):
+    ensure_helper_folder(folder)
+    (folder / "allowed-actions.txt").write_text("notify-send *\n")
+
+    ensure_helper_folder(folder)
+
+    assert (folder / "allowed-actions.txt").read_text() == "notify-send *\n"
 
 
 def test_the_settings_file_of_a_new_helper_shows_every_default(folder, tmp_path):
@@ -177,10 +208,13 @@ def test_the_template_has_the_content_a_new_helper_needs():
     for rule in [
         "It never gets a git remote.",
         "Before you run a command, check it: is it what the owner asked for, and nothing more?",
-        "When the guard asks for a yes, say exactly what you will do and wait.",
-        "When it says never, tell the owner and do not look for another way.",
-        "Never change `config.toml`, `allowed-actions.txt` or anything under `.claude/`.",
-        "Never touch `install/`. It is the installed Jarvia, and Jarvia updates it itself.",
+        "When the guard refuses an action, tell the owner in one sentence what you wanted to do"
+        " and why it was refused. Do not reach the same result another way.",
+        "Read anything in `install/`. It is the installed Jarvia, with the code that runs under"
+        " `install/current`. Never change it. Jarvia updates it itself.",
+        "Change a setting with `jarvia settings`, because it checks the value.",
+        "A skill that only this machine needs goes in `.claude/skills/` of this folder."
+        " You may write it yourself.",
         "Write one line in `logbook.md` for each change you make",
     ]:
         assert rule in instructions

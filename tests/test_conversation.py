@@ -359,33 +359,6 @@ def test_neither_the_opening_nor_the_reply_to_it_needs_the_name():
     assert brain.questions == ["Look around.", "Ada"]
 
 
-def test_each_request_is_recorded_before_the_brain_is_asked():
-    events = []
-
-    class WatchedBrain(FakeBrain):
-        def ask(self, text):
-            events.append(("asked", text))
-            return super().ask(text)
-
-    run_conversation(
-        FakeListener(["what is on television", "Jarvia, remove the file", "Jarvia, yes"]),
-        WatchedBrain([["Hello."], ["Shall I?"], ["Done."]]),
-        FakeSpeaker(),
-        attention=Attention(["jarvia"], 0, FakeClock()),
-        opening="Look around.",
-        record_utterance=lambda utterance: events.append(("recorded", utterance)),
-    )
-
-    assert events[1:] == [
-        ("recorded", "remove the file"),
-        ("asked", "remove the file"),
-        ("recorded", "yes"),
-        ("asked", "yes"),
-    ]
-    # The owner did not say the opening, so it is only asked.
-    assert events[0] == ("asked", "Look around.")
-
-
 def test_a_slow_opening_is_acknowledged_and_holds_the_lock():
     speaking = threading.Lock()
     acknowledged = threading.Event()
@@ -437,23 +410,20 @@ class FakeReflex:
         return utterance in self._handled_utterances
 
 
-def test_an_utterance_that_a_reflex_handles_reaches_neither_the_brain_nor_the_guard():
+def test_an_utterance_that_a_reflex_handles_does_not_reach_the_brain():
     brain = FakeBrain([["Hello."]])
-    recorded = []
     first, second = FakeReflex(["pause"]), FakeReflex(["pause", "stop"])
 
     run_conversation(
         FakeListener(["pause", "stop", "Hi"]),
         brain,
         FakeSpeaker(),
-        record_utterance=recorded.append,
         reflexes=[first, second],
     )
 
     assert first.offered == ["pause", "stop", "Hi"]
     assert second.offered == ["stop", "Hi"]
     assert brain.questions == ["Hi"]
-    assert recorded == ["Hi"]
 
 
 def test_a_reflex_gets_only_what_is_meant_for_jarvia_and_keeps_the_window_open():

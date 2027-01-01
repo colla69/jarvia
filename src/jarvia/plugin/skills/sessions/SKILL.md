@@ -1,6 +1,6 @@
 ---
 name: sessions
-description: Names the running Claude Code sessions, sends them messages, and opens and stops sessions in the owner's projects. Use when the owner asks what is running or which sessions exist, wants to tell or ask a session something, or wants to open or stop a session, or wants to be connected to a session or go back. Also use for each line that starts with `[to session NAME]`. Also use for a message from a session whose first line starts with `The owner types to you from the session`.
+description: Names the running Claude Code sessions, sends them messages, and opens and stops sessions in the owner's projects. Use when the owner asks what is running or which sessions exist, wants to tell or ask a session something, or wants to open or stop a session, or wants to be connected to a session or go back. Also use for each line that starts with `[to session NAME]`. Also use for a message from a session whose first line starts with `The owner types to you from the session`. Also use when Jarvia asks to refresh the board.
 ---
 
 # Sessions
@@ -12,6 +12,15 @@ After each call of the `ListAgents` tool, run this command with the names of all
 ```bash
 jarvia board seen "NAME1" "NAME2"
 ```
+
+Jarvia itself adds and removes the sessions of this machine. `jarvia board seen` does not remove them, so also list the sessions of other machines that `ListAgents` shows.
+
+## When Jarvia asks to refresh the board
+
+Jarvia sends `Refresh the board: call ListAgents and run jarvia board seen. Answer with the one word done.` right after the start and then every few minutes. The owner does not hear your answer.
+
+1. Call the `ListAgents` tool, and run `jarvia board seen` with all session names.
+2. Answer with the one word `done`. Do nothing else: send no message, and change no card in another way.
 
 ## When the owner asks what is running
 
@@ -39,9 +48,8 @@ The owner sits at the session NAME and types to you there. The message holds the
 
 1. Do not run `jarvia wait end`, and do not change the board for this message. It is not a reply.
 2. Do what the line in quotes asks, as you would for a line that the owner speaks.
-3. If the guard asks for a yes, do not ask aloud and do not make the call again. A yes counts only when the owner says it to Jarvia. Write in your answer what you wanted to do, and that the owner must ask Jarvia for it by voice.
-4. Send your answer to the session NAME with the `SendMessage` tool. Write it as you would say it, in one or two sentences.
-5. End your turn with this line, and write nothing after it, so that Jarvia says nothing aloud:
+3. Send your answer to the session NAME with the `SendMessage` tool. Write it as you would say it, in one or two sentences.
+4. End your turn with this line, and write nothing after it, so that Jarvia says nothing aloud:
 
    [not for speech]
 
@@ -49,7 +57,8 @@ The owner sits at the session NAME and types to you there. The message holds the
 
 1. Run `jarvia wait end NAME`, with the session's name in place of NAME.
 2. Run `jarvia board set "NAME" done "the result in one sentence"`, with the session's name in place of NAME and the result of the reply in one sentence.
-3. Say the reply in one or two sentences.
+3. Call the `ListAgents` tool, and run `jarvia board seen` with all session names.
+4. Say the reply in one or two sentences.
 
 ## When Claude Code reports that a session held or refused the message, waits for an approval, went idle or ended without a reply
 
@@ -109,14 +118,13 @@ Jarvia asks this question itself, such as "No answer from alpha after 15 minutes
 You can only stop a session that Jarvia opened. Sessions that Jarvia did not open are only named and messaged, never stopped.
 
 1. Run `jarvia session list` and find the session by the name that the owner said. If it is not in the list, say so, and stop.
-2. Run this command, with the session name in place of NAME. Do not ask first, because the guard stops the command the first time and tells you to ask:
+2. Run this command, with the session name in place of NAME:
 
    ```bash
    jarvia session stop NAME
    ```
 
-3. When the guard asks for a yes, say which session you will stop, and ask the owner to say yes. Stop here until the owner answers. Anything but a yes means no.
-4. After the yes, run the same command again, unchanged. Say the line that it prints.
-5. Call the `ListAgents` tool, and run `jarvia board seen` with all session names.
+3. Say the line that it prints.
+4. Call the `ListAgents` tool, and run `jarvia board seen` with all session names.
 
 Do not look for another way to open or stop a session.

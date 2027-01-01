@@ -31,7 +31,8 @@ def register(subcommands: argparse._SubParsersAction) -> None:
     setting.add_argument("state", help=f"what the session does: {', '.join(_STATE_NAMES)}")
     setting.add_argument("text", nargs="*", help="the question or the result in one sentence")
     seeing = actions.add_parser(
-        "seen", help="keep exactly these sessions on the board; without a name, empty it"
+        "seen",
+        help="keep these sessions and those of this machine on the board, and remove the others",
     )
     seeing.add_argument("names", nargs="*", help="the names of all sessions that exist")
     removing = actions.add_parser("remove", help="take the session with this name off the board")

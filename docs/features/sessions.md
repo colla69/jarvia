@@ -47,9 +47,6 @@ The owner's line is: "LINE"
 
 Jarvia does what the line asks, sends the answer to that session and says nothing aloud.
 
-An action that needs a yes does not run. The answer says what it was, and you ask Jarvia for it
-by voice.
-
 ## Opening and stopping
 
 Say "open a session in alpha". Jarvia looks for a folder called `alpha` directly inside one of
@@ -61,13 +58,13 @@ usual way. Its output goes to `sessions/alpha.log` in the helper folder.
 If no project fits, Jarvia names up to five with the closest names. If several fit, it asks which
 one. If the session ends within 5 seconds, Jarvia says the last line of its log.
 
-Say "stop the session in alpha" to stop one. The guard asks for your yes first.
+Say "stop the session in alpha" to stop one. The guard lets all three commands run.
 
-| Command | What it does | The guard |
-|---|---|---|
-| `jarvia session open NAME` | Opens a session in the project NAME | lets it run |
-| `jarvia session list` | Names the sessions that Jarvia opened and that still run | lets it run |
-| `jarvia session stop NAME` | Stops one of them | asks for your yes |
+| Command | What it does |
+|---|---|
+| `jarvia session open NAME` | Opens a session in the project NAME |
+| `jarvia session list` | Names the sessions that Jarvia opened and that still run |
+| `jarvia session stop NAME` | Stops one of them |
 
 Remote Control asks once whether to turn it on, and whether you trust a folder. Answer both by
 running `claude remote-control` once in the project folder yourself.
@@ -75,9 +72,21 @@ running `claude remote-control` once in the project folder yourself.
 ## The board
 
 Jarvia keeps a small board of your sessions: which exist, which work, which wait for you and
-with what question, and which are done. The helper session fills it with `jarvia board` each
-time it looks at the sessions or hears from one. The board lives in the folder `board/` of
-the helper folder, with one file for each session.
+with what question, and which are done. The board lives in the folder `board/` of the helper
+folder, with one file for each session.
+
+Two sources fill it, without a question from you:
+
+- **This machine.** Every 5 seconds, Jarvia runs `claude agents --json` and adds each session
+  that it lists, as `idle`, and removes each one that it no longer lists. It leaves out its
+  own helper session.
+- **Every machine.** Right after the start, and then every 5 minutes while the window of
+  `jarvia run` is open, Jarvia asks the helper to call `ListAgents` and run `jarvia board seen`.
+  The helper also does this each time it looks at the sessions or hears from one. You do not
+  hear these questions. When you speak while one runs, your answer waits until it ends.
+
+Only the helper sets the state and the text of a card. A refresh never changes them.
+`[sessions]` in the settings changes both times, and 0 turns a source off.
 
 Each session has one of these states:
 
@@ -101,7 +110,7 @@ The other actions are for the helper session:
 | Command | What it does |
 |---|---|
 | `jarvia board set "NAME" STATE [TEXT]` | gives the session a state, and a text for `asks` and `done` |
-| `jarvia board seen "NAME1" "NAME2"` | keeps exactly these sessions; a new one gets `idle` |
+| `jarvia board seen "NAME1" "NAME2"` | keeps these sessions and those of this machine; a new one gets `idle` |
 | `jarvia board remove "NAME"` | takes the session off the board |
 
 Each new conversation starts with an empty board, because the new helper session knows
@@ -119,11 +128,15 @@ nothing of the old one.
    the line goes away, Jarvia says the reply, and the board shows `alpha: done` with the result.
 6. Say "open a session in alhpa". Jarvia says that no project is called that and names the
    closest ones.
-7. Say "stop the session in alpha". Jarvia asks for a yes. Say "yes". Jarvia says
-   `Stopped the session in alpha.`
+7. Say "stop the session in alpha". Jarvia says `Stopped the session in alpha.` without a
+   question.
 8. In another Claude Code session on the same machine, let it send the two lines of
    [Typing from a session](#typing-from-a-session) to the helper session, with the line
    `what time is it`. The answer arrives in that session, and Jarvia says nothing.
+9. Start `jarvia run` and open a Claude Code session on this machine. Within 10 seconds,
+   `jarvia board list` shows it as `idle`. Close it, and within 10 seconds it is gone.
+10. Open a Remote Control session on another machine and keep the window open. Within 5
+    minutes, `jarvia board list` shows it.
 
 ## What it cannot do
 
@@ -133,11 +146,15 @@ nothing of the old one.
 - It knows only what Claude Code reports about another session. It does not look into it.
 - Open waits and the board are forgotten when Jarvia starts again.
 - A session that it opened asks for each action in that session, not through Jarvia.
-- The board is only as fresh as the helper's last look at the sessions. A session that
-  finished or asked something since then still shows its old state.
-- A session that Jarvia never heard of is not on the board.
+- The state on the board is only as fresh as the helper's last look at the sessions. A session
+  that finished or asked something since then still shows its old state.
+- A session of another machine reaches the board up to 5 minutes late, and not at all while
+  the window is hidden, after the first look at the start.
+- Each refresh by the helper costs a short turn of the helper session.
+- The board does not say on which machine a session runs.
 - Jarvia cannot check that you typed the line. Every session on the machine can send such a
-  message, so a typed line never counts as a yes.
+  message, and the helper does what it asks, as for a spoken line. Only the guard's never-list
+  stops it.
 - A reply that another session sends later is spoken. It is not written to the session where you
   typed.
 - A typed line and its answer do not appear in Jarvia's window.

@@ -92,4 +92,5 @@ Before each commit, run `scripts/lint.sh --fix`, so that CI finds no format erro
   GitHub starts. Jarvia fetches its own updates from the public repository, by the owner's
   decision; see `[update]`.
 - Never open the same Claude Code session in two places. Work on a fork of it.
-- Repeat back anything that changes something before doing it. Silence means no.
+- The helper asks for no yes. The guard refuses only the never-list in `docs/features/guard.md`.
+  Only the owner adds a rule to that list.
