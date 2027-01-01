@@ -8,12 +8,14 @@ from jarvia.settings.ears import EarsConfig
 from jarvia.settings.hearing import HearingConfig
 from jarvia.settings.mouth import MouthConfig
 from jarvia.voice.audio_sink import SoundDeviceSink
+from jarvia.voice.audio_source import SAMPLE_RATE
 from jarvia.voice.live_hearing import LiveHearing
 from jarvia.voice.microphone import Microphone
 from jarvia.voice.microphone_listener import MicrophoneListener
 from jarvia.voice.model_files import ModelFileError, models_folder
 from jarvia.voice.patient_source import PatientSource
 from jarvia.voice.piper_engine import PiperEngine, VoiceMissing, ensure_voice
+from jarvia.voice.silence_watch import SilenceWatch
 from jarvia.voice.silero_detector import SileroDetector
 from jarvia.voice.sound_level import LevelReportingSource
 from jarvia.voice.sound_library import PortAudioMissing
@@ -49,6 +51,7 @@ def build_voice_parts(
     on_utterance_ended: Callable[[], None] = lambda: None,
     on_heard_so_far: Callable[[str], None] = lambda text: None,
     on_sound_level: Callable[[float], None] = lambda level: None,
+    on_microphone_line: Callable[[str], None] = lambda line: None,
 ) -> VoiceParts:
     """Fetch and load each model now, so that a problem shows at the start.
 
@@ -59,7 +62,9 @@ def build_voice_parts(
     `announce` gets a line before each model that is fetched, and later a line when the
     microphone is lost and one when it is back. `on_heard_so_far` gets the text of an
     utterance while the owner still speaks, each time it was renewed. `on_sound_level`
-    gets the loudness of the microphone from 0.0 to 1.0, a few times a second. The
+    gets the loudness of the microphone from 0.0 to 1.0, a few times a second.
+    `on_microphone_line` gets a line when the microphone sends only silence, and one when
+    its sound is back. The
     microphone opens only at the first `next_utterance`. While it cannot be opened, the
     listener tries again every few seconds.
 
@@ -83,6 +88,7 @@ def build_voice_parts(
             on_utterance_ended,
             on_heard_so_far,
             on_sound_level,
+            on_microphone_line,
         )
     except PART_PROBLEMS as error:
         listener_problem = str(error)
@@ -105,12 +111,13 @@ def _listener(
     on_utterance_ended: Callable[[], None],
     on_heard_so_far: Callable[[str], None],
     on_sound_level: Callable[[float], None],
+    on_microphone_line: Callable[[str], None],
 ) -> MicrophoneListener:
     ears = config.section(EarsConfig)
     transcriber = WhisperTranscriber(config.section(HearingConfig), models_folder(), announce)
     transcriber.load()
     live_hearing = LiveHearing(transcriber, on_heard_so_far)
-    microphone = PatientSource(Microphone(ears.device), announce)
+    microphone = _microphone(ears.device, announce, on_microphone_line)
     recorder = UtteranceRecorder(
         LevelReportingSource(microphone, on_sound_level),
         SileroDetector(),
@@ -121,6 +128,13 @@ def _listener(
         on_utterance_ended=on_utterance_ended,
     )
     return MicrophoneListener(recorder.utterances(), live_hearing, microphone.close)
+
+
+def _microphone(
+    device: str, announce: Callable[[str], None], on_microphone_line: Callable[[str], None]
+) -> PatientSource:
+    watched_microphone = SilenceWatch(Microphone(device), on_microphone_line, SAMPLE_RATE)
+    return PatientSource(watched_microphone, announce)
 
 
 def _mouth(mouth: MouthConfig, announce: Callable[[str], None]) -> SpokenSpeaker:

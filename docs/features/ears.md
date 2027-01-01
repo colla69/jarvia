@@ -56,7 +56,12 @@ again when the pause ends the utterance.
 
 ## When something is wrong
 
-- **The microphone is muted:** Jarvia hears silence and waits.
+- **The microphone sends only silence:** this happens with a Bluetooth headset when the earbud
+  that holds the microphone is not in your ear. After 10 seconds in which every sample is
+  exactly 0, Jarvia says once, in the window and aloud: "Your microphone sends only silence. If
+  it is a headset, check that the earbud with the microphone is in your ear and not muted."
+  When sound arrives again, it says once: "I hear your microphone again." A quiet room is not
+  silence, because a working microphone always sends some noise.
 - **The microphone is not there:** a headset that is off, not connected or out of reach. In
   `jarvia run` the window says once that Jarvia cannot hear you and names the microphone. Jarvia
   then looks for it every 5 seconds. When it is there, the window says "I hear you again." You
@@ -82,10 +87,14 @@ again when the pause ends the utterance.
    seconds of speech.
 6. Set `pause_seconds = 3`, run it again and make a short pause in the middle of the sentence.
    The pause no longer ends the utterance.
+7. With a Bluetooth headset, start `jarvia run`, take out the earbud that holds the microphone
+   and wait 10 seconds. Jarvia says that the microphone sends only silence. Put the earbud back
+   and speak. Jarvia says that it hears your microphone again.
 
 ## What it cannot do
 
-- It does not tell a muted microphone from silence.
+- It cannot bring the sound of a silent microphone back itself.
+- It does not find a microphone that is muted but still sends noise.
 - It cuts an utterance at 60 seconds.
 - It does not hear what is shorter than 0.3 seconds of speech.
 - It does not listen while Jarvia speaks, except for the stop words; see [the voice](voice.md).

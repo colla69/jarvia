@@ -82,6 +82,7 @@ class FakeEars:
         self.on_ended = None
         self.on_heard_so_far = lambda text: None
         self.on_sound_level = lambda level: None
+        self.on_microphone_line = lambda line: None
         self.stop_calls = 0
         self._items = queue.Queue()
 
@@ -160,11 +161,12 @@ def voice_parts(listener, mouth, listener_problem=None, mouth_problem=None):
 def started_headset(window, ears, mouth):
     """A headset whose voice parts are ready, after one heard line that is taken away again."""
 
-    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_sound_level):
+    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_level, on_line):
         ears.on_started = on_started
         ears.on_ended = on_ended
         ears.on_heard_so_far = on_heard_so_far
-        ears.on_sound_level = on_sound_level
+        ears.on_sound_level = on_level
+        ears.on_microphone_line = on_line
         return voice_parts(listener=ears, mouth=mouth)
 
     headset = Headset(DEFAULT_CONFIG, window, build_parts)
@@ -234,6 +236,35 @@ def test_a_sound_level_from_the_voice_parts_reaches_the_window(window, ears):
     ears.on_sound_level(0.4)
 
     assert window.sound_levels == [0.4]
+
+
+def test_a_line_about_the_microphone_is_shown_and_spoken(window, ears):
+    mouth = FakeMouth()
+    started_headset(window, ears, mouth)
+
+    ears.on_microphone_line("Your microphone sends only silence.")
+
+    assert window.spoken == ["Your microphone sends only silence."]
+    assert mouth.spoken == ["Your microphone sends only silence."]
+
+
+def test_a_line_about_the_microphone_waits_until_the_answer_is_spoken(window, ears):
+    mouth = FakeMouth(blocks=True)
+    headset = started_headset(window, ears, mouth)
+    answer = threading.Thread(target=headset.say, args=("It is done.",), daemon=True)
+    answer.start()
+    mouth.speaking.wait(WAIT_SECONDS)
+
+    line = "Your microphone sends only silence."
+    microphone_line = threading.Thread(target=ears.on_microphone_line, args=(line,), daemon=True)
+    microphone_line.start()
+    microphone_line.join(0.2)
+
+    assert mouth.spoken == ["It is done."]
+    mouth.stop()
+    answer.join(WAIT_SECONDS)
+    microphone_line.join(WAIT_SECONDS)
+    assert mouth.spoken == ["It is done.", line]
 
 
 def test_what_is_heard_while_jarvia_speaks_is_dropped(window, ears):
@@ -320,7 +351,7 @@ def test_quiet_while_the_conversation_waits_cuts_the_speech_and_reaches_the_conv
 
 
 def test_a_part_that_fails_at_the_start_leaves_jarvia_with_text_and_one_sentence(window):
-    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_sound_level):
+    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_level, _):
         raise RuntimeError("There is no microphone.")
 
     headset = Headset(DEFAULT_CONFIG, window, build_parts)
@@ -416,7 +447,7 @@ def test_a_mouth_that_failed_speaks_again_once_its_output_is_back(window, ears):
 def test_without_a_listener_the_mouth_speaks_and_the_window_says_why(window):
     mouth = FakeMouth()
 
-    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_sound_level):
+    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_level, _):
         return voice_parts(None, mouth, listener_problem="The speech model is broken.")
 
     headset = Headset(DEFAULT_CONFIG, window, build_parts)
@@ -432,7 +463,7 @@ def test_without_a_listener_the_mouth_speaks_and_the_window_says_why(window):
 
 
 def test_without_a_mouth_heard_lines_reach_the_window_and_the_window_says_why(window, ears):
-    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_sound_level):
+    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_level, _):
         ears.on_started = on_started
         ears.on_ended = on_ended
         return voice_parts(ears, None, mouth_problem="The voice is missing.")
@@ -452,7 +483,7 @@ def test_without_a_mouth_heard_lines_reach_the_window_and_the_window_says_why(wi
 
 
 def test_the_lines_about_a_fetched_model_go_away_when_the_voice_is_ready(window, ears):
-    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_sound_level):
+    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_level, _):
         announce("Fetching the speech model small, 488 MB.")
         ears.on_started = on_started
         ears.on_ended = on_ended
@@ -473,7 +504,7 @@ class PartsInTurn:
         self.configs = []
         self._parts = list(parts)
 
-    def __call__(self, config, announce, on_utterance_started, on_utterance_ended, on_heard, _):
+    def __call__(self, config, announce, on_utterance_started, on_utterance_ended, on_heard, *_):
         self.configs.append(config)
         ears, mouth = self._parts.pop(0)
         if isinstance(ears, Exception):
