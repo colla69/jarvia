@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import (
     QFrame,
@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from jarvia.desk.button_icons import ButtonIcon, button_icon
 from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView
 from jarvia.desk.session_cards import plain_label, remove_all_widgets
 from jarvia.session_board import Card
@@ -21,6 +22,10 @@ from jarvia.threads import LineAuthor, Thread, ThreadLine
 COLUMN_WIDTH = 260
 COLUMN_TITLE = "WHAT HAPPENED"
 ANSWERS = ("yes", "no")
+YES_ANSWER = ANSWERS[0]
+DELETE_BUTTON_TIP = "Delete this thread"
+DELETE_QUESTION = "Delete?"
+DELETE_ICON_SIZE = 14
 LINES_PER_NOTICE = 2
 MOST_THREAD_ROWS = 8
 BACK_BUTTON_TEXT = "back"
@@ -43,7 +48,9 @@ class HappenedFeed(QWidget):
 
     The threads show as rows, or one thread shows open with its lines. A click on an answer
     sends `answered` with the session name and `yes` or `no`. A click on a row sends
-    `thread_chosen` with its title, and a click on `back` sends `thread_closed`.
+    `thread_chosen` with its title, and a click on `back` sends `thread_closed`. A row and the
+    open thread have a bin button. It asks `Delete?` first, and `yes` sends `thread_deleted`
+    with the title.
 
     Example:
         feed = HappenedFeed()
@@ -55,6 +62,7 @@ class HappenedFeed(QWidget):
     answered = Signal(str, str)
     thread_chosen = Signal(str)
     thread_closed = Signal()
+    thread_deleted = Signal(str)
 
     def __init__(self) -> None:
         super().__init__()
@@ -63,6 +71,10 @@ class HappenedFeed(QWidget):
         self._thread_titles: list[str] = []
         self._open_thread_title: str | None = None
         self._open_lines: list[str] = []
+        # The thread whose `Delete?` waits for an answer. The rows and the open thread are built
+        # again every few seconds, and show the question again from this.
+        self._title_to_delete: str | None = None
+        self._row_delete_controls: dict[str, _DeleteControl] = {}
 
         self._question_box = QWidget()
         self._question_title = plain_label("questionTitle")
@@ -95,8 +107,10 @@ class HappenedFeed(QWidget):
         self._back_button.clicked.connect(self.thread_closed.emit)
         self._open_lines_view = ChatView()
         self._open_lines_view.setObjectName("openThreadLines")
+        self._open_delete_control = _DeleteControl(self._ask_to_delete, self._answer_to_delete)
         open_header = QHBoxLayout()
         open_header.addWidget(self._open_title_label, stretch=1)
+        open_header.addWidget(self._open_delete_control)
         open_header.addWidget(self._back_button)
         open_layout = QVBoxLayout(self._open_box)
         open_layout.setContentsMargins(0, 0, 0, 0)
@@ -132,11 +146,25 @@ class HappenedFeed(QWidget):
     def back_button(self) -> QPushButton:
         return self._back_button
 
+    @property
+    def title_to_delete(self) -> str | None:
+        return self._title_to_delete
+
     def answer_button(self, answer: str) -> QPushButton:
         return self._answer_buttons[answer]
 
+    def delete_button(self, title: str) -> QPushButton:
+        """The bin button of the row with this title, or of the open thread with it."""
+        return self._delete_control_of(title).delete_button
+
+    def delete_answer_button(self, title: str, answer: str) -> QPushButton:
+        """The button `yes` or `no` under `Delete?` of the thread with this title."""
+        return self._delete_control_of(title).answer_button(answer)
+
     def show_threads(self, threads: list[Thread]) -> None:
         """Show a row for each of the first threads, in the order given."""
+        if self._title_to_delete not in [thread.title for thread in threads]:
+            self._title_to_delete = None
         self._open_thread_title = None
         self._open_lines = []
         self._open_box.setVisible(False)
@@ -144,11 +172,21 @@ class HappenedFeed(QWidget):
         remove_all_widgets(self._row_list)
         shown = threads[:MOST_THREAD_ROWS]
         self._thread_titles = [thread.title for thread in shown]
+        self._row_delete_controls = {}
         for thread in shown:
-            self._row_list.addWidget(_ThreadRow(thread, self.thread_chosen.emit))
+            delete_control = _DeleteControl(self._ask_to_delete, self._answer_to_delete)
+            delete_control.title = thread.title
+            self._row_delete_controls[thread.title] = delete_control
+            self._row_list.addWidget(_ThreadRow(thread, self.thread_chosen.emit, delete_control))
+        self._show_the_delete_question()
 
     def show_open_thread(self, title: str, lines: list[ThreadLine]) -> None:
         """Show this thread in place of the rows, with its lines given the oldest first."""
+        if self._title_to_delete not in (None, title):
+            # Another thread opens, so the question of the one before goes.
+            self._title_to_delete = None
+        self._open_delete_control.title = title
+        self._show_the_delete_question()
         shown_lines = [_open_line_text(line) for line in lines]
         if title == self._open_thread_title and shown_lines == self._open_lines:
             # The same again, so the owner keeps the place they scrolled to.
@@ -175,16 +213,87 @@ class HappenedFeed(QWidget):
         if self._asking_session:
             self.answered.emit(self._asking_session, answer)
 
+    def _ask_to_delete(self, title: str) -> None:
+        self._title_to_delete = title
+        self._show_the_delete_question()
+
+    def _answer_to_delete(self, title: str, answer: str) -> None:
+        self._title_to_delete = None
+        self._show_the_delete_question()
+        if answer == YES_ANSWER:
+            self.thread_deleted.emit(title)
+
+    def _show_the_delete_question(self) -> None:
+        for delete_control in [*self._row_delete_controls.values(), self._open_delete_control]:
+            delete_control.show_question(delete_control.title == self._title_to_delete)
+
+    def _delete_control_of(self, title: str) -> "_DeleteControl":
+        if title == self._open_thread_title:
+            return self._open_delete_control
+        return self._row_delete_controls[title]
+
+
+class _DeleteControl(QWidget):
+    """The bin button of one thread, or in its place `Delete?` with `yes` and `no`."""
+
+    def __init__(
+        self, on_ask: Callable[[str], None], on_answer: Callable[[str, str], None]
+    ) -> None:
+        super().__init__()
+        self.title = ""
+        self.delete_button = QPushButton()
+        self.delete_button.setObjectName("deleteThread")
+        self.delete_button.setIcon(button_icon(ButtonIcon.DELETE_THREAD))
+        self.delete_button.setIconSize(QSize(DELETE_ICON_SIZE, DELETE_ICON_SIZE))
+        self.delete_button.setToolTip(DELETE_BUTTON_TIP)
+        self.delete_button.setAccessibleName(DELETE_BUTTON_TIP)
+        self.delete_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.delete_button.clicked.connect(lambda _checked=False: on_ask(self.title))
+        self._question_label = plain_label("deleteQuestion", DELETE_QUESTION)
+        self._question_label.setWordWrap(False)
+        self._answer_buttons: dict[str, QPushButton] = {}
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.delete_button)
+        layout.addWidget(self._question_label)
+        for answer in ANSWERS:
+            button = QPushButton(answer)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.clicked.connect(
+                lambda _checked=False, chosen=answer: on_answer(self.title, chosen)
+            )
+            layout.addWidget(button)
+            self._answer_buttons[answer] = button
+        self.show_question(False)
+
+    def answer_button(self, answer: str) -> QPushButton:
+        return self._answer_buttons[answer]
+
+    def show_question(self, asks: bool) -> None:
+        self.delete_button.setVisible(not asks)
+        self._question_label.setVisible(asks)
+        for button in self._answer_buttons.values():
+            button.setVisible(asks)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        # Taken here, so a click beside the buttons does not open the thread of the row.
+        event.accept()
+
 
 class _ThreadRow(QFrame):
-    def __init__(self, thread: Thread, on_click: Callable[[str], None]) -> None:
+    def __init__(
+        self, thread: Thread, on_click: Callable[[str], None], delete_control: _DeleteControl
+    ) -> None:
         super().__init__()
         self.setObjectName("threadRow")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._title = thread.title
         self._on_click = on_click
         layout = QVBoxLayout(self)
-        layout.addWidget(plain_label("threadTitle", thread.title))
+        title_line = QHBoxLayout()
+        title_line.addWidget(plain_label("threadTitle", thread.title), stretch=1)
+        title_line.addWidget(delete_control)
+        layout.addLayout(title_line)
         newest = thread.newest_line
         newest_text = f"{newest.said_at.strftime('%H:%M')} {newest.text}"
         layout.addWidget(_at_most_two_lines(plain_label("threadLine", newest_text)))

@@ -46,3 +46,15 @@ def test_thread_list_and_show_print_the_lines(threads_folder, capsys):
 
     assert main(["thread", "show", "Mail", "--lines", "1"]) == 0
     assert capsys.readouterr().out.splitlines() == ["09:05 jarvia: read it"]
+
+
+def test_thread_delete_removes_the_thread_and_prints_nothing(threads_folder, capsys):
+    add_line(threads_folder, "session alpha", LineAuthor.NOTICE, "done.")
+    add_line(threads_folder, "mail", LineAuthor.NOTICE, "Two new mails.")
+
+    assert main(["thread", "delete", "session alpha"]) == 0
+    assert main(["thread", "delete", "session nobody"]) == 0
+
+    assert capsys.readouterr().out == ""
+    assert lines_of(threads_folder, "session alpha", 20) == []
+    assert lines_of(threads_folder, "mail", 20) != []

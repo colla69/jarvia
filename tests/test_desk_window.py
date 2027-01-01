@@ -898,3 +898,59 @@ def test_the_window_closes_a_thread_that_is_gone(application):
     assert window.happened_column.shown_thread_titles == []
     window.end_conversation()
     window.deleteLater()
+
+
+@pytest.fixture
+def window_with_threads(application):
+    """A window with the threads `session alpha` and `mail`, and the titles it deleted."""
+    thread_lines = {
+        "session alpha": [ThreadLine(datetime(2030, 5, 1, 9, 30), LineAuthor.NOTICE, "done.")],
+        "mail": [ThreadLine(datetime(2030, 5, 1, 9, 0), LineAuthor.NOTICE, "Two new mails.")],
+    }
+    deleted = []
+
+    def delete_thread(title):
+        deleted.append(title)
+        thread_lines.pop(title, None)
+
+    created = ConversationWindow(
+        "Friday",
+        session_cards=lambda: [],
+        thread_list=lambda: [
+            Thread(title, lines[-1], len(lines)) for title, lines in thread_lines.items()
+        ],
+        thread_lines=lambda title: thread_lines.get(title, []),
+        delete_thread=delete_thread,
+    )
+    created.show()
+    created.refresh_columns()
+    yield created, deleted
+    created.hide()
+    created.end_conversation()
+    created.deleteLater()
+
+
+def test_deleting_a_thread_calls_delete_thread_and_takes_the_row_away(window_with_threads):
+    window, deleted = window_with_threads
+    feed = window.happened_column
+    assert feed.shown_thread_titles == ["session alpha", "mail"]
+
+    QTest.mouseClick(feed.delete_button("session alpha"), Qt.MouseButton.LeftButton)
+    QTest.mouseClick(feed.delete_answer_button("session alpha", "yes"), Qt.MouseButton.LeftButton)
+
+    assert deleted == ["session alpha"]
+    assert feed.shown_thread_titles == ["mail"]
+
+
+def test_deleting_the_open_thread_goes_back_to_the_rows(window_with_threads):
+    window, deleted = window_with_threads
+    feed = window.happened_column
+    feed.thread_chosen.emit("mail")
+    assert feed.open_thread_title == "mail"
+
+    QTest.mouseClick(feed.delete_button("mail"), Qt.MouseButton.LeftButton)
+    QTest.mouseClick(feed.delete_answer_button("mail", "yes"), Qt.MouseButton.LeftButton)
+
+    assert deleted == ["mail"]
+    assert feed.open_thread_title is None
+    assert feed.shown_thread_titles == ["session alpha"]

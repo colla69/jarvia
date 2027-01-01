@@ -7,6 +7,7 @@ from jarvia.threads import (
     LineAuthor,
     ThreadLine,
     add_line,
+    delete_thread,
     lines_of,
     remove_old_threads,
     thread_for_text,
@@ -125,3 +126,41 @@ def test_add_line_without_a_gitignore_creates_none(tmp_path, folder):
     add_line(folder, "mail", LineAuthor.NOTICE, "one")
 
     assert not (tmp_path / ".gitignore").exists()
+
+
+def test_delete_thread_removes_the_thread_and_its_lines(folder):
+    add_line(folder, "session alpha", LineAuthor.NOTICE, "done.", now=SOME_TIME)
+
+    delete_thread(folder, "session alpha")
+
+    assert threads(folder) == []
+    assert lines_of(folder, "session alpha", 20) == []
+
+
+def test_delete_thread_leaves_the_other_threads(folder):
+    add_line(folder, "session alpha", LineAuthor.NOTICE, "done.", now=SOME_TIME)
+    add_line(folder, "mail", LineAuthor.NOTICE, "Two new mails.", now=SOME_TIME)
+
+    delete_thread(folder, "session alpha")
+
+    assert [thread.title for thread in threads(folder)] == ["mail"]
+
+
+def test_delete_thread_without_such_a_thread_does_nothing(folder):
+    delete_thread(folder, "session alpha")
+    add_line(folder, "mail", LineAuthor.NOTICE, "Two new mails.", now=SOME_TIME)
+
+    delete_thread(folder, "session alpha")
+
+    assert [thread.title for thread in threads(folder)] == ["mail"]
+
+
+def test_a_line_after_the_delete_starts_the_thread_empty(folder):
+    add_line(folder, "session alpha", LineAuthor.NOTICE, "old line", now=SOME_TIME)
+    delete_thread(folder, "session alpha")
+
+    add_line(folder, "session alpha", LineAuthor.NOTICE, "new line", now=SOME_TIME)
+
+    assert lines_of(folder, "session alpha", 20) == [
+        ThreadLine(SOME_TIME, LineAuthor.NOTICE, "new line")
+    ]

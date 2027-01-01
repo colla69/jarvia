@@ -106,6 +106,11 @@ on the left under `Jarvia` and the time, and a notice on the left under the time
 [connected](connection.md) to a session, the thread of that session is open; when you go back to
 Jarvia, the rows come back. A thread that is deleted while it is open closes by itself.
 
+Each row has a small bin button right of its title, and the open thread has one left of `back`.
+A click on the bin deletes nothing yet: it asks `Delete?` with `yes` and `no`. `yes` removes the
+thread and all its lines for good, also after a restart; `no` shows the bin again. The question
+stays while the rows refresh, and a click on it does not open the thread.
+
 Above the rows or the open thread stands the question of the first session that asks:
 `alpha asks:`, the question, and the buttons `yes` and `no`. A click sends `Answer for alpha: yes`
 (or `no`) as if you had typed it, and the helper passes it on.
@@ -193,16 +198,19 @@ tray icon and no window.
     and the answer on the left. Click `back`: the rows come back.
 15. Click the card `alpha` on the left. The thread `session alpha` opens. Click `Back to Jarvia`:
     the rows come back.
-16. Run `jarvia run` a second time. It prints `Jarvia is already running.`, and the window of the
+16. Click the bin right of `session alpha`. The row asks `Delete?` with `yes` and `no`. Click
+    `no`: the bin comes back. Click the bin again, then `yes`: the row `session alpha` goes away.
+    Restart Jarvia: it stays away, and `jarvia thread list` does not show it.
+17. Run `jarvia run` a second time. It prints `Jarvia is already running.`, and the window of the
     first one opens.
-17. Hide the window and run `jarvia show`. The window comes to the front.
-18. Choose `Quit` in the menu of the icon. The icon goes away, and `jarvia show` now prints
+18. Hide the window and run `jarvia show`. The window comes to the front.
+19. Choose `Quit` in the menu of the icon. The icon goes away, and `jarvia show` now prints
     `Jarvia is not running. Start it with: jarvia run`.
-19. With the voice on, restart the service, or wait for an update, and listen. Jarvia says
+20. With the voice on, restart the service, or wait for an update, and listen. Jarvia says
     `I am back.` or another wording of it once, and the line stands in the window.
-20. In a terminal, run `jarvia chat` and type "what's up?". The answer follows your line. Press
+21. In a terminal, run `jarvia chat` and type "what's up?". The answer follows your line. Press
     Ctrl+D to stop.
-21. With the voice on, switch the headset off and ask something in the window. The line
+22. With the voice on, switch the headset off and ask something in the window. The line
     `I cannot speak, so read my answers. …` stands at the foot of `SESSIONS` on the left,
     wrapped to the column, and not above the input line. Press `Whole talk`: the note is not in
     the talk. Switch the headset on again and ask something: the foot says that the voice is
@@ -219,7 +227,9 @@ tray icon and no window.
 - Only the first session that asks shows its question. The answers are only `yes` and `no`; for
   any other answer, type it.
 - `WHAT HAPPENED` shows at most 8 rows, and an open thread its last 30 lines. It has no search,
-  and you cannot type into a thread, delete it or rename it in the window.
+  and you cannot type into a thread or rename it in the window.
+- A deleted thread cannot be brought back.
+- A thread comes back, empty, when something new happens in its context.
 - The whole talk shows its last 200 lines.
 - A bubble shows plain text only: no bold, no lists and no links.
 - The thread of a connected session stays open until you go back to Jarvia, or click `back`.
