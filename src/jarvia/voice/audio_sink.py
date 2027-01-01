@@ -4,13 +4,9 @@ import os
 import threading
 from typing import Any, Protocol
 
+from jarvia.voice.named_device import choose_output
 from jarvia.voice.sound_library import load_sounddevice
 from jarvia.voice.speech_engine import SpokenSound
-from jarvia.voice.system_devices import (
-    PORTAUDIO_DEVICE_OF_THE_SOUND_SYSTEM,
-    environment_for_output,
-    is_system_device,
-)
 
 # The sink writes the sound in blocks this long, and looks for a stop between two blocks.
 BLOCK_SECONDS = 0.05
@@ -29,17 +25,19 @@ class AudioSink(Protocol):
 class SoundDeviceSink:
     """Plays on the system's default output, or on the output that `device` names.
 
+    The name can also be the one that the sound system on Linux shows, such as the name of a
+    Bluetooth headset. Each `play` looks the output up again, so a headset that connects later
+    is used from then on. While no output fits the name, `play` raises `ValueError`, and
+    nothing plays on another output.
+
     Raises `PortAudioMissing` when the PortAudio library is not there.
     """
 
     def __init__(self, device: str = "") -> None:
         self._sounddevice = load_sounddevice()
-        self._system_device = device if is_system_device(device) else ""
-        if self._system_device:
-            self._device = PORTAUDIO_DEVICE_OF_THE_SOUND_SYSTEM
-        else:
-            # An empty name means the system default, which `sounddevice` calls None.
-            self._device = device or None
+        self._wanted_device = device
+        # What PortAudio opens. None is the system default.
+        self._device: str | None = None
         self._stop_request = threading.Event()
 
     def play(self, sound: SpokenSound) -> None:
@@ -65,9 +63,10 @@ class SoundDeviceSink:
         self._stop_request.set()
 
     def _open_stream(self, sample_rate: int) -> Any:
-        if self._system_device:
-            # Left set on purpose: the process has one output for speech.
-            os.environ.update(environment_for_output(self._system_device))
+        chosen = choose_output(self._wanted_device, self._sounddevice)
+        # Left set on purpose: the process has one output for speech.
+        os.environ.update(chosen.environment)
+        self._device = chosen.portaudio_device
         return self._sounddevice.OutputStream(
             samplerate=sample_rate, channels=1, dtype="float32", device=self._device
         )

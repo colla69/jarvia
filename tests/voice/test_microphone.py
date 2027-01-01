@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from jarvia.voice import named_device
 from jarvia.voice.audio_source import FRAME_SAMPLES, AudioSourceError
 from jarvia.voice.microphone import Microphone
 
@@ -28,7 +29,7 @@ class FakeSoundLibrary:
 
     def query_devices(self, device, kind):
         assert kind == "input"
-        if self._device_error:
+        if self._device_error and device != "pulse":
             raise self._device_error
         return {"name": device or "Default headset"}
 
@@ -132,6 +133,34 @@ def test_a_system_name_opens_the_sound_system_and_names_the_source(install, monk
 
     assert library.stream_options["device"] == "pulse"
     assert os.environ["PULSE_SOURCE"] == "alsa_input.usb-Example_Mic.mono-fallback"
+
+
+def test_a_name_that_only_the_sound_system_knows_opens_its_source(install, monkeypatch):
+    monkeypatch.setenv("PULSE_SOURCE", "made-up-other-source")
+    monkeypatch.setattr(
+        named_device, "system_inputs_named", lambda wanted: ["bluez_input.00_00_00_00_00_01.0"]
+    )
+    library = install(frames=[_frame(1)], device_error=ValueError("No input device matching"))
+
+    next(Microphone("Example Buds").frames())
+
+    assert library.stream_options["device"] == "pulse"
+    assert os.environ["PULSE_SOURCE"] == "bluez_input.00_00_00_00_00_01.0"
+
+
+def test_a_microphone_that_was_away_opens_once_it_is_connected(install, monkeypatch):
+    monkeypatch.setenv("PULSE_SOURCE", "made-up-other-source")
+    install(frames=[_frame(1)], device_error=ValueError("No input device matching"))
+    microphone = Microphone("Example Buds")
+
+    with pytest.raises(AudioSourceError, match="no microphone has a name like 'Example Buds'"):
+        next(microphone.frames())
+
+    monkeypatch.setattr(
+        named_device, "system_inputs_named", lambda wanted: ["bluez_input.00_00_00_00_00_01.0"]
+    )
+
+    np.testing.assert_array_equal(next(microphone.frames()), _frame(1))
 
 
 def test_a_silent_system_device_is_an_error_with_its_system_name(install, monkeypatch):

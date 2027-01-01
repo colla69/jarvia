@@ -4,6 +4,7 @@ import sys
 import numpy
 import pytest
 
+from jarvia.voice import named_device
 from jarvia.voice.audio_sink import SoundDeviceSink
 from jarvia.voice.sound_library import PortAudioMissing
 from jarvia.voice.speech_engine import SpokenSound
@@ -49,10 +50,14 @@ class FakeSoundDevice:
         self.after_each_write = lambda: None
         # The only sample rate that the output takes. None means that it takes every rate.
         self.only_rate = None
+        # The outputs that PortAudio knows. None means that it knows every name.
+        self.known_names = None
 
     def query_devices(self, device, kind):
         assert kind == "output"
-        return {"name": device, "default_samplerate": float(self.only_rate)}
+        if self.known_names is not None and device not in self.known_names:
+            raise ValueError(f"No output device matching {device!r}")
+        return {"name": device, "default_samplerate": float(self.only_rate or 0)}
 
     def OutputStream(self, **settings):  # noqa: N802
         if self.only_rate not in (None, settings["samplerate"]):
@@ -107,6 +112,36 @@ def test_a_system_name_plays_through_the_sound_system_on_that_sink(library, monk
 
     assert library.streams[0].settings["device"] == "pulse"
     assert os.environ["PULSE_SINK"] == "alsa_output.pci-Example_Speakers"
+
+
+def test_a_name_that_only_the_sound_system_knows_plays_on_its_sink(library, monkeypatch):
+    monkeypatch.setenv("PULSE_SINK", "made-up-other-sink")
+    monkeypatch.setattr(
+        named_device, "system_outputs_named", lambda wanted: ["bluez_output.00_00_00_00_00_01.1"]
+    )
+    library.known_names = ["pulse"]
+
+    SoundDeviceSink(device="Example Buds").play(a_sound(10))
+
+    assert library.streams[0].settings["device"] == "pulse"
+    assert os.environ["PULSE_SINK"] == "bluez_output.00_00_00_00_00_01.1"
+
+
+def test_an_output_that_is_away_plays_nowhere_and_is_found_once_it_is_back(library, monkeypatch):
+    monkeypatch.setenv("PULSE_SINK", "made-up-other-sink")
+    library.known_names = ["pulse"]
+    sink = SoundDeviceSink(device="Example Buds")
+
+    with pytest.raises(ValueError, match="no sound output has a name like 'Example Buds'"):
+        sink.play(a_sound(10))
+    assert library.streams == []
+
+    monkeypatch.setattr(
+        named_device, "system_outputs_named", lambda wanted: ["bluez_output.00_00_00_00_00_01.1"]
+    )
+    sink.play(a_sound(10))
+
+    assert library.streams[0].settings["device"] == "pulse"
 
 
 def test_an_output_that_refuses_the_rate_of_the_voice_gets_the_sound_at_its_own_rate(library):

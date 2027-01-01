@@ -370,6 +370,35 @@ def test_a_mouth_that_fails_leaves_the_text_in_the_window_and_the_listener_going
     assert window.heard == ["Thanks."]
 
 
+def test_a_mouth_that_failed_speaks_again_once_its_output_is_back(window, ears):
+    class MouthWithoutOutputAtFirst(FakeMouth):
+        output_is_there = False
+
+        def say(self, text):
+            if not self.output_is_there:
+                raise ValueError("no sound output has a name like 'Example Buds'")
+            super().say(text)
+
+    mouth = MouthWithoutOutputAtFirst()
+    headset = started_headset(window, ears, mouth)
+
+    headset.say("It is done.")
+    mouth.output_is_there = True
+    headset.say("Tests pass.")
+    mouth.output_is_there = False
+    headset.say("One more thing.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert mouth.spoken == ["Tests pass."]
+    assert window.spoken == ["It is done.", "Tests pass.", "One more thing."]
+    problem = "no sound output has a name like 'Example Buds'"
+    assert window.notes == [
+        f"I cannot speak, so read my answers. I still hear you: {problem}",
+        f"I cannot speak, so read my answers. I still hear you: {problem}",
+    ]
+
+
 def test_without_a_listener_the_mouth_speaks_and_the_window_says_why(window):
     mouth = FakeMouth()
 
