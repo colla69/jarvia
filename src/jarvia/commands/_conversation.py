@@ -12,7 +12,7 @@ from jarvia.abilities import plugin_folder
 from jarvia.announcer import Announcer
 from jarvia.character import character_prompt
 from jarvia.claude_brain import ClaudeBrain
-from jarvia.claude_router import ClaudeRouter, RouterUnavailable
+from jarvia.claude_router import ClaudeRouter, RouterUnavailable, router_folder
 from jarvia.commands._dependencies import BrainFactory
 from jarvia.commands._reading import reading_books
 from jarvia.commands._start import load_settings
@@ -31,6 +31,7 @@ from jarvia.conversation import run_conversation
 from jarvia.github_watch import GitHubWatch
 from jarvia.guard import settings_with_guard
 from jarvia.helper import HelperError, helper_folder, needs_survey
+from jarvia.local_sessions import LocalSessionWatch, local_session_names
 from jarvia.notice_history import PastNotice, recent_notices
 from jarvia.notices import (
     INBOX_FOLDER_NAME,
@@ -39,16 +40,19 @@ from jarvia.notices import (
     SeveralSources,
     write_notice,
 )
+from jarvia.one_at_a_time_brain import OneAtATimeBrain
 from jarvia.phrases import ACKNOWLEDGEMENTS, varied
 from jarvia.ports import Brain, Listener, NoticeSource, Speaker
 from jarvia.reflexes import Reflex
 from jarvia.session_board import BOARD_FOLDER_NAME, Card, cards, clear_board
+from jarvia.session_list_refresh import SessionListRefresh
 from jarvia.settings._example import example_config
 from jarvia.settings.brain import BrainConfig
 from jarvia.settings.character import CharacterConfig
 from jarvia.settings.conversation import ConversationConfig
 from jarvia.settings.library import LibraryConfig
 from jarvia.settings.router import RouterConfig
+from jarvia.settings.sessions import SessionsConfig
 from jarvia.settings.waiting import WaitingConfig
 from jarvia.settings.watch import WatchConfig
 from jarvia.waits import WAITS_FOLDER_NAME, WaitWatch, clear_waits, open_waits, waiting_line
@@ -135,6 +139,7 @@ def converse(
     speaking: "threading.Lock | None" = None,
     connection: Connection | None = None,
     on_note: Callable[[str], None] | None = None,
+    session_list_wanted: Callable[[], bool] = lambda: True,
 ) -> None:
     """The conversation of `chat` and of `run`, with the brain, notices, books and the guard.
 
@@ -145,16 +150,24 @@ def converse(
     With a `connection`, each line goes to the connected session while there is one. With the
     router on, a small model first decides whether a line asks to go back, to connect elsewhere
     or to talk to Jarvia itself. `on_note` gets a note for the owner when the router cannot start.
+
+    Jarvia asks the helper for the sessions of every machine right after the start, and then
+    again now and then while `session_list_wanted` says yes.
     """
     folder = helper_folder()
     library_folder = config.section(LibraryConfig).folder
     speaking = threading.Lock() if speaking is None else speaking
+    opening = SURVEY_REQUEST if needs_survey(folder) else None
     with (
-        contextlib.closing(create_brain(config)) as brain,
+        contextlib.closing(create_brain(config)) as created_brain,
         reading_books(library_folder, folder, speaker, speaking) as reading,
-        _announcing_notices(config, brain, reading.speaker, speaking),
+        _announcing_notices(config, created_brain, reading.speaker, speaking),
+        _watching_local_sessions(config, folder / BOARD_FOLDER_NAME),
         _following_connection(config, connection, folder),
         _routing_connection(config, connection, on_note) as connection_reflexes,
+        _refreshing_session_list(
+            config, OneAtATimeBrain(created_brain), session_list_wanted, opening
+        ) as brain,
     ):
         connected_brain = brain if connection is None else ConnectedBrain(brain, connection)
         reported_brain = (
@@ -171,11 +184,59 @@ def converse(
                 address=config.section(CharacterConfig).address
             ),
             speaking=speaking,
-            opening=SURVEY_REQUEST if needs_survey(folder) else None,
+            opening=opening,
             record_utterance=_utterance_recorder(folder),
             # The book commands come first.
             reflexes=(*reading.reflexes, *connection_reflexes),
         )
+
+
+@contextlib.contextmanager
+def _watching_local_sessions(config: Config, board_folder: Path) -> Iterator[None]:
+    """Put the sessions of this machine on the board every few seconds, in the `with` block."""
+    every_seconds = config.section(SessionsConfig).local_every_seconds
+    if every_seconds == 0:
+        yield
+        return
+    command = config.section(BrainConfig).command
+    # Jarvia's own `claude` processes run there, and they are no sessions of the owner.
+    excluded_folders = (helper_folder(), router_folder())
+    watch = LocalSessionWatch(
+        lambda: local_session_names(command, excluded_folders=excluded_folders),
+        board_folder,
+        every_seconds,
+    )
+    watch.start()
+    try:
+        yield
+    finally:
+        watch.stop()
+
+
+@contextlib.contextmanager
+def _refreshing_session_list(
+    config: Config,
+    brain: OneAtATimeBrain,
+    session_list_wanted: Callable[[], bool],
+    opening: str | None,
+) -> Iterator[OneAtATimeBrain]:
+    """Ask the helper for the sessions of every machine now and then, in the `with` block.
+
+    The conversation asks its questions through the brain this yields, so the two never ask
+    at once.
+    """
+    every_minutes = config.section(SessionsConfig).helper_every_minutes
+    if every_minutes == 0:
+        yield brain
+        return
+    refresh = SessionListRefresh(
+        brain, every_minutes * 60, session_list_wanted, after_opening=opening is not None
+    )
+    refresh.start()
+    try:
+        yield brain
+    finally:
+        refresh.stop()
 
 
 class _FailureReportingBrain:

@@ -274,6 +274,10 @@ every_seconds = 60                    # how often to ask GitHub, 30 or more
 [waiting]                             # while Jarvia waits for the reply of another session
 update_every_seconds = 120            # how often it says that it still waits, 0 for never
 ask_after_seconds = 900               # when it asks whether to keep waiting, 0 for never
+
+[sessions]                            # how the left column of the window finds your sessions
+local_every_seconds = 5               # how often to look at this machine, 2 to 300, 0 for never
+helper_every_minutes = 5              # how often to ask the helper, 1 to 120, 0 for never
 ```
 
 To move the helper folder, set the environment variable `JARVIA_HOME` to a full path or to one

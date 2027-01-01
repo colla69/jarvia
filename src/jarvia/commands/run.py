@@ -45,6 +45,9 @@ class DeskWindow(Listener, Speaker, Protocol):
 
     def report_note(self, text: str) -> None: ...
 
+    # The name comes from Qt. Reading it from another thread only reads a flag of the window.
+    def isVisible(self) -> bool: ...
+
 
 def register(subcommands: argparse._SubParsersAction) -> None:
     parser = subcommands.add_parser(
@@ -85,6 +88,8 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
                 speaking=speaking,
                 connection=connection,
                 on_note=window.report_note,
+                # Asking the helper costs a turn, so only an open window gets a fresh list.
+                session_list_wanted=window.isVisible,
             )
 
     return run_desk(

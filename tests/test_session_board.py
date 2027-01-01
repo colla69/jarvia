@@ -5,6 +5,7 @@ from jarvia.session_board import (
     CardState,
     cards,
     clear_board,
+    mark_local_seen,
     mark_seen,
     remove_card,
     set_card,
@@ -88,6 +89,77 @@ def test_clear_board_removes_every_card(tmp_path):
     clear_board(tmp_path)
 
     assert cards(tmp_path) == []
+
+
+def test_clear_board_forgets_the_last_sessions_of_this_machine(tmp_path):
+    mark_local_seen(tmp_path, ["alpha"])
+
+    clear_board(tmp_path)
+    set_card(tmp_path, "alpha", CardState.WORKING)
+    mark_local_seen(tmp_path, [])
+
+    assert [card.session_name for card in cards(tmp_path)] == ["alpha"]
+
+
+def test_mark_local_seen_adds_a_new_session_as_idle(tmp_path):
+    mark_local_seen(tmp_path, ["alpha", "beta"])
+
+    states = {card.session_name: (card.state, card.text) for card in cards(tmp_path)}
+    assert states == {"alpha": (CardState.IDLE, ""), "beta": (CardState.IDLE, "")}
+
+
+def test_mark_local_seen_removes_only_a_session_it_listed_before(tmp_path):
+    set_card(tmp_path, "other machine", CardState.WORKING)
+    mark_local_seen(tmp_path, ["alpha", "beta"])
+
+    mark_local_seen(tmp_path, ["beta"])
+
+    assert sorted(card.session_name for card in cards(tmp_path)) == ["beta", "other machine"]
+
+
+def test_mark_local_seen_keeps_the_state_and_text_of_a_card(tmp_path):
+    set_card(tmp_path, "alpha", CardState.ASKS, "Shall I push?")
+
+    mark_local_seen(tmp_path, ["Alpha"])
+    mark_local_seen(tmp_path, ["alpha"])
+
+    assert [(card.session_name, card.state, card.text) for card in cards(tmp_path)] == [
+        ("alpha", CardState.ASKS, "Shall I push?")
+    ]
+
+
+def test_the_list_of_this_machine_is_no_card(tmp_path):
+    mark_local_seen(tmp_path, ["alpha"])
+
+    assert (tmp_path / "local-sessions.list").read_text() == "alpha\n"
+    assert [card.session_name for card in cards(tmp_path)] == ["alpha"]
+
+
+def test_mark_seen_keeps_a_local_session_that_the_helper_did_not_name(tmp_path):
+    mark_local_seen(tmp_path, ["alpha"])
+
+    mark_seen(tmp_path, ["other machine"])
+
+    assert sorted(card.session_name for card in cards(tmp_path)) == ["alpha", "other machine"]
+
+
+def test_mark_seen_still_removes_a_session_of_another_machine_that_is_gone(tmp_path):
+    mark_local_seen(tmp_path, ["alpha"])
+    mark_seen(tmp_path, ["alpha", "other machine"])
+
+    mark_seen(tmp_path, ["alpha"])
+
+    assert [card.session_name for card in cards(tmp_path)] == ["alpha"]
+
+
+def test_mark_seen_compares_names_like_spoken_names(tmp_path):
+    set_card(tmp_path, "alpha one", CardState.ASKS, "Shall I push?")
+
+    mark_seen(tmp_path, ["Alpha-One"])
+
+    assert [(card.session_name, card.text) for card in cards(tmp_path)] == [
+        ("alpha one", "Shall I push?")
+    ]
 
 
 def test_a_board_that_does_not_exist_is_empty(tmp_path):

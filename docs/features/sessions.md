@@ -75,9 +75,21 @@ running `claude remote-control` once in the project folder yourself.
 ## The board
 
 Jarvia keeps a small board of your sessions: which exist, which work, which wait for you and
-with what question, and which are done. The helper session fills it with `jarvia board` each
-time it looks at the sessions or hears from one. The board lives in the folder `board/` of
-the helper folder, with one file for each session.
+with what question, and which are done. The board lives in the folder `board/` of the helper
+folder, with one file for each session.
+
+Two sources fill it, without a question from you:
+
+- **This machine.** Every 5 seconds, Jarvia runs `claude agents --json` and adds each session
+  that it lists, as `idle`, and removes each one that it no longer lists. It leaves out its
+  own helper session.
+- **Every machine.** Right after the start, and then every 5 minutes while the window of
+  `jarvia run` is open, Jarvia asks the helper to call `ListAgents` and run `jarvia board seen`.
+  The helper also does this each time it looks at the sessions or hears from one. You do not
+  hear these questions. When you speak while one runs, your answer waits until it ends.
+
+Only the helper sets the state and the text of a card. A refresh never changes them.
+`[sessions]` in the settings changes both times, and 0 turns a source off.
 
 Each session has one of these states:
 
@@ -101,7 +113,7 @@ The other actions are for the helper session:
 | Command | What it does |
 |---|---|
 | `jarvia board set "NAME" STATE [TEXT]` | gives the session a state, and a text for `asks` and `done` |
-| `jarvia board seen "NAME1" "NAME2"` | keeps exactly these sessions; a new one gets `idle` |
+| `jarvia board seen "NAME1" "NAME2"` | keeps these sessions and those of this machine; a new one gets `idle` |
 | `jarvia board remove "NAME"` | takes the session off the board |
 
 Each new conversation starts with an empty board, because the new helper session knows
@@ -124,6 +136,10 @@ nothing of the old one.
 8. In another Claude Code session on the same machine, let it send the two lines of
    [Typing from a session](#typing-from-a-session) to the helper session, with the line
    `what time is it`. The answer arrives in that session, and Jarvia says nothing.
+9. Start `jarvia run` and open a Claude Code session on this machine. Within 10 seconds,
+   `jarvia board list` shows it as `idle`. Close it, and within 10 seconds it is gone.
+10. Open a Remote Control session on another machine and keep the window open. Within 5
+    minutes, `jarvia board list` shows it.
 
 ## What it cannot do
 
@@ -133,9 +149,12 @@ nothing of the old one.
 - It knows only what Claude Code reports about another session. It does not look into it.
 - Open waits and the board are forgotten when Jarvia starts again.
 - A session that it opened asks for each action in that session, not through Jarvia.
-- The board is only as fresh as the helper's last look at the sessions. A session that
-  finished or asked something since then still shows its old state.
-- A session that Jarvia never heard of is not on the board.
+- The state on the board is only as fresh as the helper's last look at the sessions. A session
+  that finished or asked something since then still shows its old state.
+- A session of another machine reaches the board up to 5 minutes late, and not at all while
+  the window is hidden, after the first look at the start.
+- Each refresh by the helper costs a short turn of the helper session.
+- The board does not say on which machine a session runs.
 - Jarvia cannot check that you typed the line. Every session on the machine can send such a
   message, so a typed line never counts as a yes.
 - A reply that another session sends later is spoken. It is not written to the session where you
