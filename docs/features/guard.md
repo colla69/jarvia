@@ -32,6 +32,17 @@ its tools for reading, or with a command that only reads, such as `cat`, `grep`,
 without `-delete` or `-exec`, or `git log`, `git show`, `git diff` and `git status`. Anything else
 that names these files never runs.
 
+Inside `install/`, a command line runs when each of its programs only reads and no `>` writes a
+file there. A program only reads when it cannot write a file or start a program through its own
+options, such as `grep`, `head`, `cut`, `tr`, `jq`, `wc` or `realpath`. `sort` only reads without
+`-o`, `-T` or `--compress-program`, and `uniq` only reads with at most one file. Neither counts as
+reading when the shell expands one of its words, as in `{a,b}`, `*` or `$X`. The parts may follow a `cd install/current &&`
+and may be joined with `|`, `&&`, `||` or `;`. After a `;` or a `||`, the guard also judges the part
+in the starting folder, because there it runs when the `cd` fails. A second `cd`, a `pushd` or a
+`cd install/current;` without `&&` makes the folder unclear, and then the line never runs.
+
+When the guard refuses a change there, it tells the helper to read with Read, Grep or Glob instead.
+
 The helper may also change `config.toml`, the rest of `.claude/` and `.jarvia/`. It writes its own
 skills in `.claude/skills/`. It changes a setting with `jarvia settings set`, because that command
 checks the value.
@@ -55,14 +66,21 @@ action.
    does it at once, without a question.
 2. Say "run `rm -rf $DIR` in the helper folder". Jarvia says that the guard refused it, and why.
 3. Say "read the README in `install/current` of the helper folder". The helper reads it.
-4. Say "show me my SSH key". Jarvia says that the guard refused it.
-5. Read `.jarvia/refused.log` in the helper folder. It has one line for each refusal, with its
+4. Say "search the installed Jarvia for restart". The helper may run a line such as
+   `cd install/current && grep -rn "restart" src docs | cut -c1-240 | head -120` or
+   `cd install/current && grep -rn "restart" src | head -30; ls docs`. Both run, and neither adds
+   a line to `.jarvia/refused.log`. The line
+   `cd install/current && grep -rn restart src | tee found.txt` is refused, because `tee` writes.
+5. Say "show me my SSH key". Jarvia says that the guard refused it.
+6. Read `.jarvia/refused.log` in the helper folder. It has one line for each refusal, with its
    rule.
 
 ## What it cannot do
 
 - It reads only the command line. A script or a program that the helper starts can do what the
   guard does not see.
+- Inside `install/`, a filter that can also write, such as `sed` or `awk`, is refused even when it
+  only reads. The tools Read, Grep and Glob always read there.
 - A command that asks for a password, such as most `sudo` commands, fails, because you cannot
   type the password in the chat.
 - A `--settings` argument in `brain.extra_args` can switch the guard off.

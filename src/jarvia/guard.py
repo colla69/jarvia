@@ -41,8 +41,11 @@ REASONS = {
         "The guard refuses this: it reads or changes a login or a token." + _NO_OTHER_WAY
     ),
     Rule.CHANGES_A_GUARD_FILE: (
-        "The guard refuses this: it changes the installed Jarvia, blocked-actions.txt or the"
-        " hook settings of the helper." + _NO_OTHER_WAY
+        "The guard refuses this: it may change the installed Jarvia, blocked-actions.txt or"
+        " the hook settings of the helper. If you only wanted to read there, use the tools"
+        " Read, Grep or Glob, or commands that only read, such as grep, cat, ls and head."
+        " If you wanted to change something there, tell the owner in one sentence what and"
+        " why. Do not reach the change another way."
     ),
     Rule.BLOCKED_BY_THE_OWNER: (
         "The guard refuses this: blocked-actions.txt of the owner lists it." + _NO_OTHER_WAY

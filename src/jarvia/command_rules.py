@@ -75,6 +75,9 @@ _READING_COMMANDS = (
     frozenset(
         ["cat", "head", "tail", "du", "echo", "file", "for", "grep", "ls", "stat", "wc"]
         + ["rg", "diff", "tree"]
+        + ["basename", "cmp", "column", "cut", "dirname", "false", "fold", "jq", "md5sum"]
+        + ["nl", "printf", "pwd", "readlink", "realpath", "rev", "sha256sum", "tac", "tr"]
+        + ["true", "type", "which"]
     )
     | _COMMANDS_THAT_CHANGE_FOLDER
 )
@@ -121,7 +124,14 @@ def judge_command(command: str, rules: Rules, folder: Path | None) -> Rule | Non
         return Rule.RUNS_A_DOWNLOAD
     if _may_enter_the_installed_copy_unseen(parts, rules.paths, folder):
         return Rule.CHANGES_A_GUARD_FILE
-    folder = _folder_of_the_parts(parts, folder)
+    # A part must pass in every folder where it may run.
+    for possible_folder in _possible_folders_of_the_parts(parts, folder) or [None]:
+        if (rule := _judge_parts(parts, rules, possible_folder)) is not None:
+            return rule
+    return None
+
+
+def _judge_parts(parts: Sequence[ShellPart], rules: Rules, folder: Path | None) -> Rule | None:
     if (rule := _judge_here_documents(parts, rules, folder)) is not None:
         return rule
     return next(
@@ -166,7 +176,7 @@ def _may_enter_the_installed_copy_unseen(
     parts: Sequence[ShellPart], paths: ProtectedPaths, folder: Path | None
 ) -> bool:
     """A `cd` into `install/` that the guard cannot follow, with more commands after it."""
-    if len(parts) < 2 or _folder_of_the_parts(parts, folder) is not None:
+    if len(parts) < 2 or _possible_folders_of_the_parts(parts, folder) is not None:
         return False
     return any(
         part.words[:1]
@@ -179,22 +189,32 @@ def _may_enter_the_installed_copy_unseen(
     )
 
 
-def _folder_of_the_parts(parts: Sequence[ShellPart], folder: Path | None) -> Path | None:
-    """The folder in which the parts run, or None if a `cd` makes that unclear."""
+def _possible_folders_of_the_parts(
+    parts: Sequence[ShellPart], folder: Path | None
+) -> list[Path | None] | None:
+    """The folders in which the parts may run, or None if a `cd` makes that unclear."""
     changes = [part for part in parts if not _COMMANDS_THAT_CHANGE_FOLDER.isdisjoint(part.words)]
     if not changes:
-        return folder
+        return [folder]
     first_part = parts[0]
-    # Only here is it certain that nothing runs in another folder, even if the `cd` fails.
-    is_clear = (
+    starts_with_one_cd = (
         changes == [first_part]
         and first_part.words[0] == "cd"
         and len(first_part.words) == 2
-        and all(part.separator in {"", "&&", "|"} for part in parts)
         and len(parts) > 1
         and parts[1].separator == "&&"
     )
-    return resolved_path(first_part.words[1], folder) if is_clear else None
+    if not starts_with_one_cd:
+        return None
+    new_folder = resolved_path(first_part.words[1], folder)
+    separators = {part.separator for part in parts}
+    # Nothing runs when the `cd` fails, so every part runs in the new folder.
+    if separators <= {"", "&&", "|"}:
+        return [new_folder]
+    # A part after `;` or `||` also runs when the `cd` failed, then in the starting folder.
+    if separators <= {"", "&&", "|", ";", "||"}:
+        return [new_folder, folder]
+    return None
 
 
 def _judge_part(part: ShellPart, rules: Rules, folder: Path | None) -> Rule | None:
@@ -299,7 +319,7 @@ def _may_change_a_guard_file(
         return True
     if any(_removes_or_moves_a_folder_of_guard_files(words, paths, folder) for words in commands):
         return True
-    only_reads = len(commands) == 1 and _only_reads(commands[0])
+    only_reads = len(commands) == 1 and _only_reads(commands[0], part.replaced_words)
     if only_reads:
         return False
     is_in_installed_copy = folder is not None and paths.is_in_install_folder(folder)
@@ -312,13 +332,40 @@ def _may_change_a_guard_file(
     )
 
 
-def _only_reads(words: Words) -> bool:
+def _only_reads(words: Words, replaced_words: set[str]) -> bool:
     program = words[0]
     if program == "find":
         return _FIND_OPTIONS_THAT_CHANGE.isdisjoint(words)
     if program == "git":
         return _git_subcommand(words)[:1] in [[name] for name in _READING_GIT_COMMANDS]
+    if program in {"sort", "uniq"} and not replaced_words.isdisjoint(words):
+        # `{-o,x}` or `$X` may become an option or a second file only when the shell runs it.
+        return False
+    if program == "sort":
+        return not _sort_may_write_or_start(words)
+    if program == "uniq":
+        # `uniq in out` writes its second file. A lone `-` is a file too: the input.
+        files = [word for word in words[1:] if word == "-" or not word.startswith("-")]
+        return len(files) <= 1
     return program in _READING_COMMANDS
+
+
+# `-o` writes a file, `-T` writes temporary files into a folder, `--compress-program` starts one.
+_SORT_SHORT_OPTIONS_THAT_WRITE = "oT"
+_SORT_LONG_OPTIONS_THAT_WRITE = ("--output", "--temporary-directory", "--compress-program")
+
+
+def _sort_may_write_or_start(words: Words) -> bool:
+    """Also finds `-ox`, `-ro x`, `--output=x` and a shortened name, such as `--out x`."""
+    for option in _options(words):
+        if option.startswith("--"):
+            name = option.split("=", 1)[0]
+            matches = [full for full in _SORT_LONG_OPTIONS_THAT_WRITE if full.startswith(name)]
+            if len(name) > 2 and matches:
+                return True
+        elif not set(_SORT_SHORT_OPTIONS_THAT_WRITE).isdisjoint(option):
+            return True
+    return False
 
 
 def _git_subcommand(words: Words) -> Words:
