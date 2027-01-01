@@ -46,7 +46,8 @@ From top to bottom:
 3. **Your words.** While you speak, the text heard so far. The words that two hearings in a row
    agree on are white; the words that are still a guess are grey. After you finish, the line
    shows the whole text until Jarvia answers.
-4. **Jarvia's last answer**, smaller and grey. Your next line clears it.
+4. **Jarvia's last answer**, smaller than your words, aligned to the left and indented from both
+   edges. Each sentence is a paragraph of its own. Your next line clears it.
 5. **The waiting lines**, such as `Waiting for alpha, 3 min`.
 6. **The waiting screenshots.** Paste a picture into the input line with the paste key of
    your system, and Jarvia saves it and shows a small preview here, with a `×` button
@@ -270,6 +271,8 @@ tray icon and no window.
 27. Type "first", press Shift+Enter, type "second" and press Enter. Before Enter the field is
     two lines high; after it, one line high again. Both lines go out as one request and stand
     under each other under the orb.
+28. Ask for something that takes two or three sentences, such as "explain what a tray icon is".
+    Under the orb, each sentence starts at the same left edge, with a gap between two sentences.
 
 ## What it cannot do
 
@@ -294,6 +297,7 @@ tray icon and no window.
 - A thread comes back, empty, when something new happens in its context.
 - The whole talk shows its last 200 lines.
 - A bubble shows no bold and no lists.
+- The last answer under the orb shows no lists and no bold.
 - A notification, the row of a thread and your own lines show no link: a notification and a row
   show only the name, and your own line shows what you typed.
 - `jarvia chat` shows a link as it is written, such as `[issue 42](https://...)`.

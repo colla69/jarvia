@@ -65,6 +65,9 @@ REMOVE_SCREENSHOT_BUTTON_TEXT = "×"
 SCREENSHOT_NOT_SAVED_NOTE = "I could not save the screenshot."
 # Small enough that a few previews fit in one row above the input line.
 SCREENSHOT_PREVIEW_HEIGHT = 64
+# The look of the last answer: one paragraph for each sentence.
+ANSWER_LINE_HEIGHT_PERCENT = 130
+ANSWER_PARAGRAPH_GAP_PIXELS = 8
 # While the owner is connected to a session, the orb shrinks to this share of its size.
 CONNECTED_ORB_SIZE_SHARE = 0.5
 # The word under the orb. A state that is not here shows no word.
@@ -159,7 +162,7 @@ class ConversationWindow(QWidget):
         self._heard_so_far = ""
         self._sure_owner_words = ""
         self._guessed_owner_words = ""
-        self._last_answer = ""
+        self._last_answer_sentences: list[str] = []
         self._answer_is_complete = False
         self._takes_lines = True
         # None in the queue means the conversation must end.
@@ -171,7 +174,7 @@ class ConversationWindow(QWidget):
         self._orb = OrbWidget()
         self._state_word = _centred_label("stateWord", Qt.TextFormat.PlainText)
         self._owner_words_label = _centred_label("ownerWords", Qt.TextFormat.RichText)
-        self._last_answer_label = _centred_label("lastAnswer", Qt.TextFormat.RichText)
+        self._last_answer_label = _left_label("lastAnswer", Qt.TextFormat.RichText)
         let_links_open(self._last_answer_label)
         self._shown_last_answer = ""
         self._view = ChatView()
@@ -599,7 +602,7 @@ class ConversationWindow(QWidget):
             return
         self._heard_so_far = ""
         self._sure_owner_words, self._guessed_owner_words = shown_text, ""
-        self._last_answer = ""
+        self._last_answer_sentences = []
         session_name = self._connected_to if is_for_the_connection(line) else None
         self._transcript.add_owner_line(shown_text, session_name)
         self._refresh()
@@ -658,10 +661,9 @@ class ConversationWindow(QWidget):
         self._transcript.add_jarvia_line(text)
         self._status.jarvia_said(window_is_visible=self.isVisible())
         # A line after the owner was awaited, such as a notice, starts a new answer.
-        if self._answer_is_complete or not self._last_answer:
-            self._last_answer = text
-        else:
-            self._last_answer = f"{self._last_answer} {text}"
+        if self._answer_is_complete:
+            self._last_answer_sentences = []
+        self._last_answer_sentences.append(text)
         self._answer_is_complete = False
         self._sure_owner_words, self._guessed_owner_words = "", ""
         self._refresh()
@@ -730,8 +732,8 @@ class ConversationWindow(QWidget):
         self._owner_words_label.setText(
             _coloured_words(self._sure_owner_words, self._guessed_owner_words)
         )
-        self._shown_last_answer = self._last_answer
-        self._last_answer_label.setText(linked_text(self._last_answer))
+        self._shown_last_answer = " ".join(self._last_answer_sentences)
+        self._last_answer_label.setText(_answer_paragraphs(self._last_answer_sentences))
         self._cards_column.show_note(self._note)
         self._refresh_transcript()
         state = self._status.state
@@ -811,6 +813,26 @@ def _centred_label(object_name: str, text_format: Qt.TextFormat) -> QLabel:
     label.setTextFormat(text_format)
     label.setAlignment(Qt.AlignmentFlag.AlignCenter)
     return label
+
+
+def _left_label(object_name: str, text_format: Qt.TextFormat) -> QLabel:
+    label = _plain_label(object_name)
+    label.setTextFormat(text_format)
+    label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+    return label
+
+
+def _answer_paragraphs(sentences: list[str]) -> str:
+    """The sentences as rich text: one paragraph each, with a gap only between two of them."""
+    paragraphs = []
+    for index, sentence in enumerate(sentences):
+        is_last = index == len(sentences) - 1
+        gap_below = 0 if is_last else ANSWER_PARAGRAPH_GAP_PIXELS
+        paragraphs.append(
+            f'<p style="margin-top: 0px; margin-bottom: {gap_below}px; '
+            f'line-height: {ANSWER_LINE_HEIGHT_PERCENT}%;">{linked_text(sentence)}</p>'
+        )
+    return "".join(paragraphs)
 
 
 def _coloured_words(sure: str, guessed: str) -> str:

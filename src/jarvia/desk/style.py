@@ -50,9 +50,10 @@ QLabel#ownerWords {{
     font-size: 22px;
 }}
 QLabel#lastAnswer {{
-    color: {LAST_ANSWER};
+    color: {TEXT};
     font-size: 15px;
-    font-style: italic;
+    padding-left: 24px;
+    padding-right: 24px;
 }}
 QLabel#stateWord {{
     font-size: 11px;
