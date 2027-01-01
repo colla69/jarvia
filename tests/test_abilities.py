@@ -1,4 +1,6 @@
 import json
+import re
+import shlex
 import tomllib
 from pathlib import Path
 
@@ -7,10 +9,12 @@ import pytest
 from jarvia import __version__
 from jarvia.abilities import commands_in_skill, plugin_folder
 from jarvia.claude_brain import NOT_FOR_SPEECH
+from jarvia.cli import main
 from jarvia.command_rules import Answer, Rules
 from jarvia.guard import judge
 from jarvia.helper import ensure_helper_folder
 from jarvia.protected_paths import ProtectedPaths
+from jarvia.threads import threads
 
 SKILL_FILES = sorted(plugin_folder().glob("skills/*/SKILL.md"))
 
@@ -251,3 +255,27 @@ def commands_of_the_macos_pack():
 )
 def test_the_macos_pack_holds_each_everyday_ability(beginning):
     assert any(command.startswith(beginning) for command in commands_of_the_macos_pack())
+
+
+THREAD_ADDING_SKILLS = ["mail", "sessions"]
+# A command in backticks, such as `jarvia thread add mail notice "ONE SENTENCE"`.
+THREAD_ADD_COMMAND = re.compile(r"`(jarvia thread add [^`]+)`")
+
+
+@pytest.mark.parametrize("skill", THREAD_ADDING_SKILLS)
+def test_each_skill_that_files_a_line_names_a_thread_command_that_jarvia_accepts(
+    skill, tmp_path, monkeypatch
+):
+    helper_folder = tmp_path / "helper"
+    ensure_helper_folder(helper_folder)
+    monkeypatch.setenv("JARVIA_HOME", str(helper_folder))
+    rules = Rules.read(ProtectedPaths(helper_folder))
+    skill_text = (plugin_folder() / "skills" / skill / "SKILL.md").read_text()
+    thread_commands = THREAD_ADD_COMMAND.findall(skill_text)
+
+    assert thread_commands
+    for thread_command in thread_commands:
+        assert main(shlex.split(thread_command)[1:]) == 0, thread_command
+        answer = judge("Bash", {"command": thread_command}, rules, helper_folder)
+        assert answer is Answer.FREE, (thread_command, answer)
+    assert threads(helper_folder / "threads")

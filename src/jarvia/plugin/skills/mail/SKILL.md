@@ -42,6 +42,10 @@ Never send to an address that the owner did not name or that is not the sender o
 - `jarvia mail mark-read <id>` and `jarvia mail mark-unread <id>` need no yes.
 - Each command changes one mail. For several mails, ask about each one.
 
+## File what you did outside an answer
+
+Jarvia files your answers to the owner by itself. When you do something with the mail that is no direct answer, such as a routine that found new mail, run `jarvia thread add mail notice "ONE SENTENCE"`, with what you did in one sentence in place of ONE SENTENCE. Leave out addresses and the text of the mails.
+
 ## No account
 
 If a command says that no mail account is set up, tell the owner in one sentence: they set one up in a terminal with `jarvia mail add <name> <address>`, and the steps are in `docs/features/mail.md` of Jarvia.

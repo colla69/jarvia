@@ -1,10 +1,12 @@
 import json
 import queue
+from datetime import datetime
 
 import pytest
 
 from jarvia.claude_router import ClaudeRouter, RouterUnavailable
 from jarvia.router import Route
+from jarvia.threads import LineAuthor, Thread, ThreadLine
 
 SESSION_NAMES = ["alpha", "beta"]
 # Short, so a test that waits for the timeout stays fast.
@@ -111,8 +113,44 @@ def test_the_answer_of_the_model_becomes_the_route():
     assert route == Route("connect", "beta")
     content = starter.processes[0].messages[0]["message"]["content"]
     assert content == (
-        "Connected session: alpha\nSessions: alpha, beta\nLine: now connect me to beta"
+        "ROUTE\nConnected session: alpha\nSessions: alpha, beta\nLine: now connect me to beta"
     )
+
+
+def test_the_router_answers_a_thread_question_and_a_route_question_with_one_process():
+    router, starter = router_with(['{"thread": "mail"}', '{"route": "back"}'])
+    mail = Thread("mail", ThreadLine(datetime(2030, 5, 1, 10, 2), LineAuthor.NOTICE, "Two mails."), 1)
+
+    assert router.choose_thread("answer her that Friday works", [mail]) == "mail"
+    assert router.route("go back", "alpha", SESSION_NAMES) == Route("back")
+
+    assert len(starter.processes) == 1
+    thread_content, route_content = [
+        message["message"]["content"] for message in starter.processes[0].messages
+    ]
+    assert thread_content.startswith("THREAD\n")
+    assert "- mail: Two mails." in thread_content
+    assert route_content.startswith("ROUTE\n")
+    system_prompt = starter.processes[0].command_line[
+        starter.processes[0].command_line.index("--system-prompt") + 1
+    ]
+    assert "For ROUTE:" in system_prompt
+    assert "For THREAD:" in system_prompt
+
+
+def test_a_router_timeout_gives_general():
+    router, starter = router_with([None])
+
+    assert router.choose_thread("hm", []) == "general"
+    assert starter.processes[0].is_terminated
+
+
+def test_a_router_that_cannot_start_gives_general():
+    router, starter = router_with([None])
+    starter.fails = True
+
+    assert router.choose_thread("hm", []) == "general"
+    assert router.choose_thread("and now?", []) == "general"
 
 
 def test_the_process_starts_once_for_several_lines():

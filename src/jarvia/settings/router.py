@@ -14,7 +14,8 @@ EXAMPLE = f"""\
 [router]
 # While you are connected to a session, a small model decides whether a line goes to the session,
 # ends the connection, connects to another session or is for Jarvia. false sends every line to the
-# session; then you go back with a click.
+# session; then you go back with a click. The same model files each line in its thread; false files
+# all talk in the thread `general`.
 enabled = {str(DEFAULT_ENABLED).lower()}
 # The model that `claude --model` gets.
 model = "{DEFAULT_MODEL}"

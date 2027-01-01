@@ -1,7 +1,8 @@
 """Where a line of the owner goes while they are connected to a session.
 
 A small model reads each line and picks one of the routes in `ROUTES`. A new route is one new
-row there and one handler in `jarvia.connection_reflex`.
+row there and one handler in `jarvia.connection_reflex`. The same model also picks the thread
+of a line; `jarvia.thread_choice` holds that question.
 """
 
 import json
@@ -10,6 +11,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from jarvia.sessions import same_name
+from jarvia.threads import Thread
 
 SESSION = "session"
 BACK = "back"
@@ -56,6 +58,10 @@ FALLBACK_ROUTE = Route(SESSION)
 class Router(Protocol):
     def route(self, line: str, connected_to: str, session_names: Sequence[str]) -> Route:
         """The route of `line`, said while connected to `connected_to`."""
+        ...
+
+    def choose_thread(self, line: str, threads: Sequence[Thread]) -> str:
+        """The title of the thread that `line` belongs to, or `general` when unsure."""
         ...
 
 
