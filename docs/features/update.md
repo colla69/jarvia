@@ -10,11 +10,13 @@ Run `jarvia update install` once. It builds the newest version into `install/` i
 folder. If Jarvia starts at login, the service starts the installed copy from then on. If not,
 run `jarvia service install` afterwards.
 
-| Command | What it does | The guard |
-|---|---|---|
-| `jarvia update install` | Installs the newest version and lets the service at login start it | asks for your yes |
-| `jarvia update now` | Gets the newest version, switches to it and restarts the service | asks for your yes |
-| `jarvia update status` | Says which version runs, and which newer one is known | lets it run |
+The guard refuses none of these commands. It refuses only a change in `install/` by the helper.
+
+| Command | What it does |
+|---|---|
+| `jarvia update install` | Installs the newest version and lets the service at login start it |
+| `jarvia update now` | Gets the newest version, switches to it and restarts the service |
+| `jarvia update status` | Says which version runs, and which newer one is known |
 
 The copy follows the branch `dev` of `https://github.com/colla69/jarvia.git`. To follow another
 branch or your own fork, set `branch` or `repository` under `[update]`. Only you can change
@@ -55,7 +57,7 @@ again only after a crash.
    Jarvia alone. Within `check_every_minutes`, 15 by default, and a quiet minute, it says
    "Updating myself. Back in a moment." or another wording of it, and after the restart it names
    the changes.
-6. Say "update yourself". The helper asks for a yes before it runs `jarvia update now`.
+6. Say "update yourself". The helper runs `jarvia update now` without a question.
 
 ## What it cannot do
 

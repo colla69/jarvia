@@ -68,23 +68,15 @@ what to call you, which folders hold your projects and, if it found several head
 one to use. It writes what it learned to `CLAUDE.md` and `projects.txt` in the helper folder.
 If you stop before it is done, it starts again the next time.
 
-The helper may do everything on your machine that is not dangerous. A guard looks at each
-action before it runs:
+The helper does what you ask, without asking for a yes. A guard looks at each action before it
+runs, and refuses only a short never-list: wiping a whole folder, `rm -r` with a variable in its
+target, destroying a disk, a fork bomb, running a download as a program, reading a login or a
+token, changing `install/` or the files that steer the guard, and a command that it cannot read.
+[The guard](docs/features/guard.md) has the whole list. Everything else runs at once.
 
-| Action | What happens |
-|---|---|
-| Deleting files, installing packages, `sudo`, stopping a service, changing whether Jarvia starts at login, updating Jarvia, `git push`, writing a file outside the helper folder, and the like | Jarvia says what it will do and waits for your yes |
-| Reading keys and passwords, wiping your home folder, piping a download into a shell, touching `install/` in the helper folder, and the like | Never runs |
-| Everything else | Runs at once |
-
-Your yes counts once, for exactly that action, and for five minutes. Say or type "yes", "go
-ahead" or "do it". Any other answer means no.
-
-You can change this for your machine with two files in the helper folder. If an action should
-need no yes, add it to `allowed-actions.txt`. If an action should never run, add it to
-`blocked-actions.txt`. Both files explain how to write a line. The helper can read them and
-your settings in `config.toml`, but it cannot change any of the three. To see what the guard
-stopped, read `.jarvia/refused.log` there.
+If an action should never run on your machine, add it to `blocked-actions.txt` in the helper
+folder. The file explains how to write a line. The helper can read it, but it cannot change it.
+To see what the guard refused, read `.jarvia/refused.log` there.
 
 The guard protects against mistakes. It cannot see what a script does that the helper
 starts. A command that asks for a password, such as most `sudo` commands, fails, because you
@@ -291,8 +283,7 @@ folder yourself, and use `JARVIA_HOME` in place of `folder`.
 [docs/character.md](docs/character.md) describes the character. The voice mode will use
 `[attention]` when it exists; `jarvia chat` answers every line.
 
-To use another config file, run `.venv/bin/jarvia chat --config <path>`. The guard does not
-protect that file.
+To use another config file, run `.venv/bin/jarvia chat --config <path>`.
 
 ## Develop
 

@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 _SEPARATOR = re.compile(r"&&|\|\||\|&|;|\||&|\n|\(|\)")
 _REDIRECTION = re.compile(r"&>>|&>|>>|>\||>&|>|<<<|<<-|<<|<&|<>|<")
-_OPERATORS_THAT_EMPTY_A_FILE = frozenset({">", ">|", "&>", ">&"})
+_OPERATORS_THAT_ONLY_READ = frozenset({"<", "<<", "<<-", "<<<", "<&"})
 _CHARACTERS_THE_SHELL_REPLACES = frozenset("*?[{$")
 
 
@@ -32,12 +32,12 @@ class ShellPart:
     # The lines between `<<EOF` and `EOF`. They are the input of the command, not commands.
     here_documents: list[str] = field(default_factory=list)
 
-    def emptied_files(self) -> list[str]:
-        """The files that this part overwrites with `>`."""
+    def written_files(self) -> list[str]:
+        """The files that this part writes into with `>`, `>>` and the like."""
         return [
             target
             for operator, target in self.redirections
-            if operator in _OPERATORS_THAT_EMPTY_A_FILE and not _is_open_file(operator, target)
+            if operator not in _OPERATORS_THAT_ONLY_READ and not _is_open_file(operator, target)
         ]
 
     def all_words(self) -> list[str]:

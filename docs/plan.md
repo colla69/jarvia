@@ -40,39 +40,25 @@ away from the others.
 
 ### 2. The helper may act, and the guard stops what is dangerous
 
-A helper that may do almost nothing is of no use. So it may do everything, except what is
-hard to undo or could harm the owner. The template holds:
+A helper that may do almost nothing is of no use. So it may do everything, and it asks for no
+yes. Only a short list never runs. The template holds:
 
 | File | For |
 |---|---|
 | `CLAUDE.md` | Who the helper is, its rules, and an empty "This machine" section that the survey fills in |
 | A logbook | One dated line for each change the helper makes to the machine or to itself |
-| The allowed actions, `allowed-actions.txt` | Empty at first. The owner lists actions here that run without a question. |
 | The blocked actions, `blocked-actions.txt` | Empty at first. The owner lists actions here that never run on this machine. |
 
-The guard is a hook that looks at each action before it runs. It has three answers:
+The guard is a hook that looks at each action before it runs. It has two answers:
 
 | Answer | For example |
 |---|---|
-| The action runs | Everything that is not in the two rows below |
-| The action needs a yes | Deleting files, installing packages, `sudo`, stopping a service or a session, `git push`, writing a file outside the helper folder |
-| The action never runs | Reading a key or a password, wiping the home folder or a disk, piping a download into a shell, changing the files that steer the helper |
+| The action runs | Everything that is not in the row below |
+| The action never runs | Wiping a whole folder, `rm -r` with a variable in its target, destroying a disk, a fork bomb, running a download, reading a login or a token, changing the installed Jarvia or the files that steer the guard, the owner's blocked actions, a command the guard cannot read |
 
-A command can have several parts, and the strictest answer counts for all of them. An
-allowed action needs no yes, but it never lifts a "never".
-
-The yes works like this:
-
-1. The guard refuses the action, remembers it in `.jarvia/` in the helper folder, and tells
-   the brain to ask.
-2. The brain says in one sentence what it will do, and asks for a yes.
-3. Jarvia writes down what the owner says before it hands it to the brain. The brain cannot
-   write there, so it cannot say yes to itself.
-4. The brain tries the same action again. The guard lets it run once, if the owner said yes
-   after the question and in the last five minutes. Any other answer means no.
-
-`.jarvia/refused.log` holds a line for each action that needed a yes or never runs. If the
-guard itself fails, the action does not run.
+A command can have several parts. If one part never runs, the whole command never runs.
+`.jarvia/refused.log` holds a line for each refusal. If the guard itself fails, the action does
+not run. [The guard](features/guard.md) has the whole list.
 
 The guard is part of Jarvia, which hands it to the brain at each start through `--settings`,
 so a fix to it reaches every helper. It protects against mistakes. It is not a wall: it reads
@@ -88,7 +74,7 @@ copied into the helper folder.
 | Jarvia itself | The guard | A new Jarvia version |
 | Jarvia's plugin | Open and message sessions, status report, named routines | A new Jarvia version |
 | Plugins the owner installs in the helper | The owner's own standards | Their marketplace |
-| The helper's own skills | A routine only this machine has | The owner |
+| The helper's own skills | A routine only this machine has | The owner or the helper |
 
 A person who clones Jarvia gets a working assistant without any marketplace.
 
@@ -140,7 +126,7 @@ a time.
 | Step | Builds | Proven by |
 |---|---|---|
 | 1 | The helper folder: created from the template when missing, a local git repository, used by default | The agents |
-| 2 | The template: `CLAUDE.md`, the logbook and the allowed actions, with the guard | The agents; the owner for a real session |
+| 2 | The template: `CLAUDE.md`, the logbook and the blocked actions, with the guard | The agents; the owner for a real session |
 | 3 | The plugin, handed to the brain, with the session abilities | The agents for the wiring; the owner for a real session |
 | 4 | The first-start survey and its three questions | The agents with a fake brain; the owner for the real run |
 | 5 | The Linux pack | The owner, on a Linux machine |
@@ -164,6 +150,5 @@ logic. That the volume changes, or that a survey reads a real machine, needs the
 - Whether `--plugin-dir` gives a `claude -p` brain every skill of the plugin, as it does
   for an interactive session.
 - Whether a real `claude` obeys the guard. The tests run the hook without it.
-- Whether a real `claude` asks for the yes in one clear sentence, and then repeats the action
-  unchanged. If it changes the action, the guard asks again.
-- Whether speech recognition writes a spoken yes in one of the forms that the guard knows.
+- Whether a real `claude` tells the owner why the guard refused, and does not look for another
+  way.
