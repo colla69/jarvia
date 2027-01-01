@@ -50,6 +50,37 @@ def session_list_refreshes(monkeypatch):
     return made
 
 
+class FakeThreadTidying:
+    """Records how the conversation set up the tidy pass, and never starts `claude`."""
+
+    def __init__(self, folder, ask_model, every_seconds):
+        self.folder = folder
+        self.every_seconds = every_seconds
+        self.is_running = False
+        self.was_started = False
+
+    def start(self):
+        self.is_running = True
+        self.was_started = True
+
+    def stop(self):
+        self.is_running = False
+
+
+@pytest.fixture(autouse=True)
+def thread_tidyings(monkeypatch):
+    """No test may start the real `claude` for the tidy pass. Holds each pass that was made."""
+    made = []
+
+    def make(*args, **kwargs):
+        tidying = FakeThreadTidying(*args, **kwargs)
+        made.append(tidying)
+        return tidying
+
+    monkeypatch.setattr("jarvia.commands._conversation.ThreadTidying", make)
+    return made
+
+
 @pytest.fixture
 def config_path(tmp_path, monkeypatch):
     """The config file in the helper folder of this test, which is `tmp_path`."""
@@ -119,6 +150,7 @@ class FakeDesk:
         thread_list,
         thread_lines,
         delete_thread,
+        renamed_thread,
         delete_session,
         connection,
         screenshots_folder,
@@ -133,6 +165,7 @@ class FakeDesk:
         self.thread_list = thread_list
         self.thread_lines = thread_lines
         self.delete_thread = delete_thread
+        self.renamed_thread = renamed_thread
         self.delete_session = delete_session
         self.start_notes.append(start_note)
         window = FakeDeskWindow(self.utterances)

@@ -9,7 +9,10 @@ from jarvia.threads import (
     add_line,
     delete_thread,
     lines_of,
+    move_lines,
     remove_old_threads,
+    rename_thread,
+    renamed_title,
     thread_for_text,
     threads,
 )
@@ -63,7 +66,7 @@ def test_a_long_thread_keeps_the_last_200_lines(folder):
     assert len(kept_lines) == 200
     assert kept_lines[0].text == "line 201"
     assert kept_lines[-1].text == "line 400"
-    assert list(folder.iterdir()) == [folder / "general.jsonl"]
+    assert list(folder.glob("*.jsonl")) == [folder / "general.jsonl"]
 
 
 def test_a_broken_line_is_skipped(folder, caplog):
@@ -116,6 +119,7 @@ def test_add_line_adds_threads_to_an_existing_gitignore_once(tmp_path, folder):
     add_line(folder, "mail", LineAuthor.NOTICE, "one")
     add_line(folder, "mail", LineAuthor.NOTICE, "two")
     (folder / "mail.jsonl").unlink()
+    (folder / "threads.lock").unlink()
     folder.rmdir()
     add_line(folder, "mail", LineAuthor.NOTICE, "three")
 
@@ -164,3 +168,114 @@ def test_a_line_after_the_delete_starts_the_thread_empty(folder):
     assert lines_of(folder, "session alpha", 20) == [
         ThreadLine(SOME_TIME, LineAuthor.NOTICE, "new line")
     ]
+
+
+def line_at(minute, text, author=LineAuthor.OWNER):
+    return ThreadLine(SOME_TIME + timedelta(minutes=minute), author, text)
+
+
+def add(folder, title, line):
+    add_line(folder, title, line.author, line.text, now=line.said_at)
+
+
+def test_move_lines_puts_the_lines_in_the_target_in_time_order(folder):
+    early, late, moved = line_at(1, "early"), line_at(5, "late"), line_at(3, "moved")
+    add(folder, "session alpha-94", early)
+    add(folder, "session alpha-94", late)
+    add(folder, "general", moved)
+    add(folder, "general", line_at(4, "stays"))
+
+    moved_count = move_lines(folder, "general", [moved], "session alpha-94")
+
+    assert moved_count == 1
+    assert lines_of(folder, "session alpha-94", 20) == [early, moved, late]
+    assert [line.text for line in lines_of(folder, "general", 20)] == ["stays"]
+
+
+def test_move_lines_keeps_the_order_of_lines_of_the_same_second(folder):
+    first, second = line_at(1, "first"), line_at(1, "second")
+    add(folder, "session alpha", line_at(1, "already there"))
+    add(folder, "general", first)
+    add(folder, "general", second)
+
+    move_lines(folder, "general", [first, second], "session alpha")
+
+    texts = [line.text for line in lines_of(folder, "session alpha", 20)]
+    assert texts == ["already there", "first", "second"]
+
+
+def test_move_lines_leaves_a_line_that_is_no_longer_there(folder):
+    add(folder, "general", line_at(1, "stays"))
+
+    moved_count = move_lines(folder, "general", [line_at(2, "gone")], "session alpha")
+
+    assert moved_count == 0
+    assert [thread.title for thread in threads(folder)] == ["general"]
+
+
+def test_move_lines_removes_a_source_without_lines(folder):
+    only_line = line_at(1, "alpha is done.", LineAuthor.NOTICE)
+    add(folder, "general", only_line)
+
+    move_lines(folder, "general", [only_line], "session alpha-94")
+
+    assert [thread.title for thread in threads(folder)] == ["session alpha-94"]
+    assert lines_of(folder, "session alpha-94", 20) == [only_line]
+
+
+def test_move_lines_keeps_a_broken_line_of_the_source(folder):
+    add(folder, "general", line_at(1, "moved"))
+    with (folder / "general.jsonl").open("a") as thread_file:
+        thread_file.write("not json\n")
+
+    move_lines(folder, "general", [line_at(1, "moved")], "holiday plan")
+
+    assert (folder / "general.jsonl").read_text() == "not json\n"
+
+
+def test_rename_thread_onto_an_existing_thread_merges_them_by_time(folder):
+    add(folder, "holiday plan", line_at(1, "one"))
+    add(folder, "holiday plan", line_at(3, "three"))
+    add(folder, "june holiday", line_at(2, "two"))
+
+    rename_thread(folder, "holiday plan", "june holiday")
+
+    assert [thread.title for thread in threads(folder)] == ["june holiday"]
+    texts = [line.text for line in lines_of(folder, "june holiday", 20)]
+    assert texts == ["one", "two", "three"]
+
+
+def test_renamed_title_follows_two_renames(folder):
+    add(folder, "trip", line_at(1, "one"))
+    rename_thread(folder, "trip", "holiday plan")
+    rename_thread(folder, "holiday plan", "june holiday")
+
+    assert renamed_title(folder, "trip") == "june holiday"
+    assert renamed_title(folder, "holiday plan") == "june holiday"
+
+
+def test_renamed_title_of_a_thread_never_renamed_is_none(folder):
+    add(folder, "trip", line_at(1, "one"))
+
+    assert renamed_title(folder, "trip") is None
+
+
+def test_a_notice_with_the_stem_of_one_session_goes_to_its_thread():
+    names = ["alpha-94", "beta_7"]
+
+    assert thread_for_text("alpha is done.", names, "general") == "session alpha-94"
+    assert thread_for_text("Beta asks you.", names, "general") == "session beta_7"
+
+
+def test_a_stem_of_two_sessions_gives_the_fallback():
+    names = ["alpha-94", "alpha-95"]
+
+    assert thread_for_text("alpha is done.", names, "general") == "general"
+    assert thread_for_text("alpha-95 is done.", names, "general") == "session alpha-95"
+
+
+def test_a_name_without_a_digit_part_has_no_stem():
+    names = ["my-project", "alpha"]
+
+    assert thread_for_text("my is done.", names, "general") == "general"
+    assert thread_for_text("alphabet is done.", names, "general") == "general"

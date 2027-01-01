@@ -131,6 +131,7 @@ class ConversationWindow(QWidget):
         thread_list: Callable[[], list[Thread]] | None = None,
         thread_lines: Callable[[str], list[ThreadLine]] | None = None,
         delete_thread: Callable[[str], None] = lambda title: None,
+        renamed_thread: Callable[[str], str | None] = lambda title: None,
         delete_session: Callable[[str], str] = lambda session_name: "",
         connection: Connection | None = None,
         screenshots_folder: Path | None = None,
@@ -141,6 +142,7 @@ class ConversationWindow(QWidget):
         the right one, in the order of their rows, and `thread_lines` the last lines of the
         thread with a title, the oldest first. Without them, the columns stay hidden.
         `delete_thread` removes the thread with a title for good, when the owner deletes it.
+        `renamed_thread` gives the title that a renamed thread has now, or None.
         `delete_session` stops a session and removes its card and thread, when the owner
         deletes its card. It runs in a thread of its own and gives a note to show, or an
         empty text.
@@ -207,6 +209,7 @@ class ConversationWindow(QWidget):
         self._thread_list = thread_list
         self._thread_lines = thread_lines
         self._delete_thread = delete_thread
+        self._renamed_thread = renamed_thread
         self._delete_session = delete_session
         self._connection = connection
         self._open_thread: str | None = None
@@ -567,6 +570,11 @@ class ConversationWindow(QWidget):
             return
         if self._open_thread is not None:
             lines = self._thread_lines(self._open_thread)
+            new_title = None if lines else self._renamed_thread(self._open_thread)
+            if new_title is not None:
+                # The tidy pass renamed the open thread, or merged it into another one.
+                self._open_thread = new_title
+                lines = self._thread_lines(new_title)
             # The thread of the connected session stays open before its first line.
             if lines or self._open_thread == self._connected_thread():
                 self._happened_column.show_open_thread(self._open_thread, lines)

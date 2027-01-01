@@ -130,6 +130,26 @@ def test_while_connected_going_back_ends_the_connection_and_a_task_reaches_the_s
     assert router.is_closed
 
 
+def test_the_tidy_pass_runs_during_the_conversation(config_path, desk, thread_tidyings):
+    config_path.write_text("[tidy]\nevery_minutes = 2\n")
+
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
+
+    [tidying] = thread_tidyings
+    assert tidying.every_seconds == 120
+    assert tidying.folder == config_path.parent / "threads"
+    assert tidying.was_started
+    assert not tidying.is_running
+
+
+def test_with_tidy_off_no_tidy_pass_starts(config_path, desk, thread_tidyings):
+    config_path.write_text("[tidy]\nenabled = false\n")
+
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
+
+    assert thread_tidyings == []
+
+
 def test_with_the_router_off_no_router_starts(config_path, desk, router):
     config_path.write_text("[router]\nenabled = false\n")
     desk.connected_before_the_conversation = "alpha"

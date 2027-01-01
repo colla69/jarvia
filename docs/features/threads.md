@@ -23,8 +23,42 @@ folder ignores them. A title is the same title in any case, so `Mail` and `mail`
   title of one to four words. See [connection](connection.md).
 - When the model is off, too slow, unsure or gives an answer of no use, the line goes into
   `general`.
+- A notice finds its session also by the start of the session's name. When the name ends in a
+  part with a digit after a space, a dash or an underscore, the rest is its stem: `alpha-94` has
+  the stem `alpha`, while `alpha` and `my-project` have none. A notice `alpha is done.` goes to
+  `session alpha-94` when no whole name is in it and only one session has the stem `alpha`.
+  With two such sessions, it goes where a notice without a name goes, and the tidy pass sorts
+  it later.
 - The first request after a new start, for the survey, is filed nowhere. Neither is a line that a
   book command or the router handles by itself, such as "read on" or "go back to Jarvia".
+- The [tidy pass](#tidying) corrects the choice later.
+
+## Tidying
+
+Now and then, a model reads the threads and corrects them. It moves a line to the thread where
+it belongs, merges two topic threads about the same thing, and renames a topic thread after what
+it is about now. The open thread in the [window](desk.md) follows its new title.
+
+- The model of `[tidy]` reads the last 40 lines of `general`, `updates` and the 12 topic threads
+  with the newest lines. It sees `mail` and the session threads by title only, as places to move
+  a line to.
+- A pass runs at the start and then every `every_minutes`, only when a thread changed since the
+  last pass. While the newest line is less than a minute old, it waits, so that it moves nothing
+  in the middle of a talk.
+- Jarvia checks each change that the model asks for, and drops each one that breaks a rule. A
+  rename never touches `mail`, `updates`, `general` or a session thread, and a new title has one
+  to four words in lower case.
+- It never deletes a line. A thread without lines left after a move is gone.
+- Without an answer within `timeout_seconds`, the pass changes nothing.
+- `enabled = false` under `[tidy]` turns it off, and then no `claude` starts for it.
+
+```toml
+[tidy]
+enabled = true
+model = "sonnet"
+every_minutes = 15
+timeout_seconds = 120
+```
 
 ## What the helper gets
 
@@ -91,16 +125,30 @@ jarvia thread delete "session alpha"
 9. In `jarvia run`, type "remember the word blorptangle". Quit Jarvia from the tray menu and run
    `jarvia run` again. Type "which word did I ask you to remember?". Jarvia answers
    `blorptangle`.
+10. Start `jarvia chat`. Run `jarvia board set "alpha-94" working`, then
+    `jarvia notify "alpha is done."`. After Jarvia said it, `jarvia thread show "session alpha-94"`
+    prints the notice.
+11. Set `every_minutes = 1` under `[tidy]` and start `jarvia run`. Run
+    `jarvia thread add "session alpha-94" notice "alpha-94 started."`, then
+    `jarvia thread add general notice "alpha-94 finished the tests."`. Wait two minutes.
+    `jarvia thread show "session alpha-94"` prints the second line too, and
+    `jarvia thread show general` no longer holds it.
 
 ## What it cannot do
 
-- The model can pick the wrong thread. A line cannot be moved to another thread afterwards, and
-  threads cannot be merged or renamed.
+- The model can pick the wrong thread. The tidy pass can take a wrong decision too; move the
+  line back by asking Jarvia.
+- The tidy pass does not touch `mail` or take lines out of a session thread.
+- The tidy pass never deletes a line. A thread that gets more than 400 lines from a move or a
+  merge is still cut to its last 200, as after any new line.
+- The tidy pass reads only the last 40 lines of a thread, so an old line stays where it is.
+- The tidy pass cannot move a line to a session thread that has no line yet.
+- There is no button or command that starts a pass by hand, and a pass cannot be undone.
 - A line that you say about a session while not connected goes to `session NAME` only if the
   model picks it from the 12 newest threads; it cannot start a session thread by itself.
 - The helper gets the last 8 lines, no summary of a long thread.
-- It files a notice in a session only if the notice names that session as whole words, and the
-  session is on the board.
+- It files a notice in a session at once only if the notice names that session, or the stem of
+  only that session, as whole words, and the session is on the board.
 - It does not choose a topic thread for a notice by itself.
 - A line holds at most 500 characters.
 - A deleted thread cannot be brought back. A single line cannot be deleted.

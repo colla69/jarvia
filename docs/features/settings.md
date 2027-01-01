@@ -82,6 +82,12 @@ timeout_seconds = 3.0                 # 0.5 to 30; after that, the line goes to 
 local_every_seconds = 5               # looks at this machine; 2 to 300, 0 for never
 helper_every_minutes = 5              # asks the helper; 1 to 120, 0 for never
 
+[tidy]
+enabled = true                        # a model tidies the threads in the background
+model = "sonnet"                      # the model that `claude --model` gets
+every_minutes = 15                    # 1 to 1440; a pass runs only when the threads changed
+timeout_seconds = 120                 # 10 to 600; after that, the pass changes nothing
+
 [update]                              # where the installed copy gets new versions
 repository = "https://github.com/colla69/jarvia.git"
 branch = "dev"
@@ -104,7 +110,8 @@ every_seconds = 60                    # how often to ask GitHub, 30 or more
 The pages for the sections: [character](character.md) for `[attention]` and `[character]`,
 [ears](ears.md), [hearing](hearing.md), [books](books.md) for `[library]`, [mail](mail.md),
 [the mouth](mouth.md), [the connection](connection.md) for `[router]`,
-[sessions](sessions.md) for `[sessions]` and `[waiting]`, [the update](update.md),
+[sessions](sessions.md) for `[sessions]` and `[waiting]`, [threads](threads.md#tidying) for
+`[tidy]`, [the update](update.md),
 [the voice](voice.md) and [notices](notices.md) for `[watch]`.
 
 While `jarvia run` runs with the voice on, it picks up changes to `[ears]`, `[hearing]` and `[mouth]` within a few
