@@ -1,7 +1,0 @@
-# The guard lets the helper run every command that is not dangerous. Before some commands, such
-# as removing a file or installing a package, it asks the owner for a yes.
-# A command that matches a line in this file runs without that question.
-# Only the owner changes this file. To allow a command, add a line.
-# Each line is a pattern for one part of a command, and * stands for any text. The guard splits
-# a command at ; && || | and line breaks.
-# A line here never allows what the guard always refuses, or what blocked-actions.txt names.
