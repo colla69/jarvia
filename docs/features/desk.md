@@ -42,15 +42,19 @@ From top to bottom:
 4. **Jarvia's last answer**, smaller and grey. Your next line clears it.
 5. **A note**, such as a problem with the voice, and the waiting lines, such as
    `Waiting for alpha, 3 min`.
-6. **The input line**, and beside it the button `Whole talk`. It shows and hides the whole
-   conversation as a chat: your lines stand in bubbles on the right, Jarvia's on the left, and
-   above the first bubble of each speaker stand the name and the time, small and grey. The
-   newest line is at the bottom, and the view goes there when a new line comes; while nothing
-   new comes, it stays where you scrolled. The conversation is hidden at the start. With the voice on, two more buttons
-   stand beside it. While `Mute voice` is pressed, it reads `Voice off`, and Jarvia speaks
-   nothing; each answer still stands in the window, and a sentence that is spoken at the press
-   stops. While `Mute mic` is pressed, it reads `Mic off`, and Jarvia drops all that the
-   microphone hears; typing still works. A second press switches each one on again.
+6. **The input line**, with small icon buttons beside it. Each button shows an icon and no
+   text; its name is in the tooltip. Left of the input line stands the button with three lines
+   (tooltip `Whole talk`). It shows and hides the whole conversation as a chat: your lines
+   stand in bubbles on the right, Jarvia's on the left, and above the first bubble of each
+   speaker stand the name and the time, small and grey. The newest line is at the bottom, and
+   the view goes there when a new line comes; while nothing new comes, it stays where you
+   scrolled. The conversation is hidden at the start. With the voice on, two more buttons stand right of the input line: the
+   speaker (tooltip `Mute voice`) and the microphone (tooltip `Mute mic`). While the speaker is
+   pressed, its icon turns red with a line through it, the tooltip reads `Voice off`, and Jarvia
+   speaks nothing; each answer still stands in the window, and a sentence that is spoken at the
+   press stops. While the microphone is pressed, its icon turns red with a line through it, the
+   tooltip reads `Mic off`, and Jarvia drops all that the microphone hears; typing still works.
+   A second press switches each one on again.
 
 The orb by state:
 
@@ -71,8 +75,8 @@ Two columns stand beside the middle.
 **Left: `SESSIONS`.** One card for each session on [the board](sessions.md#the-board), the
 sessions that ask first. You do not need to ask for the list. Jarvia looks at the sessions of this
 machine every 5 seconds, so a new one has a card within about 10 seconds, and a closed one loses
-it as fast. The same look sets the card to `working` while the session works, and to `asks` while
-it waits for you. Jarvia also asks the helper for the sessions it can see right after the start,
+it as fast. The same look sets the card to `working` while the session works. A background
+session that does not work gets no card. Jarvia also asks the helper for the sessions it can see right after the start,
 and then every 5 minutes while the window is open. Jarvia's own helper and router get no card.
 `[sessions]` in the [settings](settings.md) changes both times. A card
 shows a dot, the session name and one small line:
@@ -155,15 +159,17 @@ tray icon and no window.
    `THINKING`, and your line stays under it.
 4. When the answer comes, the orb turns amber, your line goes away and the answer stands under
    the orb.
-5. Press `Whole talk` to see the whole conversation: your line stands in a bubble on the right,
-   the answer in one on the left, each with the name and the time above it. Press it again to
-   hide it.
+5. Press the three-lines icon left of the input line (`Whole talk`) to see the whole
+   conversation: your line stands in a bubble on the right, the answer in one on the left, each
+   with the name and the time above it. Press it again to hide it.
 6. With the voice on, speak. The orb turns light green and its ring follows your voice. Your words
    appear while you speak, the new ones grey.
-7. With the voice on, press `Mute voice` and ask something. The answer stands under the orb, and
-   you hear nothing. Press `Voice off` to hear Jarvia again.
-8. With the voice on, press `Mute mic` and speak. Nothing appears in the window, and the orb does
-   not follow your voice. Type a line: Jarvia answers it. Press `Mic off` to be heard again.
+7. With the voice on, press the speaker icon (`Mute voice`) and ask something. The icon turns
+   red with a line through it. The answer stands under the orb, and you hear nothing. Press the
+   red speaker (`Voice off`) to hear Jarvia again.
+8. With the voice on, press the microphone icon (`Mute mic`) and speak. The icon turns red with
+   a line through it. Nothing appears in the window, and the orb does not follow your voice.
+   Type a line: Jarvia answers it. Press the red microphone (`Mic off`) to be heard again.
 9. Run `jarvia board set alpha asks "Delete the old copies?"` in a terminal. Within 2 seconds,
    the card `alpha` appears on the left with an amber border, and the question stands on the
    right. Click `yes`. The line `Answer for alpha: yes` goes into the conversation.
@@ -209,13 +215,14 @@ tray icon and no window.
 - A bubble shows plain text only: no bold, no lists and no links.
 - The thread of a connected session stays open until you go back to Jarvia, or click `back`.
 - It does not show a session that runs on another machine. The helper cannot list those.
-- The question and the result on a card come only from the helper. A card that Jarvia sets to
-  `asks` by itself has no question on it.
+- The question and the result on a card come only from the helper.
 - A card does not say on which machine the session runs.
 - The mute buttons show only with the voice on.
 - A mute does not survive a restart.
-- `Mute mic` does not close the microphone. Jarvia still reads it and drops what it hears.
-- While the microphone is muted, "stop" does not cut the speech off. Use `Mute voice`.
+- The microphone button (`Mute mic`) does not close the microphone. Jarvia still reads it and
+  drops what it hears.
+- While the microphone is muted, "stop" does not cut the speech off. Use the speaker button
+  (`Mute voice`).
 - The tray icon does not show a mute, and there is no spoken command and no key for it.
 - `I am back.` does not say why Jarvia restarted. Jarvia says nothing when it stops.
 - The loudness comes from the microphone frames as they are read. While the hearing model works on

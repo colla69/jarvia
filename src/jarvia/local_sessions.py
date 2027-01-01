@@ -43,6 +43,9 @@ def read_local_sessions(
 ) -> list[LocalSession] | None:
     """The named sessions on this machine, also Jarvia's own, or None when they cannot be read.
 
+    A background session that does not work has `is_shown` False: `claude` lists such a session
+    for months after it ended.
+
     `command` is the `claude` command of the `[brain]` settings.
 
     Example:
@@ -54,7 +57,7 @@ def read_local_sessions(
         return None
     _failure_log.clear()
     return [
-        LocalSession(entry["name"], _folder_of(entry), _activity_of(entry))
+        LocalSession(entry["name"], _folder_of(entry), _activity_of(entry), _is_shown(entry))
         for entry in entries
         if _has_name(entry)
     ]
@@ -64,6 +67,7 @@ class LocalSessionWatch:
     """Puts the sessions of this machine on the board every few seconds, in a thread of its own.
 
     A session whose folder is one of `own_folders` is one of Jarvia's own, and gets no card.
+    Neither does a session that is not shown.
     When `read_sessions` gives None, the board stays as it is.
 
     Example:
@@ -101,14 +105,15 @@ class LocalSessionWatch:
         if sessions is None:
             return
         owner_sessions = []
-        own_names = []
+        names_without_a_card = []
         for session in sessions:
-            if _comparable_folder(session.folder) in self._own_folders:
-                own_names.append(session.name)
+            is_own = _comparable_folder(session.folder) in self._own_folders
+            if is_own or not session.is_shown:
+                names_without_a_card.append(session.name)
             else:
                 owner_sessions.append(session)
         try:
-            mark_local_seen(self._board_folder, owner_sessions, own_names)
+            mark_local_seen(self._board_folder, owner_sessions, names_without_a_card)
         except OSError:
             # The next round tries again.
             logger.exception("local_sessions_not_written")
@@ -161,8 +166,12 @@ def _folder_of(entry: dict) -> str | None:
 _ACTIVITY_BY_KEY_AND_VALUE = [
     (("status", "busy"), LocalActivity.BUSY),
     (("state", "working"), LocalActivity.BUSY),
-    (("state", "blocked"), LocalActivity.WAITS),
 ]
+
+
+def _is_shown(entry: dict) -> bool:
+    # An entry without `kind` counts as interactive.
+    return entry.get("kind") != "background" or entry.get("state") == "working"
 
 
 def _activity_of(entry: dict) -> LocalActivity:
