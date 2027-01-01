@@ -14,6 +14,7 @@ from jarvia.session_board import BOARD_FOLDER_NAME, CardState, cards, set_card
 from jarvia.settings._example import example_config
 from jarvia.settings.brain import BrainConfig
 from jarvia.settings.character import CharacterConfig
+from jarvia.threads import lines_of
 
 SURVEY_REQUEST = "This is the first start on this machine. Run the survey."
 
@@ -262,6 +263,10 @@ def test_chat_speaks_the_notices_of_all_sources_and_logs_them(
     assert watch.events == ["start", "stop"]
     logged_lines = (tmp_path / "notices.log").read_text().splitlines()
     assert sorted(line.split(" ", 2)[2] for line in logged_lines) == sorted(notices)
+    threads_folder = tmp_path / "threads"
+    updates = [line.text for line in lines_of(threads_folder, "updates", 10)]
+    assert sorted(updates) == sorted(["hello", "engine: issue 1, Add gears, needs you."])
+    assert [line.text for line in lines_of(threads_folder, "general", 10)] == ["The build is done."]
 
 
 def test_chat_without_repositories_does_not_watch_github(config_path, monkeypatch, created_watches):
