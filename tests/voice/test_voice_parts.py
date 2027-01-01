@@ -1,6 +1,8 @@
+import numpy as np
 import pytest
 
 from jarvia.voice import voice_parts
+from jarvia.voice.audio_source import FRAME_SAMPLES, SAMPLE_RATE
 from jarvia.voice.piper_engine import VoiceMissing
 from jarvia.voice.transcriber import TranscriberError
 from jarvia.voice.voice_parts import VoicePartFailed, build_voice_parts
@@ -15,8 +17,11 @@ def fake_parts(monkeypatch, *, listener_error=None, mouth_error=None):
     """Replace the real parts. Return the order in which the parts were built."""
     built = []
 
-    def build_listener(config, announce, on_started, on_ended, on_heard_so_far, on_sound_level):
+    def build_listener(
+        config, announce, on_started, on_ended, on_heard_so_far, on_sound_level, on_line
+    ):
         built.append("listener")
+        on_line("a line about the microphone")
         if listener_error:
             raise listener_error
         return "the listener"
@@ -78,3 +83,41 @@ def test_when_both_fail_the_error_names_both_problems(monkeypatch):
 
     assert "The speech model is broken." in str(failure.value)
     assert "The voice is missing." in str(failure.value)
+
+
+def test_the_microphone_line_callback_reaches_the_listener(monkeypatch):
+    fake_parts(monkeypatch)
+    lines = []
+
+    build_voice_parts(FakeConfig(), print, on_microphone_line=lines.append)
+
+    assert lines == ["a line about the microphone"]
+
+
+class SilentMicrophone:
+    """A microphone whose earbud is out: 11 seconds of samples that are all 0."""
+
+    def __init__(self, device):
+        self.device = device
+
+    def frames(self):
+        for _ in range(11 * SAMPLE_RATE // FRAME_SAMPLES):
+            yield np.zeros(FRAME_SAMPLES, dtype=np.int16)
+
+    def close(self):
+        pass
+
+
+def test_the_microphone_line_callback_reaches_the_silence_watch(monkeypatch):
+    monkeypatch.setattr(voice_parts, "Microphone", SilentMicrophone)
+    lines = []
+    notes = []
+
+    microphone = voice_parts._microphone("Example Buds", notes.append, lines.append)
+    list(microphone.frames())
+
+    assert lines == [
+        "Your microphone sends only silence. If it is a headset, check that the earbud with "
+        "the microphone is in your ear and not muted."
+    ]
+    assert notes == []

@@ -90,7 +90,8 @@ class VoiceParts(Protocol):
 
 # Gets the settings, then the function for lines about fetched models, then the two for the
 # listening state, then the one for the text that was heard so far, then the one for the
-# loudness of the microphone.
+# loudness of the microphone, then the one for a line about a microphone that sends only
+# silence.
 BuildVoiceParts = Callable[
     [
         Config,
@@ -99,6 +100,7 @@ BuildVoiceParts = Callable[
         Callable[[], None],
         Callable[[str], None],
         Callable[[float], None],
+        Callable[[str], None],
     ],
     VoiceParts,
 ]
@@ -117,6 +119,7 @@ def start_headset(config: Config, config_path: Path, window: HeadsetWindow) -> "
         on_utterance_ended: Callable[[], None],
         on_heard_so_far: Callable[[str], None],
         on_sound_level: Callable[[float], None],
+        on_microphone_line: Callable[[str], None],
     ) -> VoiceParts:
         from jarvia.voice.voice_parts import build_voice_parts
 
@@ -127,6 +130,7 @@ def start_headset(config: Config, config_path: Path, window: HeadsetWindow) -> "
             on_utterance_ended=on_utterance_ended,
             on_heard_so_far=on_heard_so_far,
             on_sound_level=on_sound_level,
+            on_microphone_line=on_microphone_line,
         )
 
     def report_settings_problem(problem: str) -> None:
@@ -291,6 +295,8 @@ class Headset:
                 self._utterance_ended,
                 self._heard_so_far,
                 self._window.report_sound_level,
+                # Spoken from the thread of the microphone, which sends no sound at that moment.
+                self.say,
             )
         except Exception as error:
             # Any problem of the voice leaves Jarvia with text, which still works.
