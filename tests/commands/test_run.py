@@ -1,7 +1,9 @@
 import contextlib
 import io
+import os
 import subprocess
 import sys
+import time
 from datetime import datetime
 
 import pytest
@@ -228,6 +230,26 @@ def test_run_gives_the_window_the_board_and_the_threads(config_path, tmp_path, d
     alpha_lines = desk.thread_lines("session alpha")
     assert len(alpha_lines) == 30
     assert alpha_lines[-1].text == "Step 34."
+
+    desk.delete_thread("session alpha")
+
+    assert [thread.title for thread in desk.thread_list()] == ["mail"]
+
+
+def test_run_gives_the_window_the_screenshots_folder_and_removes_old_pictures(
+    config_path, tmp_path, desk
+):
+    screenshots_folder = tmp_path / ".jarvia" / "screenshots"
+    screenshots_folder.mkdir(parents=True)
+    old_picture = screenshots_folder / "old.png"
+    old_picture.write_bytes(b"")
+    eight_days_ago = time.time() - 8 * 24 * 60 * 60
+    os.utime(old_picture, (eight_days_ago, eight_days_ago))
+
+    assert main(["run"], lambda config: FakeBrain([])) == 0
+
+    assert desk.screenshots_folder == screenshots_folder
+    assert not old_picture.exists()
 
 
 def test_current_thread_list_returns_nothing_when_the_folder_cannot_be_read(

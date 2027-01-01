@@ -118,9 +118,12 @@ class FakeDesk:
         session_cards,
         thread_list,
         thread_lines,
+        delete_thread,
         connection,
+        screenshots_folder,
     ):
         self.names_and_folders.append((name, helper_folder))
+        self.screenshots_folder = screenshots_folder
         self.connection = connection
         if self.connected_before_the_conversation is not None:
             connection.connect(self.connected_before_the_conversation)
@@ -128,6 +131,7 @@ class FakeDesk:
         self.session_cards = session_cards
         self.thread_list = thread_list
         self.thread_lines = thread_lines
+        self.delete_thread = delete_thread
         self.start_notes.append(start_note)
         window = FakeDeskWindow(self.utterances)
         self.windows.append(window)

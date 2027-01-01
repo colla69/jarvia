@@ -15,6 +15,7 @@ from jarvia.commands._conversation import (
     current_thread_lines,
     current_thread_list,
     current_waiting_lines,
+    delete_helper_thread,
     ready_start,
 )
 from jarvia.commands._dependencies import Dependencies
@@ -26,6 +27,7 @@ from jarvia.helper import helper_folder
 from jarvia.notices import INBOX_FOLDER_NAME
 from jarvia.phrases import varied
 from jarvia.ports import Listener, Speaker
+from jarvia.refusal_log import STATE_FOLDER_NAME
 from jarvia.settings.character import CharacterConfig
 from jarvia.settings.update import UpdateConfig
 from jarvia.settings.voice import VoiceConfig
@@ -60,10 +62,18 @@ def register(subcommands: argparse._SubParsersAction) -> None:
 def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
     # Qt loads only here, so `chat` still works on a machine where Qt cannot load.
     from jarvia.desk.app import run_desk, show_running_jarvia, show_start_error
+    from jarvia.desk.screenshots import SCREENSHOTS_FOLDER_NAME, remove_old_screenshots
 
     if show_running_jarvia():
         print(ALREADY_RUNNING_LINE)
         return EXIT_OK
+
+    screenshots_folder = helper_folder() / STATE_FOLDER_NAME / SCREENSHOTS_FOLDER_NAME
+    try:
+        remove_old_screenshots(screenshots_folder)
+    except OSError:
+        # Old pictures only take space, and Jarvia must start.
+        logger.exception("old_screenshots_not_removed")
 
     try:
         start = ready_start(arguments.config)
@@ -103,7 +113,9 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         session_cards=current_session_cards,
         thread_list=current_thread_list,
         thread_lines=current_thread_lines,
+        delete_thread=delete_helper_thread,
         connection=connection,
+        screenshots_folder=screenshots_folder,
     )
 
 
