@@ -40,10 +40,21 @@ def test_run_tells_the_update_watcher_when_the_owner_speaks(config_path, desk, m
     monkeypatch.setattr("jarvia.commands.run.updating_by_itself", recording_updates)
     desk.utterances = ["How is the build?"]
 
-    assert main(["run"], lambda config: FakeBrain([["It is done."]])) == 0
+    assert main(["run"], lambda config, _: FakeBrain([["It is done."]])) == 0
 
     assert events[:3] == ["answered", "spoke", "answered"]
     assert [type(activity) for activity in watched_activities] == [RecordingActivity]
+
+
+def test_run_continues_the_last_helper_session(config_path, tmp_path, desk):
+    received_session_files = []
+
+    def create_brain(config, session_file):
+        received_session_files.append(session_file)
+        return FakeBrain([])
+
+    assert main(["run"], create_brain) == 0
+    assert received_session_files == [tmp_path / ".jarvia" / "helper-session"]
 
 
 def test_chat_and_run_hold_the_same_conversation(config_path, tmp_path, monkeypatch, desk):
@@ -64,8 +75,8 @@ def test_chat_and_run_hold_the_same_conversation(config_path, tmp_path, monkeypa
     )
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
 
-    assert main(["chat"], lambda config: FakeBrain([])) == 0
-    assert main(["run"], lambda config: FakeBrain([])) == 0
+    assert main(["chat"], lambda config, _: FakeBrain([])) == 0
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
 
     chat_conversation, run_conversation = conversations
     chat_acknowledgement = chat_conversation.pop("acknowledgement")
@@ -81,7 +92,7 @@ def test_run_answers_in_the_window_and_closes_the_brain(config_path, tmp_path, d
     desk.utterances = ["How is the build?"]
     brain = FakeBrain([["It is done. Tests", " pass."]])
 
-    assert main(["run"], lambda config: brain) == 0
+    assert main(["run"], lambda config, _: brain) == 0
 
     back_line, *answer = desk.windows[0].spoken
     assert back_line in BACK_LINES
@@ -95,7 +106,7 @@ def test_a_line_while_connected_goes_to_the_session_through_the_brain(config_pat
     desk.utterances = ["Run the tests."]
     brain = FakeBrain([["Sent."]])
 
-    assert main(["run"], lambda config: brain) == 0
+    assert main(["run"], lambda config, _: brain) == 0
 
     assert brain.questions == ["[to session alpha] Run the tests."]
 
@@ -108,7 +119,7 @@ def test_while_connected_going_back_ends_the_connection_and_a_task_reaches_the_s
     router.routes = [Route("session"), Route("back")]
     brain = FakeBrain([["Sent."]])
 
-    assert main(["run"], lambda config: brain) == 0
+    assert main(["run"], lambda config, _: brain) == 0
 
     assert brain.questions == ["[to session alpha] run the tests again"]
     assert desk.connection.connected_to is None
@@ -122,7 +133,7 @@ def test_with_the_router_off_no_router_starts(config_path, desk, router):
     desk.utterances = ["go back to Jarvia"]
     brain = FakeBrain([["Sent."]])
 
-    assert main(["run"], lambda config: brain) == 0
+    assert main(["run"], lambda config, _: brain) == 0
 
     assert brain.questions == ["[to session alpha] go back to Jarvia"]
     assert not router.is_started
@@ -140,7 +151,7 @@ def test_a_router_that_cannot_start_leaves_a_note_and_the_conversation_goes_on(
     desk.utterances = ["go back to Jarvia"]
     brain = FakeBrain([["Sent."]])
 
-    assert main(["run"], lambda config: brain) == 0
+    assert main(["run"], lambda config, _: brain) == 0
 
     assert desk.windows[0].notes == [ROUTER_UNAVAILABLE_NOTE]
     assert brain.questions == ["[to session alpha] go back to Jarvia"]
@@ -150,7 +161,7 @@ def test_chat_has_no_connection(config_path, monkeypatch, router):
     monkeypatch.setattr("sys.stdin", io.StringIO("Run the tests.\n"))
     brain = FakeBrain([["Done."]])
 
-    assert main(["chat"], lambda config: brain) == 0
+    assert main(["chat"], lambda config, _: brain) == 0
 
     assert brain.questions == ["Run the tests."]
     # The router only picks the thread: without a connection, there is no route to ask.
@@ -164,7 +175,7 @@ def test_the_talk_of_chat_is_filed_in_the_thread_that_the_router_picks(
     router.thread_titles = ["mail", "mail"]
     brain = FakeBrain([["Ada writes."], ["Sent."]])
 
-    assert main(["chat"], lambda config: brain) == 0
+    assert main(["chat"], lambda config, _: brain) == 0
 
     assert brain.questions[0] == "Read me the mail."
     assert brain.questions[1].startswith("[thread: mail]\n")
@@ -182,7 +193,7 @@ def test_with_the_router_off_all_talk_is_in_general(config_path, tmp_path, monke
     monkeypatch.setattr("sys.stdin", io.StringIO("Read me the mail.\n"))
     brain = FakeBrain([["Ada writes."]])
 
-    assert main(["chat"], lambda config: brain) == 0
+    assert main(["chat"], lambda config, _: brain) == 0
 
     assert brain.questions == ["Read me the mail."]
     assert [line.text for line in lines_of(tmp_path / "threads", "general", 10)] == [
@@ -199,7 +210,7 @@ def test_a_line_for_the_connected_session_is_filed_in_its_thread(
     desk.utterances = ["Run the tests."]
     brain = FakeBrain([["Sent."]])
 
-    assert main(["run"], lambda config: brain) == 0
+    assert main(["run"], lambda config, _: brain) == 0
 
     assert brain.questions == ["[to session alpha] Run the tests."]
     assert [line.text for line in lines_of(tmp_path / "threads", "session alpha", 10)] == [
@@ -210,7 +221,7 @@ def test_a_line_for_the_connected_session_is_filed_in_its_thread(
 
 
 def test_run_gives_the_window_the_board_and_the_threads(config_path, tmp_path, desk):
-    assert main(["run"], lambda config: FakeBrain([])) == 0
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
     set_card(tmp_path / "board", "alpha", CardState.ASKS, "Delete the old copies?")
     threads_folder = tmp_path / THREADS_FOLDER_NAME
     add_line(threads_folder, "mail", LineAuthor.NOTICE, "Two new mails.", datetime(2030, 5, 1, 9))
@@ -233,7 +244,7 @@ def test_run_gives_the_window_the_board_and_the_threads(config_path, tmp_path, d
 def test_current_thread_list_returns_nothing_when_the_folder_cannot_be_read(
     config_path, desk, monkeypatch
 ):
-    assert main(["run"], lambda config: FakeBrain([])) == 0
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
 
     def unreadable_threads(*arguments):
         raise PermissionError("not allowed")
@@ -246,7 +257,7 @@ def test_current_thread_list_returns_nothing_when_the_folder_cannot_be_read(
 
 
 def test_an_unreadable_board_gives_the_window_no_cards(config_path, desk, monkeypatch):
-    assert main(["run"], lambda config: FakeBrain([])) == 0
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
 
     def unreadable_board(folder):
         raise PermissionError("not allowed")
@@ -259,7 +270,7 @@ def test_an_unreadable_board_gives_the_window_no_cards(config_path, desk, monkey
 def test_run_reports_a_failing_brain_to_the_window(config_path, desk):
     desk.utterances = ["How is the build?"]
 
-    assert main(["run"], lambda config: FakeBrain([[RuntimeError("the brain died")]])) == 0
+    assert main(["run"], lambda config, _: FakeBrain([[RuntimeError("the brain died")]])) == 0
 
     window = desk.windows[0]
     assert window.brain_failures == 1
@@ -271,7 +282,7 @@ def test_run_reports_a_failing_brain_to_the_window(config_path, desk):
 def test_run_with_a_wrong_config_shows_the_error_and_fails(config_path, desk):
     config_path.write_text("[brain\n")
 
-    def create_brain(config):
+    def create_brain(config, session_file):
         pytest.fail("the brain was created with a wrong config")
 
     assert main(["run"], create_brain) == 2
@@ -284,7 +295,7 @@ def test_run_with_a_wrong_config_shows_the_error_and_fails(config_path, desk):
 def test_a_second_run_shows_the_first_window_and_succeeds(config_path, desk, capsys):
     desk.another_jarvia_runs = True
 
-    def create_brain(config):
+    def create_brain(config, session_file):
         pytest.fail("a second Jarvia started a brain")
 
     assert main(["run"], create_brain) == 0
@@ -295,7 +306,7 @@ def test_a_second_run_shows_the_first_window_and_succeeds(config_path, desk, cap
 
 
 def test_run_starts_when_no_other_jarvia_runs(config_path, desk, capsys):
-    assert main(["run"], lambda config: FakeBrain([])) == 0
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
 
     assert "already running" not in capsys.readouterr().out
     assert len(desk.windows) == 1
@@ -305,7 +316,7 @@ def test_run_starts_when_no_other_jarvia_runs(config_path, desk, capsys):
 def test_run_says_in_the_window_that_the_settings_are_in_the_old_place(
     config_path, old_config_path, desk
 ):
-    assert main(["run"], lambda config: FakeBrain([])) == 0
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
 
     assert desk.start_notes == [
         f"Your settings are still in {old_config_path}. Move them to {config_path}; "
@@ -357,7 +368,7 @@ def test_with_the_voice_on_run_hears_through_the_headset(config_path, desk, monk
     monkeypatch.setattr("jarvia.desk.headset.start_headset", fake_start_headset)
     desk.utterances = ["How is the build?"]
 
-    assert main(["run"], lambda config: FakeBrain([["It is done."]])) == 0
+    assert main(["run"], lambda config, _: FakeBrain([["It is done."]])) == 0
 
     assert headset_windows == desk.windows
     assert watched_paths == [config_path]
@@ -371,7 +382,7 @@ def test_with_the_voice_on_run_hears_through_the_headset(config_path, desk, monk
 def test_with_the_voice_off_run_says_once_that_it_is_back(config_path, desk):
     config_path.write_text("[brain]\n[voice]\nenabled = false\n")
 
-    assert main(["run"], lambda config: FakeBrain([])) == 0
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
 
     back_lines_spoken = [line for line in desk.windows[0].spoken if line in BACK_LINES]
     assert len(back_lines_spoken) == 1
@@ -380,7 +391,7 @@ def test_with_the_voice_off_run_says_once_that_it_is_back(config_path, desk):
 def test_run_asks_for_the_session_list_while_the_window_is_visible(
     config_path, desk, session_list_refreshes
 ):
-    assert main(["run"], lambda config: FakeBrain([])) == 0
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
 
     (refresh,) = session_list_refreshes
     assert refresh.every_seconds == 5 * 60
@@ -395,7 +406,7 @@ def test_with_helper_every_minutes_0_jarvia_never_asks_for_the_session_list(
 ):
     config_path.write_text("[sessions]\nhelper_every_minutes = 0\n")
 
-    assert main(["run"], lambda config: FakeBrain([])) == 0
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
 
     assert session_list_refreshes == []
 
@@ -415,7 +426,7 @@ def test_run_puts_the_sessions_of_this_machine_on_the_board(
 
     monkeypatch.setattr("jarvia.commands._conversation.read_local_sessions", read_local_sessions)
 
-    assert main(["run"], lambda config: FakeBrain([])) == 0
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
 
     assert reads[0] == "my-claude"
     assert [card.session_name for card in desk.session_cards()] == ["alpha"]
@@ -429,6 +440,6 @@ def test_with_local_every_seconds_0_jarvia_never_reads_this_machine(config_path,
         lambda *args, **kwargs: reads.append(args),
     )
 
-    assert main(["run"], lambda config: FakeBrain([])) == 0
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
 
     assert reads == []

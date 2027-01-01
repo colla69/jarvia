@@ -39,6 +39,10 @@ With your line, the helper gets the last 8 lines of its thread, such as:
 Answer her that Friday works.
 ```
 
+After a restart of `jarvia run`, the helper continues its last Claude Code session, so it
+still knows what was said before, in all threads. `jarvia chat` starts a new session each time.
+See [the desk](desk.md).
+
 For a thread without lines, it gets your line alone. It can read more with `jarvia thread show`,
 and it never reads a thread aloud unless you ask. When the status question is "what is going
 on?", it also reads `jarvia thread list` and answers by context.
@@ -78,6 +82,9 @@ jarvia thread show mail --lines 20
    the second line goes to `general` or a new topic.
 7. Set `enabled = false` under `[router]` and restart `jarvia chat`. Say anything.
    `jarvia thread show general` holds your line and the answer.
+8. In `jarvia run`, type "remember the word blorptangle". Quit Jarvia from the tray menu and run
+   `jarvia run` again. Type "which word did I ask you to remember?". Jarvia answers
+   `blorptangle`.
 
 ## What it cannot do
 
@@ -90,3 +97,7 @@ jarvia thread show mail --lines 20
   session is on the board.
 - It does not choose a topic thread for a notice by itself.
 - A line holds at most 500 characters.
+- An answer that was under way at a restart of `jarvia run` is not finished by itself, and the
+  background jobs of the helper end with the restart.
+- `jarvia chat` does not continue the last talk; it starts anew. The chat in the window starts
+  empty after a restart.

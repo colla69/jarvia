@@ -51,8 +51,13 @@ class ClaudeBrain:
         extra_args: Sequence[str] = (),
         *,
         system_prompt: str | None = None,
+        session_file: Path | None = None,
     ):
+        """With a `session_file`, each child continues the session that the file names."""
         self._folder = folder
+        self._session_file = session_file
+        # True while a resumed child has not yet ended a turn, so its session may be gone.
+        self._resume_is_unconfirmed = False
         self._command = command
         self._extra_args = tuple(extra_args)
         self._system_prompt = character_prompt() if system_prompt is None else system_prompt
@@ -68,6 +73,20 @@ class ClaudeBrain:
         self.close()
 
     def ask(self, text: str) -> Iterator[str]:
+        any_piece_yielded = False
+        try:
+            for piece in self._ask_once(text):
+                any_piece_yielded = True
+                yield piece
+        except BrainUnavailable:
+            if any_piece_yielded or not self._resumed_child_exited_at_start():
+                raise
+            # Claude Code may have deleted the saved session, so a new one answers instead.
+            logger.warning("helper_session_not_resumed")
+            self._forget_session()
+            yield from self._ask_once(text)
+
+    def _ask_once(self, text: str) -> Iterator[str]:
         if self._child is not None and self._output.has_ended():
             logger.warning("claude_exited_between_questions: %s", self._exit_error())
         if self._child is None:
@@ -89,13 +108,17 @@ class ClaudeBrain:
         self._end_child()
         self._child_stderr.close()
 
+    def _resumed_child_exited_at_start(self) -> bool:
+        return self._child is None and self._resume_is_unconfirmed
+
     def _start_child(self) -> None:
+        session_id = self._saved_session_id()
         # A file, not a pipe: nobody reads stderr during a turn, and a full pipe would block
         # the child. It stays open as long as the child runs, so no `with` can hold it.
         stderr_file = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")  # noqa: SIM115
         try:
             self._child = subprocess.Popen(
-                self._command_line(),
+                self._command_line(session_id),
                 cwd=self._folder,
                 env=_child_environment(),
                 stdin=subprocess.PIPE,
@@ -109,10 +132,12 @@ class ClaudeBrain:
             stderr_file.close()
             raise BrainUnavailable(f"Could not start {self._command}: {error}") from error
         self._child_stderr = stderr_file
+        self._resume_is_unconfirmed = session_id is not None
         self._output = _OutputReader(self._child.stdout, self._notices, self._command)
         self._output.start()
 
-    def _command_line(self) -> list[str]:
+    def _command_line(self, session_id: str | None) -> list[str]:
+        resume_arguments = [] if session_id is None else ["--resume", session_id]
         return [
             self._command,
             "-p",
@@ -125,7 +150,39 @@ class ClaudeBrain:
             "--append-system-prompt",
             self._system_prompt,
             *self._extra_args,
+            *resume_arguments,
         ]
+
+    def _saved_session_id(self) -> str | None:
+        """The id in the session file, or None when there is no valid one."""
+        if self._session_file is None:
+            return None
+        try:
+            return str(uuid.UUID(self._session_file.read_text(encoding="utf-8").strip()))
+        except (OSError, UnicodeDecodeError, ValueError):
+            return None
+
+    def _save_session(self, result_message: dict) -> None:
+        session_id = result_message.get("session_id")
+        if self._session_file is None or not isinstance(session_id, str):
+            return
+        temporary_file = self._session_file.with_name(self._session_file.name + ".new")
+        try:
+            self._session_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            temporary_file.write_text(session_id, encoding="utf-8")
+            # A crash during the write leaves the old file whole.
+            os.replace(temporary_file, self._session_file)
+        except OSError as error:
+            logger.warning("helper_session_not_saved: %s", error)
+
+    def _forget_session(self) -> None:
+        self._resume_is_unconfirmed = False
+        if self._session_file is None:
+            return
+        try:
+            self._session_file.unlink(missing_ok=True)
+        except OSError as error:
+            logger.warning("helper_session_not_forgotten: %s", error)
 
     def _send_question(self, text: str, question_id: str) -> None:
         user_message = {
@@ -152,7 +209,9 @@ class ClaudeBrain:
                 case _AnswerPiece() if question_id in arrival.question_ids:
                     yield arrival.text
                 case _TurnEnd() if _ends_turn_of(question_id, arrival.result_message):
+                    self._resume_is_unconfirmed = False
                     _raise_for_error(arrival.result_message)
+                    self._save_session(arrival.result_message)
                     return
                 case BrainUnavailable():
                     raise arrival
