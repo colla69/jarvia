@@ -12,6 +12,8 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 from jarvia.desk.single_instance import ShowRequests, ask_running_jarvia_to_show, instance_name
 from jarvia.desk.tray import DeskTray
 from jarvia.desk.window import ConversationWindow
+from jarvia.notice_history import PastNotice
+from jarvia.session_board import Card
 
 EXIT_OK = 0
 # An answer that is under way when the owner quits gets this long to end.
@@ -30,17 +32,26 @@ def run_desk(
     start_note: str | None = None,
     on_ready: Callable[[], None] = lambda: None,
     waiting_lines: Callable[[], list[str]] | None = None,
+    session_cards: Callable[[], list[Card]] | None = None,
+    past_notices: Callable[[], list[PastNotice]] | None = None,
 ) -> int:
     """Run `converse` in a worker thread, with the window as its listener and speaker.
 
     The window shows `start_note` from the beginning, and the lines of `waiting_lines` above
-    the input line. `on_ready` is called once, when the tray icon or the window is up. Return
-    when the owner chooses Quit, after the conversation has ended.
+    the input line. It shows the cards of `session_cards` on the left, and the notices of
+    `past_notices` on the right. `on_ready` is called once, when the tray icon or the window is
+    up. Return when the owner chooses Quit, after the conversation has ended.
     """
     application = _application()
     application.setQuitOnLastWindowClosed(False)
     has_tray = QSystemTrayIcon.isSystemTrayAvailable()
-    window = ConversationWindow(name, closing_quits=not has_tray, waiting_lines=waiting_lines)
+    window = ConversationWindow(
+        name,
+        closing_quits=not has_tray,
+        waiting_lines=waiting_lines,
+        session_cards=session_cards,
+        past_notices=past_notices,
+    )
     window.quit_requested.connect(application.quit)
     tray = _tray(name, window, helper_folder, application) if has_tray else None
     notes = [note for note in (start_note, None if has_tray else NO_TRAY_NOTE) if note]

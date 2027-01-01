@@ -12,6 +12,7 @@ from PySide6.QtTest import QTest  # noqa: E402
 from jarvia.desk.orb import OrbWidget  # noqa: E402
 from jarvia.desk.state import DeskState  # noqa: E402
 from jarvia.desk.window import ConversationWindow  # noqa: E402
+from jarvia.session_board import Card, CardState  # noqa: E402
 
 WAIT_SECONDS = 2
 
@@ -434,3 +435,83 @@ def test_the_orb_moves_only_while_visible_and_in_a_moving_state(window):
 
     window.hide()
     assert not orb.is_moving
+
+
+def window_with_columns(board_cards):
+    return ConversationWindow(
+        "Friday", session_cards=lambda: list(board_cards), past_notices=lambda: []
+    )
+
+
+def test_a_click_on_yes_answers_the_session_in_the_conversation(application):
+    board_cards = [
+        Card("beta", CardState.WORKING, "", time.time()),
+        Card("alpha", CardState.ASKS, "Delete the old copies?", time.time()),
+    ]
+    window = window_with_columns(board_cards)
+    window.show()
+
+    yes_button = window.happened_column.answer_button("yes")
+    QTest.mouseClick(yes_button, Qt.MouseButton.LeftButton)
+
+    assert window.next_utterance() == "Answer for alpha: yes"
+    window.deleteLater()
+
+
+def test_without_providers_the_columns_are_hidden(window):
+    window.show()
+
+    assert not window.shows_columns
+
+
+def test_with_providers_the_columns_show(application):
+    window = window_with_columns([])
+    window.show()
+
+    assert window.shows_columns
+    assert window.session_cards_column.shows_empty_line
+    window.deleteLater()
+
+
+def test_a_narrow_window_hides_the_columns(application):
+    window = window_with_columns([])
+    window.show()
+
+    window.resize(700, 640)
+
+    wait_until(lambda: not window.shows_columns)
+    window.deleteLater()
+
+
+def test_the_columns_read_the_board_again_while_the_window_is_visible(application):
+    board_cards = []
+    window = window_with_columns(board_cards)
+    window.show()
+
+    board_cards.append(Card("alpha", CardState.IDLE, "", time.time()))
+
+    # The window reads the board every 2 seconds.
+    deadline = time.monotonic() + 3
+    while window.session_cards_column.shown_card_names != ["alpha"]:
+        assert time.monotonic() < deadline, "the window did not read the board again"
+        QtWidgets.QApplication.processEvents()
+        time.sleep(0.05)
+    window.deleteLater()
+
+
+def test_a_hidden_window_does_not_read_the_board(application):
+    reads = []
+    window = ConversationWindow(
+        "Friday", session_cards=lambda: reads.append(1) or [], past_notices=lambda: []
+    )
+    window.show()
+    window.hide()
+    reads.clear()
+
+    deadline = time.monotonic() + 2.5
+    while time.monotonic() < deadline:
+        QtWidgets.QApplication.processEvents()
+        time.sleep(0.05)
+
+    assert reads == []
+    window.deleteLater()
