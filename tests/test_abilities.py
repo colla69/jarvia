@@ -6,6 +6,7 @@ import pytest
 
 from jarvia import __version__
 from jarvia.abilities import commands_in_skill, plugin_folder
+from jarvia.claude_brain import NOT_FOR_SPEECH
 from jarvia.command_rules import Answer, Rules
 from jarvia.guard import judge
 from jarvia.helper import ensure_helper_folder
@@ -149,6 +150,12 @@ def test_the_survey_ends_with_the_optional_features():
         "\"I can also read your mail and read books to you; say 'set up mail' or "
         "'set up the library' when you want that.\""
     ) in first_start.strip().splitlines()[-1]
+
+
+def test_the_sessions_skill_holds_the_mark_that_the_brain_knows():
+    sessions_skill = (plugin_folder() / "skills" / "sessions" / "SKILL.md").read_text()
+
+    assert NOT_FOR_SPEECH in sessions_skill
 
 
 def commands_of_the_linux_pack():

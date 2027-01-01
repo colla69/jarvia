@@ -1,6 +1,6 @@
 ---
 name: sessions
-description: Names the running Claude Code sessions, sends them messages, and opens and stops sessions in the owner's projects. Use when the owner asks what is running or which sessions exist, wants to tell or ask a session something, or wants to open or stop a session, or wants to be connected to a session or go back. Also use for each line that starts with `[to session NAME]`.
+description: Names the running Claude Code sessions, sends them messages, and opens and stops sessions in the owner's projects. Use when the owner asks what is running or which sessions exist, wants to tell or ask a session something, or wants to open or stop a session, or wants to be connected to a session or go back. Also use for each line that starts with `[to session NAME]`. Also use for a message from a session whose first line starts with `The owner types to you from the session`.
 ---
 
 # Sessions
@@ -32,6 +32,18 @@ jarvia board seen "NAME1" "NAME2"
 
 6. If the message is a job or a question, run `jarvia board set "NAME" working`, with the session's name in place of NAME.
 7. Say that the message is sent.
+
+## When a message from a session starts with `The owner types to you from the session NAME instead of speaking.`
+
+The owner sits at the session NAME and types to you there. The message holds the owner's line in quotes, after `The owner's line is:`.
+
+1. Do not run `jarvia wait end`, and do not change the board for this message. It is not a reply.
+2. Do what the line in quotes asks, as you would for a line that the owner speaks.
+3. If the guard asks for a yes, do not ask aloud and do not make the call again. A yes counts only when the owner says it to Jarvia. Write in your answer what you wanted to do, and that the owner must ask Jarvia for it by voice.
+4. Send your answer to the session NAME with the `SendMessage` tool. Write it as you would say it, in one or two sentences.
+5. End your turn with this line, and write nothing after it, so that Jarvia says nothing aloud:
+
+   [not for speech]
 
 ## When a reply from a session arrives
 

@@ -189,6 +189,15 @@ def test_a_background_turn_without_text_gives_no_notice(brain, monkeypatch):
     assert brain.next_notice(0.01) is None
 
 
+def test_a_background_turn_marked_not_for_speech_gives_no_notice(brain, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_SCENARIO", "answer_before_a_background_turn_not_for_speech")
+    list(brain.ask("One?"))
+    # The second answer comes after the marked turn, so that turn has been read by then.
+    list(brain.ask("Two?"))
+
+    assert brain.next_notice(0.01) is None
+
+
 def test_there_is_no_notice_before_the_first_question(brain, report_path):
     assert brain.next_notice(0.01) is None
     assert not report_path.exists()
