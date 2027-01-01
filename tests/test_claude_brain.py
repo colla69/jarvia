@@ -317,3 +317,91 @@ def test_the_context_manager_closes_the_child(tmp_path, fake_claude):
 
 def test_close_without_a_child_does_nothing(tmp_path, fake_claude):
     ClaudeBrain(tmp_path, command=fake_claude).close()
+
+
+SAVED_SESSION_ID = "11111111-1111-4111-8111-111111111111"
+NEW_SESSION_ID = "00000000-0000-4000-8000-000000000001"
+
+
+def test_saves_the_session_id_after_an_answer(tmp_path, report_path, fake_claude):
+    session_file = tmp_path / "state" / "helper-session"
+
+    with ClaudeBrain(tmp_path, fake_claude, session_file=session_file) as brain:
+        list(brain.ask("Hi"))
+
+    assert session_file.read_text() == NEW_SESSION_ID
+
+
+def test_a_new_brain_resumes_the_saved_session(tmp_path, report_path, fake_claude):
+    session_file = tmp_path / "helper-session"
+    session_file.write_text(SAVED_SESSION_ID + "\n")
+
+    with ClaudeBrain(tmp_path, fake_claude, session_file=session_file) as brain:
+        assert list(brain.ask("Hi")) == ["It is ", "done."]
+
+    [start] = read_starts(report_path)
+    assert start["arguments"][-2:] == ["--resume", SAVED_SESSION_ID]
+    assert session_file.read_text() == SAVED_SESSION_ID
+
+
+def test_starts_a_new_session_without_a_session_file(brain, report_path):
+    list(brain.ask("Hi"))
+
+    [start] = read_starts(report_path)
+    assert "--resume" not in start["arguments"]
+
+
+def test_ignores_a_session_file_that_holds_no_uuid(tmp_path, report_path, fake_claude):
+    session_file = tmp_path / "helper-session"
+    session_file.write_text("--dangerously-skip-permissions")
+
+    with ClaudeBrain(tmp_path, fake_claude, session_file=session_file) as brain:
+        assert list(brain.ask("Hi")) == ["It is ", "done."]
+
+    [start] = read_starts(report_path)
+    assert "--resume" not in start["arguments"]
+
+
+def test_asks_again_in_a_new_session_when_the_saved_one_is_gone(
+    tmp_path, report_path, fake_claude, monkeypatch, caplog
+):
+    monkeypatch.setenv("FAKE_CLAUDE_EXITS_AT_START", "when_resumed")
+    session_file = tmp_path / "helper-session"
+    session_file.write_text(SAVED_SESSION_ID)
+
+    with ClaudeBrain(tmp_path, fake_claude, session_file=session_file) as brain:
+        assert list(brain.ask("Hi")) == ["It is ", "done."]
+
+    first_start, second_start = read_starts(report_path)
+    assert first_start["arguments"][-2:] == ["--resume", SAVED_SESSION_ID]
+    assert "--resume" not in second_start["arguments"]
+    assert [message["message"]["content"] for message in read_user_messages(report_path)] == ["Hi"]
+    assert "helper_session_not_resumed" in caplog.text
+    assert session_file.read_text() == NEW_SESSION_ID
+
+
+def test_a_second_failure_is_reported(tmp_path, report_path, fake_claude, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_EXITS_AT_START", "always")
+    session_file = tmp_path / "helper-session"
+    session_file.write_text(SAVED_SESSION_ID)
+
+    with (
+        ClaudeBrain(tmp_path, fake_claude, session_file=session_file) as brain,
+        pytest.raises(BrainUnavailable, match="has exited"),
+    ):
+        list(brain.ask("Hi"))
+
+    assert len(read_starts(report_path)) == 2
+
+
+def test_an_answer_survives_a_session_file_that_cannot_be_written(
+    tmp_path, report_path, fake_claude, caplog
+):
+    blocking_file = tmp_path / "not-a-folder"
+    blocking_file.write_text("")
+    session_file = blocking_file / "helper-session"
+
+    with ClaudeBrain(tmp_path, fake_claude, session_file=session_file) as brain:
+        assert list(brain.ask("Hi")) == ["It is ", "done."]
+
+    assert "helper_session_not_saved" in caplog.text

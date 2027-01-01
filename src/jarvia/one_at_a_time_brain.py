@@ -13,7 +13,7 @@ class OneAtATimeBrain:
     runs, and never waits.
 
     Example:
-        brain = OneAtATimeBrain(create_brain(config))
+        brain = OneAtATimeBrain(create_brain(config, None))
         if not brain.ask_quietly("Refresh the board."):
             ...  # Try again later: an answer runs.
     """

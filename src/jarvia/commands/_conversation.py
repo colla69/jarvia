@@ -86,7 +86,7 @@ ROUTER_UNAVAILABLE_NOTE = (
 logger = logging.getLogger(__name__)
 
 
-def create_claude_brain(config: Config) -> ClaudeBrain:
+def create_claude_brain(config: Config, session_file: Path | None = None) -> ClaudeBrain:
     brain = config.section(BrainConfig)
     character = config.section(CharacterConfig)
     folder = helper_folder()
@@ -101,6 +101,7 @@ def create_claude_brain(config: Config) -> ClaudeBrain:
             *brain.extra_args,
         ),
         system_prompt=character_prompt(character.name, character.address),
+        session_file=session_file,
     )
 
 
@@ -154,6 +155,7 @@ def converse(
     connection: Connection | None = None,
     on_note: Callable[[str], None] | None = None,
     session_list_wanted: Callable[[], bool] = lambda: True,
+    session_file: Path | None = None,
 ) -> None:
     """The conversation of `chat` and of `run`, with the brain, notices, books and the guard.
 
@@ -167,13 +169,15 @@ def converse(
 
     Jarvia asks the helper for the sessions of every machine right after the start, and then
     again now and then while `session_list_wanted` says yes.
+
+    With a `session_file`, the helper continues the session that the file names.
     """
     folder = helper_folder()
     library_folder = config.section(LibraryConfig).folder
     speaking = threading.Lock() if speaking is None else speaking
     opening = SURVEY_REQUEST if needs_survey(folder) else None
     with (
-        contextlib.closing(create_brain(config)) as created_brain,
+        contextlib.closing(create_brain(config, session_file)) as created_brain,
         reading_books(library_folder, folder, speaker, speaking) as reading,
         _announcing_notices(config, created_brain, reading.speaker, speaking),
         _watching_local_sessions(config, folder / BOARD_FOLDER_NAME),

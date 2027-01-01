@@ -9,6 +9,10 @@ Environment variables steer it:
 - FAKE_CLAUDE_REPORT: a file. Each start adds one JSON line with the arguments, the working
   directory and the environment. Each user message adds one JSON line too.
 - FAKE_CLAUDE_IGNORES_CLOSED_STDIN: when set, the fake keeps running after its stdin closes.
+- FAKE_CLAUDE_EXITS_AT_START: "when_resumed" makes a start with `--resume` fail as if the
+  session were gone. "always" makes every start fail.
+
+Each result names the session: the one after `--resume`, or NEW_SESSION_ID.
 """
 
 import json
@@ -18,11 +22,21 @@ import time
 from pathlib import Path
 
 GATE_TIMEOUT_SECONDS = 5
+NEW_SESSION_ID = "00000000-0000-4000-8000-000000000001"
+# The session that this run of the fake names in its results.
+session_id = NEW_SESSION_ID
 
 
 def main() -> None:
     report({"arguments": sys.argv[1:], "folder": os.getcwd(), "environment": dict(os.environ)})
-    write({"type": "system", "subtype": "init", "session_id": "made-up-session"})
+    resumed_session_id = argument_after("--resume")
+    exits_at_start = os.environ.get("FAKE_CLAUDE_EXITS_AT_START")
+    if exits_at_start == "always" or (exits_at_start == "when_resumed" and resumed_session_id):
+        print(f"No conversation found with session ID: {resumed_session_id}", file=sys.stderr)
+        raise SystemExit(1)
+    global session_id
+    session_id = resumed_session_id or NEW_SESSION_ID
+    write({"type": "system", "subtype": "init", "session_id": session_id})
     for line in sys.stdin:
         user_message = json.loads(line)
         report({"user_message": user_message})
@@ -199,6 +213,7 @@ def write_result(extra_fields: dict) -> None:
             "subtype": "success",
             "is_error": False,
             "result": "The whole answer.",
+            "session_id": session_id,
             **extra_fields,
         }
     )
@@ -214,6 +229,13 @@ def write_failed_run(extra_fields: dict) -> None:
             **extra_fields,
         }
     )
+
+
+def argument_after(flag: str) -> str | None:
+    arguments = sys.argv[1:]
+    if flag not in arguments:
+        return None
+    return arguments[arguments.index(flag) + 1]
 
 
 def write(message: dict) -> None:

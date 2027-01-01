@@ -12,6 +12,12 @@ in the window as Jarvia's line. With the voice on, Jarvia speaks it as soon as t
 ready. With the voice off, or when the mouth cannot speak, the line is only shown. New sound
 settings while Jarvia runs do not bring the line again.
 
+The helper continues its last talk, so you can go on in the middle of a topic. Jarvia keeps the
+id of the helper's Claude Code session in `.jarvia/helper-session` in the helper folder, and
+resumes that session after a restart, an update or a crash of the helper. If Claude Code no longer
+has that session, the helper answers in a new one. `jarvia chat` always starts a new talk, as it
+can run beside `jarvia run`.
+
 ## The tray icon
 
 The icon is a circle with the letter J. Its colour shows the state, and its tooltip names it:
@@ -225,6 +231,9 @@ tray icon and no window.
 23. Take a screenshot to the clipboard, paste it into the input line, type "what do you see?"
     and press Enter. A small preview stands above the input line until Enter, your line reads
     `what do you see? (1 screenshot)`, and Jarvia answers about what the picture shows.
+24. Type "remember the word blorptangle". Choose `Quit` in the menu of the icon, and run
+    `jarvia run` again. Type "which word did I ask you to remember?". Jarvia answers
+    `blorptangle`.
 
 ## What it cannot do
 
@@ -254,6 +263,11 @@ tray icon and no window.
   (`Mute voice`).
 - The tray icon does not show a mute, and there is no spoken command and no key for it.
 - `I am back.` does not say why Jarvia restarted. Jarvia says nothing when it stops.
+- An answer that was under way at a restart is not finished by itself, and the background jobs of
+  the helper end with the restart.
+- After a restart, the whole talk in the window starts empty, even though the helper remembers
+  it.
+- `jarvia chat` does not continue the talk of `jarvia run`; it starts anew each time.
 - The loudness comes from the microphone frames as they are read. While the hearing model works on
   a long utterance, the ring can stand still for a moment and then catch up.
 - `jarvia chat` takes no pictures. The window takes no dropped files, only a pasted picture.

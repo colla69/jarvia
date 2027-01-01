@@ -23,7 +23,7 @@ def test_chat_prints_the_answers_in_order_and_closes_the_brain(config_path, monk
     monkeypatch.setattr("sys.stdin", io.StringIO("How is the build?\nThanks\n"))
     brain = FakeBrain([["It is done. Tests", " pass."], ["You are welcome."]])
 
-    assert main(["chat"], lambda config: brain) == 0
+    assert main(["chat"], lambda config, _: brain) == 0
 
     assert capsys.readouterr().out == "It is done.\nTests pass.\nYou are welcome.\n"
     # The second question also holds the first line and answer of their thread, before `[now]`.
@@ -36,7 +36,7 @@ def test_chat_starts_with_an_empty_board(config_path, tmp_path, monkeypatch):
     set_card(tmp_path / BOARD_FOLDER_NAME, "alpha", CardState.ASKS, "Shall I push?")
     monkeypatch.setattr("sys.stdin", io.StringIO("Thanks\n"))
 
-    assert main(["chat"], lambda config: FakeBrain([["You are welcome."]])) == 0
+    assert main(["chat"], lambda config, _: FakeBrain([["You are welcome."]])) == 0
 
     assert cards(tmp_path / BOARD_FOLDER_NAME) == []
 
@@ -74,7 +74,7 @@ def test_chat_uses_the_chat_screen_only_in_a_terminal(
     monkeypatch.setattr("jarvia.commands.chat.ChatScreen", FakeChatScreen)
     monkeypatch.setattr(FakeChatScreen, "created_with_names", [])
 
-    assert main(["chat"], lambda config: FakeBrain([])) == 0
+    assert main(["chat"], lambda config, _: FakeBrain([])) == 0
 
     assert FakeChatScreen.created_with_names == (["Friday"] if uses_the_screen else [])
 
@@ -102,13 +102,25 @@ def test_chat_hands_the_character_to_the_brain_factory(config_path, tmp_path, mo
     config_path.write_text('[brain]\n[character]\nname = "Ada"\naddress = "captain"\n')
     received_characters = []
 
-    def create_brain(config):
+    def create_brain(config, session_file):
         character = config.section(CharacterConfig)
         received_characters.append((character.name, character.address))
         return FakeBrain([])
 
     assert main(["chat"], create_brain) == 0
     assert received_characters == [("Ada", "captain")]
+
+
+def test_chat_starts_a_new_helper_session(config_path, monkeypatch):
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    received_session_files = []
+
+    def create_brain(config, session_file):
+        received_session_files.append(session_file)
+        return FakeBrain([])
+
+    assert main(["chat"], create_brain) == 0
+    assert received_session_files == [None]
 
 
 def test_chat_gives_the_character_to_the_claude_command(
@@ -150,7 +162,7 @@ def test_chat_acknowledges_a_slow_answer_with_the_address_of_the_owner(
         "[conversation]\nacknowledge_after_seconds = 0.02\n"
     )
 
-    assert main(["chat"], lambda config: WaitingBrain([["It is done."]])) == 0
+    assert main(["chat"], lambda config, _: WaitingBrain([["It is done."]])) == 0
 
     acknowledgement, answer = output.getvalue().splitlines()
     assert acknowledgement in [wording.format(address="captain") for wording in ACKNOWLEDGEMENTS]
@@ -163,7 +175,7 @@ def test_chat_reads_the_config_file_named_on_the_command_line(config_path, tmp_p
     other_path.write_text('[brain]\ncommand = "other"\n')
     received_commands = []
 
-    def create_brain(config):
+    def create_brain(config, session_file):
         received_commands.append(config.section(BrainConfig).command)
         return FakeBrain([])
 
@@ -179,7 +191,7 @@ def test_chat_closes_the_brain_and_succeeds_after_ctrl_c(config_path, monkeypatc
     monkeypatch.setattr("sys.stdin", InterruptedStream())
     brain = FakeBrain([])
 
-    assert main(["chat"], lambda config: brain) == 0
+    assert main(["chat"], lambda config, _: brain) == 0
     assert brain.is_closed
 
 
@@ -218,7 +230,7 @@ def test_chat_speaks_notices_until_it_ends(config_path, monkeypatch, ending):
     end_the_chat_after_these_lines(monkeypatch, ["The build is done."], ending)
     brain = NoticingBrain(["The build is done."])
 
-    assert main(["chat"], lambda config: brain) == 0
+    assert main(["chat"], lambda config, _: brain) == 0
 
     assert brain.is_closed
     assert "announcer" not in [thread.name for thread in threading.enumerate()]
@@ -258,7 +270,7 @@ def test_chat_speaks_the_notices_of_all_sources_and_logs_them(
     notices = ["hello", "The build is done.", "engine: issue 1, Add gears, needs you."]
     end_the_chat_after_these_lines(monkeypatch, notices)
 
-    assert main(["chat"], lambda config: NoticingBrain(["The build is done."])) == 0
+    assert main(["chat"], lambda config, _: NoticingBrain(["The build is done."])) == 0
 
     [watch] = created_watches
     assert watch.settings == (("ada/engine",), ("done",), 45)
@@ -274,7 +286,7 @@ def test_chat_speaks_the_notices_of_all_sources_and_logs_them(
 def test_chat_without_repositories_does_not_watch_github(config_path, monkeypatch, created_watches):
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
 
-    assert main(["chat"], lambda config: FakeBrain([])) == 0
+    assert main(["chat"], lambda config, _: FakeBrain([])) == 0
 
     assert created_watches == []
 
@@ -284,7 +296,7 @@ def test_the_first_chat_starts_the_brain_in_a_new_helper_folder(made_up_home, mo
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     brain = FakeBrain([["A new machine."]])
 
-    def create_brain(config):
+    def create_brain(config, session_file):
         assert (folder / "CLAUDE.md").is_file()
         assert (folder / "config.toml").is_file()
         return brain
@@ -311,7 +323,7 @@ def test_chat_opens_with_the_survey_only_when_the_helper_needs_it(
     monkeypatch.setattr("sys.stdin", io.StringIO("Hello\n"))
     brain = FakeBrain([["One."], ["Two."]])
 
-    assert main(["chat"], lambda config: brain) == 0
+    assert main(["chat"], lambda config, _: brain) == 0
 
     assert brain.questions == expected_questions
 
@@ -319,7 +331,7 @@ def test_chat_opens_with_the_survey_only_when_the_helper_needs_it(
 def test_chat_says_nothing_about_a_helper_folder_that_exists(config_path, monkeypatch, capsys):
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
 
-    assert main(["chat"], lambda config: FakeBrain([])) == 0
+    assert main(["chat"], lambda config, _: FakeBrain([])) == 0
 
     assert capsys.readouterr().err == ""
 
@@ -331,7 +343,7 @@ def test_chat_stops_when_it_cannot_create_the_helper_folder(
     monkeypatch.setenv("JARVIA_HOME", str(folder))
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
 
-    def create_brain(config):
+    def create_brain(config, session_file):
         pytest.fail("the brain was created without its folder")
 
     assert main(["chat"], create_brain) == 2
@@ -344,7 +356,7 @@ def test_chat_stops_when_it_cannot_create_the_helper_folder(
 def test_chat_with_a_wrong_config_shows_an_example(config_path, capsys):
     config_path.write_text("[brain\n")
 
-    def create_brain(config):
+    def create_brain(config, session_file):
         pytest.fail("the brain was created with a wrong config")
 
     assert main(["chat"], create_brain) == 2
@@ -361,7 +373,7 @@ def test_chat_with_a_wrong_config_shows_an_example(config_path, capsys):
 def test_chat_with_a_wrong_helper_folder_names_the_variable(monkeypatch, capsys, options):
     monkeypatch.setenv("JARVIA_HOME", "made-up/helper")
 
-    def create_brain(config):
+    def create_brain(config, session_file):
         pytest.fail("the brain was created without its folder")
 
     assert main(["chat", *options], create_brain) == 2
@@ -378,7 +390,7 @@ def test_chat_says_once_that_the_settings_are_in_the_old_place(
     monkeypatch.setattr("sys.stdin", io.StringIO("Hello\n"))
     received_addresses = []
 
-    def create_brain(config):
+    def create_brain(config, session_file):
         received_addresses.append(config.section(CharacterConfig).address)
         return FakeBrain([["One."]])
 
