@@ -39,9 +39,9 @@ def test_html_in_a_line_shows_as_it_is():
 
 
 def test_html_in_the_words_or_the_address_of_a_link_is_escaped():
-    text = text_with_links('[<b>x</b>](https://example.org/?a=1&b="2")', COLOUR)
+    text = text_with_links("[<b>x</b>](https://example.org/?a=1&b='2')", COLOUR)
 
-    assert text == _link("https://example.org/?a=1&amp;b=&quot;2&quot;", "&lt;b&gt;x&lt;/b&gt;")
+    assert text == _link("https://example.org/?a=1&amp;b=&#x27;2&#x27;", "&lt;b&gt;x&lt;/b&gt;")
 
 
 def test_only_web_addresses_become_links():

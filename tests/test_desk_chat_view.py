@@ -83,11 +83,17 @@ def test_a_note_line_has_no_bubble(view):
 
 
 def test_text_that_looks_like_html_shows_as_it_is(view):
-    view.show_lines([other_line("<b>bold</b>")])
+    view.show_lines([owner_line("<b>mine</b>"), other_line("<b>bold</b>")])
 
-    other_bubble = bubble(view, "chatOtherBubble")
-    assert other_bubble.textFormat() == Qt.TextFormat.PlainText
-    assert other_bubble.text() == "<b>bold</b>"
+    assert bubble(view, "chatOwnerBubble").text() == "<b>mine</b>"
+    # Jarvia's bubble is rich text for its links, so the marks stand there escaped.
+    assert bubble(view, "chatOtherBubble").text() == "&lt;b&gt;bold&lt;/b&gt;"
+
+
+def test_a_bubble_with_links_takes_no_focus(view):
+    view.show_lines([other_line("See https://example.org/42")])
+
+    assert bubble(view, "chatOtherBubble").focusPolicy() == Qt.FocusPolicy.NoFocus
 
 
 def test_the_same_lines_again_keep_the_scroll_place(view):

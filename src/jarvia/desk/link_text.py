@@ -68,9 +68,8 @@ def _without_signs_at_the_end(address: str) -> str:
 
 
 def _anchor(words: str, address: str, link_colour: str) -> str:
-    return (
-        f'<a href="{html.escape(address)}" style="color: {link_colour};">{_escaped(words)}</a>'
-    )
+    escaped_address = html.escape(address)
+    return f'<a href="{escaped_address}" style="color: {link_colour};">{_escaped(words)}</a>'
 
 
 def _escaped(text: str) -> str:

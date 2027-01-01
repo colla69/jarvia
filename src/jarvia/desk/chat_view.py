@@ -170,6 +170,8 @@ def let_links_open(label: QLabel) -> None:
         Qt.TextInteractionFlag.TextSelectableByMouse
         | Qt.TextInteractionFlag.LinksAccessibleByMouse
     )
+    # The flags above give the label focus on a click. The input line must keep it.
+    label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     label.linkActivated.connect(_open_in_browser)
     # Qt hands over an empty address when the mouse leaves the link, which clears the tip.
     label.linkHovered.connect(label.setToolTip)

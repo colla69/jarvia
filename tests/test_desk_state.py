@@ -193,6 +193,6 @@ def test_a_line_to_a_connected_session_names_the_session():
 
 
 def test_a_notification_shows_only_the_words_of_a_link():
-    text = notification_text("engine: [issue 42](https://example.org/42), Add gears, is now on-dev.")
+    text = notification_text("engine: [issue 42](https://example.org/42), Gears, is now on-dev.")
 
-    assert text == "engine: issue 42, Add gears, is now on-dev."
+    assert text == "engine: issue 42, Gears, is now on-dev."
