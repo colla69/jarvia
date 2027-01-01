@@ -14,7 +14,12 @@ such as "Jarvia, connect me to the alpha session". Then:
 - the card gets a teal border,
 - the orb shrinks to half its size,
 - above your words stands `Connected to alpha`, with the button `Back to Jarvia`,
-- Jarvia says `Connected, sir.`, with the address from `[character]`.
+- Jarvia says `Connected to alpha, sir.`, with the address from `[character]`.
+
+Jarvia says the sentence about one and a half seconds after the change. When you click through
+several cards within that time, Jarvia says only where you ended. When you end where the last
+sentence left you, such as after a connect and a quick click back, Jarvia says nothing. The window
+still shows each change at once.
 
 When you ask by voice, the helper runs `jarvia connect "alpha"`. The name must fit exactly one card
 on the board; case, spaces, dashes and underscores do not count. Otherwise Jarvia names the
@@ -85,7 +90,7 @@ A connection does not survive a restart of Jarvia.
 1. Start a Claude Code session and name it `alpha`. Run `jarvia run`, open the window and ask
    "what is running?". The card `alpha` appears on the left.
 2. Click the card. It gets a teal border, the orb shrinks, `Connected to alpha` appears, and
-   Jarvia says `Connected, sir.`
+   Jarvia says `Connected to alpha, sir.`
 3. Type "What are you working on?" and press Enter. `Whole talk` shows
    `You to alpha: What are you working on?`. After a while, Jarvia reads the reply of `alpha`.
 4. Click `Back to Jarvia`. Jarvia says `Back with me, sir.`, and the orb grows again.
@@ -97,11 +102,13 @@ A connection does not survive a restart of Jarvia.
    `You to alpha: run the tests again`.
 9. Say "go back to Jarvia". Jarvia says `Back with me, sir.`, and the orb grows again.
 10. Start a second session named `beta`. Connect to `alpha` and say "now connect me to beta". The
-    teal border moves to `beta`, and Jarvia says `Connected, sir.`
+    teal border moves to `beta`, and Jarvia says `Connected to beta, sir.`
 11. While connected, say "Jarvia, how late is it?". Jarvia answers itself, and you stay
     connected.
 12. Set `enabled = false` under `[router]` and restart Jarvia. Connected, "go back to Jarvia"
     now goes to the session.
+13. Start a third session named `gamma`. Click the cards `alpha`, `beta` and `gamma` within two
+    seconds. Jarvia says one sentence: `Connected to gamma, sir.`
 
 ## What it cannot do
 
