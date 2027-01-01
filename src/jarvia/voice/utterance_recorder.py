@@ -13,11 +13,20 @@ SPEECH_THRESHOLD = 0.5
 SECONDS_BEFORE_START = 0.3
 SHORTEST_SPEECH_SECONDS = 0.3
 LONGEST_UTTERANCE_SECONDS = 60
+# After this much silence the owner has probably finished, so the utterance is heard once
+# more. If they stay silent, that text is ready before the pause ends the utterance.
+SILENCE_BEFORE_THE_LAST_HEARING_SECONDS = 0.3
+NEVER = float("inf")
 
 
 class UtteranceRecorder:
     """`on_utterance_started` and `on_utterance_ended` are called around each utterance, also
     around one that is dropped as too short. The end comes before the utterance is yielded.
+
+    `on_utterance_grew` gets the sound so far while the owner still speaks: every
+    `renew_seconds`, and once shortly after they fall silent. Its last call before an
+    utterance is yielded always holds all the speech of that utterance. It runs in the
+    thread that reads the source, and the sound that comes meanwhile waits in the source.
     """
 
     def __init__(
@@ -26,12 +35,16 @@ class UtteranceRecorder:
         detector: SpeechDetector,
         pause_seconds: float,
         *,
+        renew_seconds: float = NEVER,
+        on_utterance_grew: Callable[[Sound], None] = lambda sound: None,
         on_utterance_started: Callable[[], None] = lambda: None,
         on_utterance_ended: Callable[[], None] = lambda: None,
     ) -> None:
         self._source = source
         self._detector = detector
         self._pause_frames = _frame_count(pause_seconds)
+        self._renew_frames = NEVER if renew_seconds == NEVER else _frame_count(renew_seconds)
+        self._on_utterance_grew = on_utterance_grew
         self._on_utterance_started = on_utterance_started
         self._on_utterance_ended = on_utterance_ended
 
@@ -49,7 +62,11 @@ class UtteranceRecorder:
                 frames_before.clear()
                 self._on_utterance_started()
             utterance.add(frame, is_speech)
-            if utterance.silent_frames_at_end >= self._pause_frames or utterance.is_full():
+            has_ended = utterance.silent_frames_at_end >= self._pause_frames or utterance.is_full()
+            if self._must_be_heard_now(utterance, has_ended):
+                utterance.mark_as_heard()
+                self._on_utterance_grew(utterance.sound())
+            if has_ended:
                 self._on_utterance_ended()
                 if utterance.has_enough_speech():
                     yield utterance.sound()
@@ -57,9 +74,22 @@ class UtteranceRecorder:
                 frames_before.extend(utterance.silence_at_end())
                 utterance = None
         if utterance is not None:
+            if self._must_be_heard_now(utterance, has_ended=True):
+                self._on_utterance_grew(utterance.sound())
             self._on_utterance_ended()
             if utterance.has_enough_speech():
                 yield utterance.sound()
+
+    def _must_be_heard_now(self, utterance: "_Utterance", has_ended: bool) -> bool:
+        if self._renew_frames == NEVER:
+            return False
+        if not utterance.has_speech_not_yet_heard or not utterance.has_enough_speech():
+            return False
+        return (
+            has_ended
+            or utterance.frames_since_heard >= self._renew_frames
+            or utterance.silent_frames_at_end == _LAST_HEARING_FRAMES
+        )
 
 
 class _Utterance:
@@ -69,14 +99,22 @@ class _Utterance:
         self._frames = list(frames_before)
         self._speech_frames = 0
         self.silent_frames_at_end = 0
+        self.frames_since_heard = 0
+        self.has_speech_not_yet_heard = False
 
     def add(self, frame: Sound, is_speech: bool) -> None:
         self._frames.append(frame)
+        self.frames_since_heard += 1
         if is_speech:
             self._speech_frames += 1
             self.silent_frames_at_end = 0
+            self.has_speech_not_yet_heard = True
         else:
             self.silent_frames_at_end += 1
+
+    def mark_as_heard(self) -> None:
+        self.frames_since_heard = 0
+        self.has_speech_not_yet_heard = False
 
     def is_full(self) -> bool:
         return len(self._frames) >= _frame_count(LONGEST_UTTERANCE_SECONDS)
@@ -96,3 +134,6 @@ def _frame_count(seconds: float) -> int:
     # Whole samples first: 0.8 / 0.032 can come out a little above 25 and round up to 26.
     samples = round(seconds * SAMPLE_RATE)
     return -(-samples // FRAME_SAMPLES)
+
+
+_LAST_HEARING_FRAMES = _frame_count(SILENCE_BEFORE_THE_LAST_HEARING_SECONDS)

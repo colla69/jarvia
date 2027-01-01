@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QKeyEvent, QShowEvent
 from PySide6.QtWidgets import QLabel, QLineEdit, QPlainTextEdit, QVBoxLayout, QWidget
 
-from jarvia.desk.state import DeskState, DeskStatus, Transcript, notification_text
+from jarvia.desk.state import OWNER_NAME, DeskState, DeskStatus, Transcript, notification_text
 
 WINDOW_SIZE = (520, 420)
 # The waiting lines change by the minute, so a new look every few seconds is enough.
@@ -44,6 +44,7 @@ class ConversationWindow(QWidget):
     _note_arrived = Signal(str)
     _listening_started = Signal()
     _listening_ended = Signal()
+    _heard_so_far_arrived = Signal(str)
 
     def __init__(
         self,
@@ -59,6 +60,7 @@ class ConversationWindow(QWidget):
         self._status = DeskStatus()
         self._transcript = Transcript(name)
         self._note = ""
+        self._heard_so_far = ""
         self._takes_lines = True
         # None in the queue means the conversation must end.
         self._sent_lines: queue.Queue[str | None] = queue.Queue()
@@ -95,6 +97,7 @@ class ConversationWindow(QWidget):
         self._note_arrived.connect(self.show_note)
         self._listening_started.connect(self._show_listening)
         self._listening_ended.connect(self._show_listening_ended)
+        self._heard_so_far_arrived.connect(self._show_heard_so_far)
 
     @property
     def state(self) -> DeskState:
@@ -152,6 +155,10 @@ class ConversationWindow(QWidget):
         """Can be called from any thread."""
         self._listening_ended.emit()
 
+    def report_heard_so_far(self, text: str) -> None:
+        """Show what the owner has said so far. Can be called from any thread."""
+        self._heard_so_far_arrived.emit(text)
+
     def send(self, text: str) -> None:
         """Send a line as if the owner had typed it. Only in the Qt main thread.
 
@@ -160,6 +167,7 @@ class ConversationWindow(QWidget):
         """
         if not self._takes_lines:
             return
+        self._heard_so_far = ""
         self._transcript.add_owner_line(text)
         self._refresh()
         self._sent_lines.put(text)
@@ -227,7 +235,13 @@ class ConversationWindow(QWidget):
         self._status.brain_failed()
         self._refresh()
 
+    def _show_heard_so_far(self, text: str) -> None:
+        self._heard_so_far = text
+        self._refresh()
+
     def _show_listening(self) -> None:
+        # What is left from an utterance that came to nothing.
+        self._heard_so_far = ""
         self._status.listening_started()
         self._refresh()
 
@@ -243,6 +257,8 @@ class ConversationWindow(QWidget):
 
     def _refresh(self) -> None:
         lines = self._transcript.lines
+        if self._heard_so_far:
+            lines += ["", f"{OWNER_NAME}: {self._heard_so_far} …"]
         if self._status.state == DeskState.THINKING:
             lines += ["", f"{self._name} is thinking …"]
         if self._note:

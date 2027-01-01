@@ -253,6 +253,26 @@ def test_the_window_shows_listening_while_an_utterance_is_recorded(window):
     wait_until(lambda: window.state == DeskState.IDLE)
 
 
+def test_what_was_heard_so_far_shows_until_the_whole_line_arrives(window):
+    threading.Thread(target=window.report_heard_so_far, args=("Is the",)).start()
+    wait_until(lambda: window.shown_text.endswith("You: Is the …"))
+
+    window.report_heard_so_far("Is the build")
+    wait_until(lambda: window.shown_text.endswith("You: Is the build …"))
+
+    window.hear("Is the build green?")
+    wait_until(lambda: "You: Is the build green?" in window.shown_text)
+    assert "build …" not in window.shown_text
+
+
+def test_what_is_left_from_an_utterance_that_came_to_nothing_goes_away(window):
+    window.report_heard_so_far("Hm")
+    wait_until(lambda: "You: Hm …" in window.shown_text)
+
+    window.report_listening_started()
+    wait_until(lambda: "Hm" not in window.shown_text)
+
+
 def test_the_waiting_lines_appear_with_a_wait_and_are_gone_without_one(application):
     lines = ["Waiting for alpha, 3 min"]
     window = ConversationWindow("Friday", waiting_lines=lambda: list(lines))
