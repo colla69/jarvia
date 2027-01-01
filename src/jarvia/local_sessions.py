@@ -9,6 +9,7 @@ import logging
 import subprocess
 import threading
 from collections.abc import Callable, Collection
+from dataclasses import dataclass
 from pathlib import Path
 
 from jarvia.session_board import LocalActivity, LocalSession, mark_local_seen
@@ -63,6 +64,42 @@ def read_local_sessions(
     ]
 
 
+@dataclass(frozen=True)
+class RunningSession:
+    """One named session of this machine, with what it takes to stop it."""
+
+    name: str
+    folder: str | None
+    process_id: int | None
+    background_id: str | None
+
+
+def read_running_sessions(
+    command: str,
+    run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+) -> list[RunningSession] | None:
+    """The named sessions on this machine with their process or background id, or None.
+
+    None means that the list cannot be read. `command` is the `claude` command of the
+    `[brain]` settings.
+
+    Example:
+        sessions = read_running_sessions("claude")
+    """
+    output = _agents_output(command, run)
+    entries = _entries(output) if output is not None else None
+    if entries is None:
+        return None
+    _failure_log.clear()
+    return [
+        RunningSession(
+            entry["name"], _folder_of(entry), _process_id_of(entry), _background_id_of(entry)
+        )
+        for entry in entries
+        if _has_name(entry)
+    ]
+
+
 class LocalSessionWatch:
     """Puts the sessions of this machine on the board every few seconds, in a thread of its own.
 
@@ -88,7 +125,7 @@ class LocalSessionWatch:
         self._read_sessions = read_sessions
         self._board_folder = board_folder
         self._every_seconds = every_seconds
-        self._own_folders = {_comparable_folder(folder) for folder in own_folders}
+        self._own_folders = {comparable_folder(folder) for folder in own_folders}
         self._must_stop = threading.Event()
         self._thread = threading.Thread(target=self._watch, name="local-sessions", daemon=True)
 
@@ -107,7 +144,7 @@ class LocalSessionWatch:
         owner_sessions = []
         names_without_a_card = []
         for session in sessions:
-            is_own = _comparable_folder(session.folder) in self._own_folders
+            is_own = comparable_folder(session.folder) in self._own_folders
             if is_own or not session.is_shown:
                 names_without_a_card.append(session.name)
             else:
@@ -162,6 +199,21 @@ def _folder_of(entry: dict) -> str | None:
     return folder if isinstance(folder, str) else None
 
 
+def _process_id_of(entry: dict) -> int | None:
+    process_id = entry.get("pid")
+    # A JSON `true` is a Python bool, which is also an int.
+    if isinstance(process_id, int) and not isinstance(process_id, bool):
+        return process_id
+    return None
+
+
+def _background_id_of(entry: dict) -> str | None:
+    background_id = entry.get("id")
+    if entry.get("kind") == "background" and isinstance(background_id, str):
+        return background_id
+    return None
+
+
 # An interactive entry has `status`, a background entry has `state`. Checked in this order.
 _ACTIVITY_BY_KEY_AND_VALUE = [
     (("status", "busy"), LocalActivity.BUSY),
@@ -181,7 +233,7 @@ def _activity_of(entry: dict) -> LocalActivity:
     return LocalActivity.QUIET
 
 
-def _comparable_folder(folder: object) -> str | None:
+def comparable_folder(folder: object) -> str | None:
     if not isinstance(folder, str | Path):
         return None
     # A link such as /tmp on macOS would otherwise hide that two folders are the same.
