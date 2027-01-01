@@ -627,3 +627,70 @@ def test_parts_that_do_not_build_give_the_note_and_a_later_change_builds_again(w
         "I use the new sound settings.",
     ]
     end_listening(headset, last_ears)
+
+
+def test_the_start_line_is_spoken_once_before_the_first_heard_line(window):
+    ears, mouth = FakeEars(), FakeMouth()
+    headset = Headset(DEFAULT_CONFIG, window, PartsInTurn((ears, mouth)), start_line="I am back.")
+    headset.start()
+    ears.hear("Ready?")
+
+    assert headset.next_utterance() == "Ready?"
+    # The line was said before the headset began to hear, so it is there by now.
+    assert window.spoken == ["I am back."]
+    assert mouth.spoken == ["I am back."]
+    end_listening(headset, ears)
+
+
+def test_new_sound_settings_do_not_say_the_start_line_again(window):
+    old_ears, new_ears = FakeEars(), FakeEars()
+    new_mouth = FakeMouth()
+    build_parts = PartsInTurn((old_ears, FakeMouth()), (new_ears, new_mouth))
+    headset = Headset(DEFAULT_CONFIG, window, build_parts, start_line="I am back.")
+    headset.start()
+    old_ears.hear("Ready?")
+    assert headset.next_utterance() == "Ready?"
+
+    headset.use_config(changed_config(DEFAULT_CONFIG, MouthConfig, speed=1.5))
+    new_ears.hear("Still here?")
+
+    assert headset.next_utterance() == "Still here?"
+    assert window.spoken == ["I am back."]
+    assert new_mouth.spoken == []
+    end_listening(headset, new_ears)
+
+
+def test_without_a_mouth_the_start_line_is_only_shown(window):
+    ears = FakeEars()
+    headset = Headset(DEFAULT_CONFIG, window, PartsInTurn((ears, None)), start_line="I am back.")
+    headset.start()
+    ears.hear("Ready?")
+
+    assert headset.next_utterance() == "Ready?"
+    assert window.spoken == ["I am back."]
+    end_listening(headset, ears)
+
+
+def test_when_the_voice_fails_the_start_line_is_still_shown(window):
+    headset = Headset(
+        DEFAULT_CONFIG,
+        window,
+        PartsInTurn((RuntimeError("no sound card"), None)),
+        start_line="I am back.",
+    )
+    headset.start()
+    headset.join(WAIT_SECONDS)
+
+    assert window.spoken == ["I am back."]
+
+
+def test_without_a_start_line_nothing_is_said(window):
+    ears, mouth = FakeEars(), FakeMouth()
+    headset = Headset(DEFAULT_CONFIG, window, PartsInTurn((ears, mouth)))
+    headset.start()
+    ears.hear("Ready?")
+
+    assert headset.next_utterance() == "Ready?"
+    assert window.spoken == []
+    assert mouth.spoken == []
+    end_listening(headset, ears)

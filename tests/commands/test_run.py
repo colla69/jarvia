@@ -181,7 +181,8 @@ def test_with_the_voice_off_run_imports_no_voice_package(tmp_path):
         "from jarvia.commands.run import ears_and_mouth_of\n"
         "from jarvia.config import load_config\n"
         "config = load_config(Path(sys.argv[1]))\n"
-        "window = object()\n"
+        "from types import SimpleNamespace\n"
+        "window = SimpleNamespace(say=lambda text: None)\n"
         "assert ears_and_mouth_of(config, Path(sys.argv[1]), window) is window\n"
         f"loaded = [name for name in {VOICE_PACKAGES!r} if name in sys.modules]\n"
         "print(loaded)\n"
@@ -203,10 +204,12 @@ def test_with_the_voice_on_run_hears_through_the_headset(config_path, desk, monk
     config_path.write_text("[brain]\n[voice]\nenabled = true\n")
     headset_windows = []
     watched_paths = []
+    start_lines = []
 
-    def fake_start_headset(config, watched_path, window):
+    def fake_start_headset(config, watched_path, window, start_line=None):
         headset_windows.append(window)
         watched_paths.append(watched_path)
+        start_lines.append(start_line)
         return window
 
     monkeypatch.setattr("jarvia.desk.headset.start_headset", fake_start_headset)
@@ -216,4 +219,15 @@ def test_with_the_voice_on_run_hears_through_the_headset(config_path, desk, monk
 
     assert headset_windows == desk.windows
     assert watched_paths == [config_path]
+    assert start_lines == ["I am back."]
     assert "It is done." in desk.windows[0].spoken
+    # The headset says the start line itself, so the window does not get it from `run`.
+    assert "I am back." not in desk.windows[0].spoken
+
+
+def test_with_the_voice_off_run_says_once_that_it_is_back(config_path, desk):
+    config_path.write_text("[brain]\n[voice]\nenabled = false\n")
+
+    assert main(["run"], lambda config: FakeBrain([])) == 0
+
+    assert desk.windows[0].spoken.count("I am back.") == 1

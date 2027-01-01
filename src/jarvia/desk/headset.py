@@ -106,10 +106,13 @@ BuildVoiceParts = Callable[
 ]
 
 
-def start_headset(config: Config, config_path: Path, window: HeadsetWindow) -> "Headset":
+def start_headset(
+    config: Config, config_path: Path, window: HeadsetWindow, start_line: str | None = None
+) -> "Headset":
     """Start the voice in the background, and return the listener and speaker of `jarvia run`.
 
-    A changed settings file reaches the voice within a few seconds.
+    A changed settings file reaches the voice within a few seconds. With a `start_line`, the
+    headset says it once, when the voice parts are built for the first time.
     """
 
     def build_real_parts(
@@ -136,7 +139,7 @@ def start_headset(config: Config, config_path: Path, window: HeadsetWindow) -> "
     def report_settings_problem(problem: str) -> None:
         window.report_note(SETTINGS_PROBLEM_NOTE.format(problem=problem))
 
-    headset = Headset(config, window, build_real_parts)
+    headset = Headset(config, window, build_real_parts, start_line=start_line)
     headset.start()
     SettingsWatcher(config_path, headset.use_config, report_settings_problem).start()
     return headset
@@ -159,6 +162,9 @@ class Headset:
     New sound settings through `use_config` stop the listener. The thread then builds the
     parts again from them, and listens again.
 
+    A `start_line` is said once, after the first build of the parts, with a mouth or without
+    one, and before the first heard line is passed on. A later build does not say it again.
+
     Example:
         headset = Headset(config, window, build_parts)
         headset.start()
@@ -173,8 +179,11 @@ class Headset:
         window: HeadsetWindow,
         build_parts: BuildVoiceParts,
         clock: Callable[[], float] = time.monotonic,
+        start_line: str | None = None,
     ) -> None:
         self._window = window
+        # Only the thread `headset` reads and clears it, after the first build.
+        self._start_line_to_say = start_line
         self._build_parts = build_parts
         self._clock = clock
         # Guards the four fields below, which `use_config` and the thread `headset` share.
@@ -271,8 +280,16 @@ class Headset:
     def _listen(self) -> None:
         while (config := self._take_waiting_config()) is not None:
             listener = self._build_and_take_parts(config)
+            self._say_the_start_line_once()
             if listener is not None:
                 self._hear_until_the_listener_ends(listener)
+
+    def _say_the_start_line_once(self) -> None:
+        start_line = self._start_line_to_say
+        if start_line is None:
+            return
+        self._start_line_to_say = None
+        self.say(start_line)
 
     def _take_waiting_config(self) -> Config | None:
         """The settings to build from next, or `None` when none wait: the thread ends then."""
