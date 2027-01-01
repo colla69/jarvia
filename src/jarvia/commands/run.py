@@ -26,12 +26,15 @@ from jarvia.commands._self_update import updating_by_itself
 from jarvia.config import Config
 from jarvia.connection import Connection
 from jarvia.helper import helper_folder
+from jarvia.local_sessions import read_running_sessions
 from jarvia.notices import INBOX_FOLDER_NAME
 from jarvia.phrases import varied
 from jarvia.ports import Listener, Speaker
 from jarvia.refusal_log import STATE_FOLDER_NAME
 from jarvia.session_board import BOARD_FOLDER_NAME, remove_card
 from jarvia.session_ending import EndResult, end_session
+from jarvia.session_text import SessionTextWatch, claude_folder, find_session_file
+from jarvia.sessions import same_name
 from jarvia.settings.brain import BrainConfig
 from jarvia.settings.character import CharacterConfig
 from jarvia.settings.update import UpdateConfig
@@ -134,7 +137,24 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         ),
         connection=connection,
         screenshots_folder=screenshots_folder,
+        session_text=SessionTextWatch(
+            lambda session_name: session_file_of(session_name, config.section(BrainConfig).command)
+        ),
     )
+
+
+def session_file_of(session_name: str, command: str) -> Path | None:
+    """The session file of the one session of this machine with this name, or None.
+
+    `command` is the `claude` command of the `[brain]` settings.
+    """
+    sessions = read_running_sessions(command)
+    if sessions is None:
+        return None
+    named = [session for session in sessions if same_name(session.name, session_name)]
+    if len(named) != 1 or named[0].session_id is None:
+        return None
+    return find_session_file(named[0].session_id, claude_folder())
 
 
 def delete_owner_session(session_name: str, command: str) -> str:

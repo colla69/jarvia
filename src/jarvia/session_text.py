@@ -88,9 +88,7 @@ class SessionTextWatch:
         watch.stop()
     """
 
-    def __init__(
-        self, find_file: Callable[[str], Path | None], every_seconds: float = 1.0
-    ) -> None:
+    def __init__(self, find_file: Callable[[str], Path | None], every_seconds: float = 1.0) -> None:
         self._find_file = find_file
         self._every_seconds = every_seconds
         self._follow: _Follow | None = None
@@ -99,9 +97,8 @@ class SessionTextWatch:
         self, session_name: str, on_lines: Callable[[list[SessionTextLine] | None], None]
     ) -> None:
         self.stop()
-        self._follow = _Follow(
-            lambda: self._find_file(session_name), on_lines, self._every_seconds
-        )
+        find_file = self._find_file
+        self._follow = _Follow(lambda: find_file(session_name), on_lines, self._every_seconds)
         self._follow.start()
 
     def stop(self) -> None:

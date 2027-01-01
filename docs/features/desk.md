@@ -74,6 +74,11 @@ From top to bottom:
    tooltip reads `Mic off`, and Jarvia drops all that the microphone hears; typing still works.
    A second press switches each one on again.
 
+While you are [connected](connection.md) to a session, the middle shows the conversation of that
+session as a chat, below `Connected to alpha` and above your words: its earlier text, its full
+answers with code blocks in a fixed-width font, and one short line for its tool calls. The whole
+talk and its button are hidden until you go back.
+
 The orb by state:
 
 | State | Colour | Motion |

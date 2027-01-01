@@ -31,7 +31,8 @@ def user_line(text: str, **extra: object) -> str:
 
 
 def answer_line(text: str) -> str:
-    return json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}})
+    block = {"type": "text", "text": text}
+    return json.dumps({"type": "assistant", "message": {"content": [block]}})
 
 
 def tool_line(name: str, tool_input: dict) -> str:
@@ -109,7 +110,8 @@ def test_a_broken_line_and_an_unknown_type_are_skipped():
 
     assert len(lines) == 4
     assert text_lines_of(["", "[1, 2]", '"text"', "{not json", '{"type": "user"}']) == []
-    assert text_lines_of(['{"type": "user", "message": {"content": [3, {"type": "text"}]}}']) == []
+    odd_blocks = '{"type": "user", "message": {"content": [3, {"type": "text"}]}}'
+    assert text_lines_of([odd_blocks]) == []
 
 
 def test_an_empty_text_gives_nothing():

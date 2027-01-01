@@ -1,5 +1,6 @@
 """A chat: the owner's lines in bubbles on the right, the other lines in bubbles on the left."""
 
+import html
 from dataclasses import dataclass
 from enum import Enum
 
@@ -13,6 +14,9 @@ from jarvia.desk.link_text import text_with_links
 MOST_CHAT_LINES = 200
 # The widest a bubble gets, as a part of the width of the view.
 BUBBLE_WIDTH_SHARE = 0.8
+CODE_FENCE = "```"
+# `pre` keeps the line breaks and spaces of the code.
+_CODE_BLOCK_START = '<pre style="font-family: monospace; margin: 0px;">'
 
 
 class ChatSide(Enum):
@@ -52,8 +56,9 @@ class ChatView(QScrollArea):
         ])
     """
 
-    def __init__(self) -> None:
+    def __init__(self, most_lines: int = MOST_CHAT_LINES) -> None:
         super().__init__()
+        self._most_lines = most_lines
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -74,7 +79,7 @@ class ChatView(QScrollArea):
         return list(self._shown_lines)
 
     def show_lines(self, lines: list[ChatLine]) -> None:
-        newest_lines = lines[-MOST_CHAT_LINES:]
+        newest_lines = lines[-self._most_lines :]
         if newest_lines == self._shown_lines:
             return
         self._shown_lines = list(newest_lines)
@@ -102,7 +107,7 @@ class ChatView(QScrollArea):
                 bubble = _chat_label(BUBBLE_OBJECT_NAMES[line.side], line.text)
                 if line.side == ChatSide.OTHER:
                     let_links_open(bubble)
-                    bubble.setText(linked_text(line.text))
+                    bubble.setText(text_with_code_blocks(line.text))
                 self._bubbles.append(bubble)
                 self._add_row(bubble, line.side)
             line_before = line
@@ -179,6 +184,37 @@ def let_links_open(label: QLabel) -> None:
 def linked_text(text: str) -> str:
     """The text as rich text, with each web address as a link in the colour of links."""
     return text_with_links(text, style.LINK)
+
+
+def text_with_code_blocks(text: str) -> str:
+    """The text as rich text: code between fence lines in a fixed-width font, the rest linked.
+
+    A fence line starts with three backticks and is not shown. Code keeps its line breaks and
+    spaces, and shows no links.
+
+    Example:
+        bubble.setText(text_with_code_blocks("Run it so:\\n```\\nscripts/test.sh\\n```"))
+    """
+    parts = []
+    for is_code, part_lines in _code_and_text_parts(text):
+        part = "\n".join(part_lines)
+        if is_code:
+            parts.append(_CODE_BLOCK_START + html.escape(part, quote=False) + "</pre>")
+        elif part:
+            parts.append(linked_text(part))
+    return "".join(parts)
+
+
+def _code_and_text_parts(text: str) -> list[tuple[bool, list[str]]]:
+    """The text cut at its fence lines, each part with whether it is code."""
+    parts: list[tuple[bool, list[str]]] = [(False, [])]
+    for text_line in text.split("\n"):
+        if text_line.startswith(CODE_FENCE):
+            is_code = not parts[-1][0]
+            parts.append((is_code, []))
+        else:
+            parts[-1][1].append(text_line)
+    return parts
 
 
 def _open_in_browser(address: str) -> None:

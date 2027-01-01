@@ -27,9 +27,29 @@ sessions that exist.
 
 ## While connected
 
-Each of your lines goes to that session. The whole talk shows it as `You to alpha: ...`. The
+Each of your lines goes to that session. The whole talk keeps it as `You to alpha: ...`. The
 helper marks the card as working and waits for the reply. Jarvia says the reply as the session
 wrote it, in sentences that can be spoken, and adds nothing of its own.
+
+The middle of the window shows the conversation of the session as a chat, below
+`Connected to alpha`: what it said before you connected, and what it does while it works. New
+text appears within about a second after the session wrote it. The lines look so:
+
+| Line | Where | Name above it |
+|---|---|---|
+| what you typed in the session itself | right | `You` |
+| a line that came from another session, such as yours through Jarvia | right | `Through Jarvia` |
+| the full answer of the session; a code block shows in a fixed-width font | left | the session name |
+| the tool calls of the session, one short line for each run, such as `3 steps, last: Edit: src/example.py` | middle | none |
+
+While you are connected, the whole talk and its button are hidden. After `Back to Jarvia`, both
+are as before.
+
+Jarvia only reads the file where Claude Code keeps the conversation of the session. It never
+writes to it and never copies the text anywhere else. A background session and a session of
+another machine have no such file here. For them, the middle says
+`The full text of alpha is not on this machine. This is what went through Jarvia.`, and below it
+the lines of the thread `session alpha`.
 
 A click on `yes` or `no` under the question of a session still goes to the session that asked,
 not to the connected one. It shows as `You: Answer for beta: yes`.
@@ -91,16 +111,17 @@ A connection does not survive a restart of Jarvia.
    "what is running?". The card `alpha` appears on the left.
 2. Click the card. It gets a teal border, the orb shrinks, `Connected to alpha` appears, and
    Jarvia says `Connected to alpha, sir.`
-3. Type "What are you working on?" and press Enter. `Whole talk` shows
-   `You to alpha: What are you working on?`. After a while, Jarvia reads the reply of `alpha`.
-4. Click `Back to Jarvia`. Jarvia says `Back with me, sir.`, and the orb grows again.
+3. Type "What are you working on?" and press Enter. After a while, Jarvia reads the reply of
+   `alpha`.
+4. Click `Back to Jarvia`. Jarvia says `Back with me, sir.`, and the orb grows again. `Whole talk`
+   shows `You to alpha: What are you working on?`.
 5. Say or type "connect me to the alpha session". The same as in step 2 happens.
 6. Click the orb. You are back with Jarvia.
 7. Connect again, then run `jarvia board remove alpha` in a terminal. Within 2 seconds, Jarvia
    says `alpha is gone. Back with me, sir.`
-8. Connect to `alpha` again. Say or type "run the tests again". `Whole talk` shows
-   `You to alpha: run the tests again`.
-9. Say "go back to Jarvia". Jarvia says `Back with me, sir.`, and the orb grows again.
+8. Connect to `alpha` again. Say or type "run the tests again".
+9. Say "go back to Jarvia". Jarvia says `Back with me, sir.`, and the orb grows again. `Whole talk`
+   shows `You to alpha: run the tests again`.
 10. Start a second session named `beta`. Connect to `alpha` and say "now connect me to beta". The
     teal border moves to `beta`, and Jarvia says `Connected to beta, sir.`
 11. While connected, say "Jarvia, how late is it?". Jarvia answers itself, and you stay
@@ -109,6 +130,18 @@ A connection does not survive a restart of Jarvia.
     now goes to the session.
 13. Start a third session named `gamma`. Click the cards `alpha`, `beta` and `gamma` within two
     seconds. Jarvia says one sentence: `Connected to gamma, sir.`
+14. In the session `alpha` itself, type a few lines and let it answer. Then click its card in
+    Jarvia's window. The middle shows the earlier conversation of `alpha`, with your lines on the
+    right under `You`. The whole talk and its button are gone.
+15. Type "Show me the command that runs the tests, in a code block." and press Enter. Within a
+    few seconds the line shows on the right under `Through Jarvia`, and the full reply of `alpha`
+    follows on the left, with the command in a fixed-width font.
+16. Type "Run the tests." While `alpha` works, a line such as `1 step: Bash: Run the tests`
+    appears in the middle and grows as `alpha` takes more steps.
+17. Click `Back to Jarvia`. The window looks as before the connection, with `Whole talk` back.
+18. Start a background session and connect to it. The middle says
+    `The full text of NAME is not on this machine. This is what went through Jarvia.`, with the
+    lines of its thread below.
 
 ## What it cannot do
 
@@ -123,3 +156,11 @@ A connection does not survive a restart of Jarvia.
 - A line that goes to Jarvia still goes through the helper session; only the routing is fast.
 - `jarvia chat` has no connection.
 - Only one session at a time.
+- The full text exists only for an interactive session of this machine. For a background
+  session and a session of another machine, the window shows what went through Jarvia.
+- It shows the last 500 lines.
+- It cannot stop a running answer, run a slash command, change the model or send a picture to
+  the session.
+- Only code blocks are formatted; other Markdown shows as typed.
+- It reads a file of Claude Code that is not a documented interface; after a change of Claude
+  Code it may show less.

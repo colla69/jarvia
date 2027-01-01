@@ -6,6 +6,7 @@ import queue
 import threading
 from collections.abc import Callable
 from pathlib import Path
+from typing import Protocol
 
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
@@ -29,7 +30,7 @@ from jarvia.connection import Connection, answer_line, is_for_the_connection
 from jarvia.desk import style
 from jarvia.desk.button_icons import BUTTON_ICON_SIZE, ButtonIcon, button_icon
 from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView, let_links_open, linked_text
-from jarvia.desk.happened_feed import HappenedFeed
+from jarvia.desk.happened_feed import HappenedFeed, thread_chat_line
 from jarvia.desk.heard_words import sure_and_guessed
 from jarvia.desk.orb import OrbWidget
 from jarvia.desk.orb_motion import orb_look
@@ -45,6 +46,7 @@ from jarvia.desk.state import (
     notification_text,
 )
 from jarvia.session_board import Card, CardState
+from jarvia.session_text import MOST_TEXT_LINES, SessionTextLine, TextKind
 from jarvia.threads import Thread, ThreadLine, session_thread_title
 
 WINDOW_SIZE = (900, 640)
@@ -76,8 +78,28 @@ STATE_WORDS = {
     DeskState.THINKING: "THINKING",
     DeskState.SPEAKING: "SPEAKING",
 }
+NO_SESSION_TEXT_NOTE = (
+    "The full text of {name} is not on this machine. This is what went through Jarvia."
+)
+# Where each kind of line of a session stands, and the name above it.
+SESSION_TEXT_PLACES = {
+    TextKind.OWNER: (ChatSide.OWNER, OWNER_NAME),
+    TextKind.MESSAGE: (ChatSide.OWNER, "Through Jarvia"),
+    TextKind.SESSION: (ChatSide.OTHER, None),
+    TextKind.STEPS: (ChatSide.NOTE, ""),
+}
 
 logger = logging.getLogger(__name__)
+
+
+class SessionTextSource(Protocol):
+    """Follows the text of one session. `SessionTextWatch` is one."""
+
+    def start(
+        self, session_name: str, on_lines: Callable[[list[SessionTextLine] | None], None]
+    ) -> None: ...
+
+    def stop(self) -> None: ...
 
 
 class ConversationWindow(QWidget):
@@ -120,6 +142,8 @@ class ConversationWindow(QWidget):
     _connection_changed = Signal(object)
     # The note of `delete_session`, which can be empty.
     _session_deletion_ended = Signal(str)
+    # The session name, and its text lines or None. They come from the watch's thread.
+    _session_text_arrived = Signal(str, object)
 
     def __init__(
         self,
@@ -135,6 +159,7 @@ class ConversationWindow(QWidget):
         delete_session: Callable[[str], str] = lambda session_name: "",
         connection: Connection | None = None,
         screenshots_folder: Path | None = None,
+        session_text: SessionTextSource | None = None,
     ) -> None:
         """`waiting_lines` gives the lines above the input line, such as `Waiting for alpha`.
 
@@ -148,7 +173,9 @@ class ConversationWindow(QWidget):
         empty text.
 
         With a `connection`, a click on a card connects the owner to that session, and the
-        button `Back to Jarvia` or a click on the orb goes back.
+        button `Back to Jarvia` or a click on the orb goes back. While connected, the middle
+        shows the text of the session from `session_text`, or without it what went through
+        Jarvia.
 
         With a `screenshots_folder`, a picture pasted into the input line is saved there and
         waits above the input line until the next line is sent. Without it, a pasted picture
@@ -232,6 +259,11 @@ class ConversationWindow(QWidget):
         connection_row_layout.addWidget(self._back_button)
         connection_row_layout.addStretch(1)
         self._connection_row.setVisible(False)
+        self._session_text = session_text
+        self._session_text_is_missing = False
+        self._session_view = ChatView(most_lines=MOST_TEXT_LINES)
+        self._session_view.setVisible(False)
+        self._session_text_arrived.connect(self._show_session_text)
         if connection is not None:
             self._follow(connection)
 
@@ -239,6 +271,7 @@ class ConversationWindow(QWidget):
         layout.addWidget(self._orb)
         layout.addWidget(self._state_word)
         layout.addWidget(self._connection_row)
+        layout.addWidget(self._session_view, stretch=1)
         layout.addWidget(self._owner_words_label)
         layout.addWidget(self._last_answer_label)
         layout.addWidget(self._view, stretch=1)
@@ -295,6 +328,15 @@ class ConversationWindow(QWidget):
     def shown_chat_lines(self) -> list[ChatLine]:
         """The lines of the whole talk, also while it is hidden."""
         return self._view.shown_lines
+
+    @property
+    def shown_session_lines(self) -> list[ChatLine]:
+        """The lines of the connected session in the middle, also while they are hidden."""
+        return self._session_view.shown_lines
+
+    @property
+    def shows_session_text(self) -> bool:
+        return self._session_view.isVisibleTo(self)
 
     @property
     def shown_owner_words(self) -> str:
@@ -378,6 +420,9 @@ class ConversationWindow(QWidget):
             asking = [card for card in cards if card.state == CardState.ASKS and card.text != ""]
             self._happened_column.show_question(asking[0] if asking else None)
         self._refresh_threads()
+        if self._session_text_is_missing and self._connected_to is not None:
+            # The thread grows with each line that goes through Jarvia.
+            self._show_what_went_through_jarvia(self._connected_to)
 
     def refresh_waiting_lines(self) -> None:
         """Show the waiting lines as they are now. Only in the Qt main thread."""
@@ -524,7 +569,44 @@ class ConversationWindow(QWidget):
         self._orb.show_size_share(1.0 if session_name is None else CONNECTED_ORB_SIZE_SHARE)
         self._cards_column.show_connected(session_name)
         self._open_thread = None if session_name is None else session_thread_title(session_name)
+        self._follow_session_text(session_name)
         self._refresh_threads()
+
+    def _follow_session_text(self, session_name: str | None) -> None:
+        """Show the text of the connected session in the middle, in place of the whole talk."""
+        if self._session_text is not None:
+            self._session_text.stop()
+        is_connected = session_name is not None
+        self._session_view.setVisible(is_connected)
+        self._whole_talk_button.setVisible(not is_connected)
+        self._view.setVisible(not is_connected and self._whole_talk_button.isChecked())
+        self._session_text_is_missing = False
+        self._session_view.show_lines([])
+        if session_name is None:
+            return
+        if self._session_text is None:
+            self._show_session_text(session_name, None)
+            return
+        self._session_text.start(
+            session_name, lambda lines: self._session_text_arrived.emit(session_name, lines)
+        )
+
+    def _show_session_text(self, session_name: str, lines: list[SessionTextLine] | None) -> None:
+        if session_name != self._connected_to:
+            # The owner went back or on to another session before these lines came.
+            return
+        self._session_text_is_missing = lines is None
+        if lines is None:
+            self._show_what_went_through_jarvia(session_name)
+            return
+        self._session_view.show_lines([_chat_line_of_session(line, session_name) for line in lines])
+
+    def _show_what_went_through_jarvia(self, session_name: str) -> None:
+        note = ChatLine(ChatSide.NOTE, "", "", NO_SESSION_TEXT_NOTE.format(name=session_name))
+        thread_lines = []
+        if self._thread_lines is not None:
+            thread_lines = self._thread_lines(session_thread_title(session_name))
+        self._session_view.show_lines([note] + [thread_chat_line(line) for line in thread_lines])
 
     def _open_thread_of(self, title: str) -> None:
         self._open_thread = title
@@ -776,6 +858,12 @@ def _chat_line_of(talk_line: TalkLine) -> ChatLine:
         return ChatLine(side, "", "", talk_line.text)
     time_text = talk_line.said_at.strftime("%H:%M")
     return ChatLine(side, talk_line.speaker, time_text, talk_line.text)
+
+
+def _chat_line_of_session(line: SessionTextLine, session_name: str) -> ChatLine:
+    side, name = SESSION_TEXT_PLACES[line.kind]
+    time_text = "" if line.said_at is None else line.said_at.strftime("%H:%M")
+    return ChatLine(side, session_name if name is None else name, time_text, line.text)
 
 
 def _screenshot_count(screenshots: list[Path]) -> str:

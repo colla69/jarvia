@@ -200,7 +200,7 @@ class HappenedFeed(QWidget):
         self._rows_box.setVisible(False)
         self._open_box.setVisible(True)
         self._open_title_label.setText(title)
-        self._open_lines_view.show_lines([_open_chat_line(line) for line in lines])
+        self._open_lines_view.show_lines([thread_chat_line(line) for line in lines])
 
     def show_question(self, card: Card | None) -> None:
         """Show the question of this card with the answers, or hide them without a card."""
@@ -313,7 +313,8 @@ def _open_line_text(line: ThreadLine) -> str:
     return f"{line.said_at.strftime('%H:%M')} {AUTHOR_PREFIXES[line.author]}{line.text}"
 
 
-def _open_chat_line(line: ThreadLine) -> ChatLine:
+def thread_chat_line(line: ThreadLine) -> ChatLine:
+    """The line of a thread as the open thread shows it."""
     side, name = CHAT_PLACES[line.author]
     return ChatLine(side, name, line.said_at.strftime("%H:%M"), line.text)
 
