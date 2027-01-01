@@ -9,7 +9,7 @@ from it is not a goal.
 Jarvia is only the voice: ears, mouth and a bridge to the `claude` command. Jarvia ships
 the abilities, such as opening and messaging sessions, as a plugin that it hands to the
 helper session. The helper session decides when to use them.
-`docs/architecture.md` holds the design and what is still open. `docs/plan.md` holds the
+`docs/README.md` names the documents. `docs/architecture.md` holds the design and what is still open. `docs/plan.md` holds the
 plan for the helper. `docs/brief.md` is the superseded first brief.
 
 ## Stack
@@ -72,6 +72,8 @@ Before each commit, run `scripts/lint.sh --fix`, so that CI finds no format erro
 - **A change that the owner can notice updates its feature page** in `docs/features/`, in
   the same pull request: the text, `## Try it` and `## What it cannot do`. A new feature
   gets a new page and a row in `docs/features/README.md`.
+- **The README is the visit card.** It stays under 100 lines and links to the feature pages. A
+  detail goes into its feature page, never into the README.
 - **A change that makes this setup wrong corrects it** in the same pull request. The setup is
   this file, the skills in `.claude/skills/` and the agents in `.claude/agents/`. A new
   dependency, command, script, branch rule or label is such a change.

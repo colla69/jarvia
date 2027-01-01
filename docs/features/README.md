@@ -10,6 +10,7 @@ run into.
 | [The character](character.md) | Gives Jarvia its name, the way it addresses you and its short, dry way of answering |
 | [The connection](connection.md) | Connects you to one session, so that what you say goes to it and its replies are read to you |
 | [The desk](desk.md) | Runs Jarvia in the background with a tray icon and a text window, once for each user |
+| [Everyday abilities](everyday.md) | Gives a status, changes the volume, opens apps, shows notifications and runs your routines |
 | [Ears](ears.md) | Takes sound from the microphone and cuts it into utterances |
 | [The guard](guard.md) | Lets the helper do what you ask without a yes, and refuses only a short never-list |
 | [Hearing](hearing.md) | Turns each utterance into text with whisper.cpp, on your machine |
@@ -17,6 +18,7 @@ run into.
 | [Its own development](own-development.md) | Writes your wish or bug about Jarvia as an issue for the workers and says how it is going |
 | [The mouth](mouth.md) | Speaks text aloud with Piper, on your machine |
 | [Notices](notices.md) | Says unasked what a script, a finished job, a wait or a label on GitHub has to tell |
+| [Start at login](service.md) | Starts Jarvia each time you log in, and again after a crash |
 | [Sessions](sessions.md) | Names, messages, opens and stops Claude Code sessions, waits for their reply and keeps a board of them |
 | [Settings](settings.md) | Keeps your settings in the helper folder and says where that folder is |
 | [Changing a setting by voice](setup.md) | Changes one setting, by voice or with `jarvia settings` |

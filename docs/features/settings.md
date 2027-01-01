@@ -8,6 +8,17 @@ about your machine in `CLAUDE.md` and `projects.txt`, and what Jarvia keeps, suc
 `waits/`, `sessions/` and `models/`. The menu of the tray icon opens it with
 `Open the helper folder`.
 
+## The first start
+
+On the first start in a new helper folder, the helper gets to know the machine. It looks at the
+system, the hardware, the audio devices, the tools and the folders that hold git repositories,
+and changes nothing. It asks what to call you, which folders hold your projects and, if it found
+several headsets, which one to use. It writes what it learned to `CLAUDE.md` and `projects.txt`
+in the helper folder. If you stop before it is done, it starts again the next time. Later, say
+"look at this machine again" to repeat the look.
+
+## Moving the folder
+
 To move the folder, set the environment variable `JARVIA_HOME` to a full path or to one that
 starts with `~/`. If it names a folder that exists, Jarvia uses it and does not write its template
 there. If the folder does not exist, Jarvia creates it.
@@ -21,27 +32,94 @@ helper goes there, or into a skill.
 
 Your settings are in `config.toml` in the helper folder. A new helper folder gets this file with
 every setting commented out. To change a setting, remove the `#` in front of it, write your value
-and restart Jarvia. The [README](../../README.md#settings) lists the settings, and each feature
-page names its own.
+and restart Jarvia. If your helper folder existed before, create the file yourself. Every setting
+is optional. This example shows every section with its defaults, and each feature page says what
+its own section does:
+
+```toml
+[brain]
+command = "claude"                    # the command that starts Claude Code
+extra_args = []                       # more arguments for it, such as ["--model", "sonnet"]
+
+[attention]
+names = ["jarvia", "jarvis", "java"]  # the names it listens to, with those that get misheard
+window_seconds = 20.0                 # time for a follow-up without the name
+
+[character]
+name = "Jarvia"                       # what the voice calls itself
+address = "sir"                       # how it addresses you
+
+[conversation]
+acknowledge_after_seconds = 2.0       # silence before it says "One moment, sir."
+
+[ears]
+device = ""                           # the microphone, or a part of its name; empty: the default
+pause_seconds = 1.0                   # silence that ends what you said
+renew_seconds = 1.0                   # how often it shows what it heard so far
+
+[hearing]
+model = "small"                       # the whisper model; a bigger one hears better, slower
+language = "en"                       # "en", "de", "it", or "auto"
+hints = ["Jarvia"]                    # names and rare words that you say
+
+[library]
+folder = ""                           # the folder with your books, such as "~/Books"
+
+[mail]
+accounts = {}                         # add one with `jarvia mail add <name> <address>`
+
+[mouth]
+voice = "en_GB-alan-medium"           # the Piper voice, in "models" of the helper folder
+speed = 1.15                          # 1.0 is the voice's own speed
+device = ""                           # the sound output; empty: the default
+
+[router]
+enabled = true                        # a small model sorts your lines while connected
+model = "haiku"                       # the model that `claude --model` gets
+timeout_seconds = 3.0                 # 0.5 to 30; after that, the line goes to the session
+
+[sessions]
+local_every_seconds = 5               # looks at this machine; 2 to 300, 0 for never
+helper_every_minutes = 5              # asks the helper; 1 to 120, 0 for never
+
+[update]                              # where the installed copy gets new versions
+repository = "https://github.com/colla69/jarvia.git"
+branch = "dev"
+automatic = true                      # update by itself while it runs as the service
+check_every_minutes = 15              # 5 or more
+
+[voice]
+enabled = false                       # true: `jarvia run` hears and speaks through the headset
+
+[waiting]                             # while Jarvia waits for the reply of another session
+update_every_seconds = 120            # how often it says that it still waits, 0 for never
+ask_after_seconds = 900               # when it asks whether to keep waiting, 0 for never
+
+[watch]
+repositories = []                     # GitHub repositories, such as ["ada/engine"]
+labels = ["on-dev", "needs-input"]    # Jarvia says when an issue gets one of these
+every_seconds = 60                    # how often to ask GitHub, 30 or more
+```
+
+The pages for the sections: [character](character.md) for `[attention]` and `[character]`,
+[ears](ears.md), [hearing](hearing.md), [books](books.md) for `[library]`, [mail](mail.md),
+[the mouth](mouth.md), [the connection](connection.md) for `[router]`,
+[sessions](sessions.md) for `[sessions]` and `[waiting]`, [the update](update.md),
+[the voice](voice.md) and [notices](notices.md) for `[watch]`.
 
 While `jarvia run` runs with the voice on, it picks up changes to `[ears]`, `[hearing]` and `[mouth]` within a few
 seconds, without a restart. Every other change needs a restart.
 
-The section `[sessions]` says how the left column of the window finds your sessions:
+The section `[sessions]` says how the left column of the window finds your sessions. A value
+outside its ranges stops the start with a message. [The board](sessions.md#the-board) says what
+both do.
 
-```toml
-[sessions]
-local_every_seconds = 5      # how often to look at this machine; 2 to 300, 0 for never
-helper_every_minutes = 5     # how often to ask the helper; 1 to 120, 0 for never
-```
+To use another file, start Jarvia with `--config <path>`, as in `jarvia chat --config <path>` or
+`jarvia run --config <path>`.
 
-A value outside these ranges stops the start with a message. [The board](sessions.md#the-board)
-says what both do.
-
-To use another file, start Jarvia with `--config <path>`.
-
-Older versions read `~/.config/jarvia/config.toml`. If you still have that file, Jarvia tells you
-at the start. Move it to the helper folder yourself.
+Older versions read `~/.config/jarvia/config.toml` and had a setting `folder` under `[brain]`. If
+you still have that file, Jarvia tells you at the start. Move it to the helper folder yourself,
+and use `JARVIA_HOME` in place of `folder`.
 
 ## Changing a setting by voice
 
