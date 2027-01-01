@@ -103,6 +103,17 @@ shows a dot, the session name and one small line:
 Without a session, the column says `No sessions yet.` A click on a card connects you to that
 session; [the connection](connection.md) says what happens then.
 
+Each card has a small bin button right of its name (`Stop and delete this session`). A click on
+the bin stops nothing yet: the card asks `Stop and delete?` with `yes` and `no` in place of its
+small line. `no` shows the card as before. `yes` first ends the connection if you are connected to
+that session. Then Jarvia asks the session to stop when it runs on this machine, takes its card
+off the board and deletes its thread `session NAME`. The threads `mail`, `updates`, `general` and
+those of other sessions stay. A session that Jarvia cannot stop keeps its card and its thread, and
+the note says `I could not stop alpha, so I left it on the list.` A session of another machine
+loses its card and its thread, and the note says that it may come back. Jarvia's own helper and
+router are never stopped this way. A click on the bin, on the question, on `yes` or on `no` does
+not connect you to the session, and the question stays while the cards refresh.
+
 At the foot of the column, under a thin line, stands a note about trouble that is not part of the
 talk: a problem with the sound devices or the voice, a conversation that failed, or a desktop
 without a tray. The note is never in the middle and never in the whole talk. The foot holds one
@@ -219,6 +230,12 @@ tray icon and no window.
 16. Click the bin right of `session alpha`. The row asks `Delete?` with `yes` and `no`. Click
     `no`: the bin comes back. Click the bin again, then `yes`: the row `session alpha` goes away.
     Restart Jarvia: it stays away, and `jarvia thread list` does not show it.
+    Then open a Claude Code session named `alpha` in a terminal, and wait for its card. Run
+    `jarvia thread add "session alpha" notice "alpha is done."`. Click the bin right of the name
+    on the card `alpha`. The card asks `Stop and delete?`. Click `no`: the card shows as before.
+    Click the bin again, then `yes`: the session in the terminal ends, the card `alpha` goes
+    away, and so does the row `session alpha`. `claude agents` no longer lists `alpha` as
+    running.
 17. Run `jarvia run` a second time. It prints `Jarvia is already running.`, and the window of the
     first one opens.
 18. Hide the window and run `jarvia show`. The window comes to the front.
@@ -257,6 +274,11 @@ tray icon and no window.
 - `WHAT HAPPENED` shows at most 8 rows, and an open thread its last 30 lines. It has no search,
   and you cannot type into a thread or rename it in the window.
 - A deleted thread cannot be brought back.
+- It cannot stop a session on another machine; it only takes the card and the thread away, and
+  the card may come back.
+- A stopped session is gone from the list for good; its conversation stays in Claude Code, where
+  you can resume it.
+- It asks the session to stop and does not force it.
 - A thread comes back, empty, when something new happens in its context.
 - The whole talk shows its last 200 lines.
 - A bubble shows no bold and no lists.

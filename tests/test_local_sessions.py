@@ -4,7 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from jarvia.local_sessions import LocalSessionWatch, read_local_sessions
+from jarvia.local_sessions import (
+    LocalSessionWatch,
+    RunningSession,
+    read_local_sessions,
+    read_running_sessions,
+)
 from jarvia.session_board import CardState, LocalActivity, LocalSession, cards, set_card
 
 # A made-up output of `claude agents --json`, with one interactive and one background entry.
@@ -222,3 +227,26 @@ def test_the_watch_thread_looks_at_once_and_stops(tmp_path):
 
     assert looked == [True]
     assert [card.session_name for card in cards(tmp_path)] == ["alpha"]
+
+
+def test_read_running_sessions_gives_the_pid_of_an_interactive_session():
+    sessions = read_running_sessions("claude", run=FakeRun(AGENTS_OUTPUT))
+
+    assert sessions[0] == RunningSession("alpha", "/work/alpha", 4242, None)
+
+
+def test_read_running_sessions_gives_the_id_of_a_background_session():
+    # An `id` on an entry that is not a background one is no background id.
+    output = _output_with([{"name": "gamma", "cwd": "/work/gamma", "id": "bg-2"}])
+
+    sessions = read_running_sessions("claude", run=FakeRun(output))
+
+    assert sessions[1:] == [
+        RunningSession("beta", "/work/beta", None, "bg-1"),
+        RunningSession("gamma", "/work/gamma", None, None),
+    ]
+
+
+def test_read_running_sessions_gives_none_when_the_list_cannot_be_read():
+    assert read_running_sessions("claude", run=FakeRun(returncode=1)) is None
+    assert read_running_sessions("claude", run=FakeRun("no json")) is None

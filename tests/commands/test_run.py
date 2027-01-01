@@ -17,6 +17,7 @@ from jarvia.conversation import FAILED_ANSWERS
 from jarvia.phrases import ACKNOWLEDGEMENTS
 from jarvia.router import Route
 from jarvia.session_board import CardState, LocalActivity, LocalSession, set_card
+from jarvia.session_ending import EndResult
 from jarvia.start_line import BACK_LINES
 from jarvia.threads import THREADS_FOLDER_NAME, LineAuthor, add_line, lines_of
 from jarvia.update.watcher import OwnerActivity
@@ -245,6 +246,81 @@ def test_run_gives_the_window_the_board_and_the_threads(config_path, tmp_path, d
     desk.delete_thread("session alpha")
 
     assert [thread.title for thread in desk.thread_list()] == ["mail"]
+
+
+def _board_and_threads_with_alpha(tmp_path):
+    set_card(tmp_path / "board", "alpha", CardState.IDLE)
+    set_card(tmp_path / "board", "beta", CardState.IDLE)
+    threads_folder = tmp_path / THREADS_FOLDER_NAME
+    said_at = datetime(2030, 5, 1, 9)
+    for title in ("session alpha", "session beta", "mail", "general"):
+        add_line(threads_folder, title, LineAuthor.NOTICE, "Done.", said_at)
+
+
+def _end_session_giving(result, monkeypatch):
+    calls = []
+
+    def fake_end_session(name, command, own_folders):
+        calls.append((name, command, list(own_folders)))
+        return result
+
+    monkeypatch.setattr("jarvia.commands.run.end_session", fake_end_session)
+    return calls
+
+
+def _titles_and_names(desk):
+    titles = [thread.title for thread in desk.thread_list()]
+    names = [card.session_name for card in desk.session_cards()]
+    return sorted(titles), sorted(names)
+
+
+def test_deleting_a_stopped_session_removes_its_card_and_its_thread(
+    config_path, tmp_path, desk, monkeypatch
+):
+    calls = _end_session_giving(EndResult.STOPPED, monkeypatch)
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
+    _board_and_threads_with_alpha(tmp_path)
+
+    note = desk.delete_session("alpha")
+
+    assert note == ""
+    [(name, command, own_folders)] = calls
+    assert (name, command) == ("alpha", "claude")
+    assert tmp_path in own_folders
+    assert len(own_folders) == 2
+    assert _titles_and_names(desk) == (["general", "mail", "session beta"], ["beta"])
+
+
+def test_a_session_that_could_not_be_stopped_keeps_its_card_and_its_thread(
+    config_path, tmp_path, desk, monkeypatch
+):
+    _end_session_giving(EndResult.COULD_NOT_STOP, monkeypatch)
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
+    _board_and_threads_with_alpha(tmp_path)
+
+    note = desk.delete_session("alpha")
+
+    assert note == "I could not stop alpha, so I left it on the list."
+    assert _titles_and_names(desk) == (
+        ["general", "mail", "session alpha", "session beta"],
+        ["alpha", "beta"],
+    )
+
+
+def test_a_session_of_another_machine_loses_card_and_thread_and_gives_a_note(
+    config_path, tmp_path, desk, monkeypatch
+):
+    _end_session_giving(EndResult.NOT_ON_THIS_MACHINE, monkeypatch)
+    assert main(["run"], lambda config, _: FakeBrain([])) == 0
+    _board_and_threads_with_alpha(tmp_path)
+
+    note = desk.delete_session("alpha")
+
+    assert note == (
+        "alpha does not run on this machine, so I could not stop it. "
+        "It may come back on the list."
+    )
+    assert _titles_and_names(desk) == (["general", "mail", "session beta"], ["beta"])
 
 
 def test_run_gives_the_window_the_screenshots_folder_and_removes_old_pictures(

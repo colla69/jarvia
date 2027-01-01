@@ -1092,3 +1092,82 @@ def test_deleting_the_open_thread_goes_back_to_the_rows(window_with_threads):
     assert deleted == ["mail"]
     assert feed.open_thread_title is None
     assert feed.shown_thread_titles == ["session alpha"]
+
+
+@pytest.fixture
+def window_that_deletes_sessions(application):
+    """A window with cards for alpha and beta. Deleting a session takes its card away.
+
+    Yields the window, its connection, the deleted names and, for each name, whether the
+    owner was still connected to it when it was deleted.
+    """
+    board_cards = [
+        Card("alpha", CardState.IDLE, "", time.time()),
+        Card("beta", CardState.WORKING, "", time.time()),
+    ]
+    connection = Connection()
+    deleted = []
+    connected_while_deleting = []
+    notes = {"beta": "beta does not run on this machine."}
+
+    def delete_session(session_name):
+        connected_while_deleting.append(connection.connected_to == session_name)
+        board_cards[:] = [card for card in board_cards if card.session_name != session_name]
+        deleted.append(session_name)
+        return notes.get(session_name, "")
+
+    created = ConversationWindow(
+        "Friday",
+        session_cards=lambda: list(board_cards),
+        thread_list=lambda: [],
+        thread_lines=lambda title: [],
+        delete_session=delete_session,
+        connection=connection,
+    )
+    created.show()
+    yield created, connection, deleted, connected_while_deleting
+    created.hide()
+    created.end_conversation()
+    created.deleteLater()
+
+
+def delete_card(window, session_name):
+    column = window.session_cards_column
+    QTest.mouseClick(column.delete_button(session_name), Qt.MouseButton.LeftButton)
+    QTest.mouseClick(
+        column.delete_answer_button(session_name, "yes"), Qt.MouseButton.LeftButton
+    )
+
+
+def test_deleting_a_session_calls_delete_session_with_its_name(window_that_deletes_sessions):
+    window, connection, deleted, _ = window_that_deletes_sessions
+
+    delete_card(window, "alpha")
+
+    wait_until(lambda: window.session_cards_column.shown_card_names == ["beta"])
+    assert deleted == ["alpha"]
+    assert window.shown_note == ""
+
+
+def test_deleting_the_connected_session_leaves_the_connection_first(
+    window_that_deletes_sessions,
+):
+    window, connection, deleted, connected_while_deleting = window_that_deletes_sessions
+    click_card(window, "alpha")
+    assert connection.connected_to == "alpha"
+
+    delete_card(window, "alpha")
+
+    wait_until(lambda: deleted == ["alpha"])
+    assert connected_while_deleting == [False]
+    assert connection.connected_to is None
+    assert window.shown_connection_text == ""
+
+
+def test_the_note_of_delete_session_shows(window_that_deletes_sessions):
+    window, _, deleted, _ = window_that_deletes_sessions
+
+    delete_card(window, "beta")
+
+    wait_until(lambda: window.shown_note == "beta does not run on this machine.")
+    assert deleted == ["beta"]
