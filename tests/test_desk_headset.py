@@ -248,6 +248,25 @@ def test_a_line_about_the_microphone_is_shown_and_spoken(window, ears):
     assert mouth.spoken == ["Your microphone sends only silence."]
 
 
+def test_a_line_about_the_microphone_waits_until_the_answer_is_spoken(window, ears):
+    mouth = FakeMouth(blocks=True)
+    headset = started_headset(window, ears, mouth)
+    answer = threading.Thread(target=headset.say, args=("It is done.",), daemon=True)
+    answer.start()
+    mouth.speaking.wait(WAIT_SECONDS)
+
+    line = "Your microphone sends only silence."
+    microphone_line = threading.Thread(target=ears.on_microphone_line, args=(line,), daemon=True)
+    microphone_line.start()
+    microphone_line.join(0.2)
+
+    assert mouth.spoken == ["It is done."]
+    mouth.stop()
+    answer.join(WAIT_SECONDS)
+    microphone_line.join(WAIT_SECONDS)
+    assert mouth.spoken == ["It is done.", line]
+
+
 def test_what_is_heard_while_jarvia_speaks_is_dropped(window, ears):
     mouth = FakeMouth(blocks=True)
     headset = started_headset(window, ears, mouth)

@@ -186,6 +186,8 @@ class Headset:
         self._tried_a_build = False
         self._mouth: Mouth | None = None
         self._speaking_mouth: Mouth | None = None
+        # The conversation and the microphone both speak. One mouth says one text at a time.
+        self._speech_lock = threading.Lock()
         # True from a sentence that could not be spoken until one that could.
         self._speaking_fails = False
         self._last_speech_ended_at = -float("inf")
@@ -230,6 +232,11 @@ class Headset:
             self._conversation_waits = False
 
     def say(self, text: str) -> None:
+        """Can be called from any thread. A second text waits until the first one is spoken."""
+        with self._speech_lock:
+            self._say_alone(text)
+
+    def _say_alone(self, text: str) -> None:
         self._window.say(text)
         mouth = self._mouth
         if mouth is None or self._rest_of_answer_is_silent:
