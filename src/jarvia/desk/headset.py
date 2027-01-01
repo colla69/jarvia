@@ -27,6 +27,14 @@ STOP_WORDS = frozenset({"stop", "quiet"})
 VOICE_FAILED_NOTE = "The voice does not work, so I go on with text only: {problem}"
 HEARING_FAILED_NOTE = "I cannot hear you, so type to me. I still speak: {problem}"
 SPEAKING_FAILED_NOTE = "I cannot speak, so read my answers. I still hear you: {problem}"
+# While speaking still fails, the note comes again after this long, because another note
+# may have replaced it.
+SPEAKING_NOTE_AGAIN_SECONDS = 60.0
+SPEAKING_BACK_NOTES = (
+    "I can speak again.",
+    "My voice is back.",
+    "You can hear me again.",
+)
 NEW_SOUND_SETTINGS_NOTES = (
     "I use the new sound settings.",
     "The new sound settings are on.",
@@ -204,6 +212,7 @@ class Headset:
         self._speech_lock = threading.Lock()
         # True from a sentence that could not be spoken until one that could.
         self._speaking_fails = False
+        self._speaking_failed_note_shown_at = -float("inf")
         self._last_speech_ended_at = -float("inf")
         self._utterance_started_at = -float("inf")
         self._conversation_waits = False
@@ -262,16 +271,33 @@ class Headset:
             mouth.say(text)
         except Exception as error:
             # The mouth stays, so that the next sentence tries again: a headset that was
-            # switched off may be back by then. The window gets the note only once.
-            logger.exception("mouth_failed")
-            if not self._speaking_fails:
-                self._speaking_fails = True
-                self._window.report_note(SPEAKING_FAILED_NOTE.format(problem=error))
+            # switched off may be back by then.
+            self._report_speaking_failed(error)
         else:
-            self._speaking_fails = False
+            self._report_speaking_works()
         finally:
             self._speaking_mouth = None
             self._last_speech_ended_at = self._clock()
+
+    def _report_speaking_failed(self, error: Exception) -> None:
+        """Log each failure. Show the note at the first one, and then at most once a minute."""
+        now = self._clock()
+        if not self._speaking_fails:
+            self._speaking_fails = True
+            logger.exception("mouth_failed")
+        else:
+            logger.warning("mouth_failed_again: %s", error)
+            if now - self._speaking_failed_note_shown_at < SPEAKING_NOTE_AGAIN_SECONDS:
+                return
+        self._speaking_failed_note_shown_at = now
+        self._window.report_note(SPEAKING_FAILED_NOTE.format(problem=error))
+
+    def _report_speaking_works(self) -> None:
+        if not self._speaking_fails:
+            return
+        self._speaking_fails = False
+        logger.warning("mouth_back")
+        self._window.report_note(varied(SPEAKING_BACK_NOTES))
 
     def report_brain_failure(self) -> None:
         self._window.report_brain_failure()

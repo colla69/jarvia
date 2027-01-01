@@ -161,6 +161,37 @@ def test_no_skill_and_no_template_file_names_the_allowed_actions():
         assert "allowed-actions" not in text_file.read_text(), text_file
 
 
+def mail_skill_text():
+    return (plugin_folder() / "skills" / "mail" / "SKILL.md").read_text()
+
+
+def mail_skill_section_for_accounts():
+    return mail_skill_text().split("## Add or remove an account\n")[1].split("\n## ")[0]
+
+
+def test_the_mail_skill_adds_and_removes_an_account_by_voice():
+    section = mail_skill_section_for_accounts()
+
+    assert "jarvia mail add <name> <address>" in section
+    assert "jarvia mail remove <name>" in section
+    assert "https://myaccount.google.com/apppasswords" in section
+    assert "100 seconds" in section
+
+
+def test_the_mail_skill_never_takes_a_password_by_voice():
+    section = mail_skill_section_for_accounts()
+
+    assert "Never ask the owner to say or to dictate a password" in section
+    assert "never take a password as a word of a command" in section
+
+
+def test_the_mail_skill_starts_when_the_owner_asks_for_a_new_account():
+    description = mail_skill_text().split("description:")[1].split("\n")[0]
+
+    assert "add my second mail account" in description
+    assert "remove the work account" in description
+
+
 def test_the_survey_ends_with_the_optional_features():
     survey = (plugin_folder() / "skills" / "survey" / "SKILL.md").read_text()
     first_start = survey.split("## At the first start\n")[1].split("\n## ")[0]

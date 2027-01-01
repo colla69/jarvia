@@ -22,6 +22,21 @@ output, and the helper session never sees it.
 
 Google's own help page is [Sign in with app passwords](https://support.google.com/accounts/answer/185833).
 
+By voice:
+
+1. Say "add my mail account private, you at gmail dot com", with your own name for the account
+   and your own address. If the name or the address is missing, Jarvia asks for it.
+2. Jarvia opens [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords)
+   in your browser. Sign in with the account that you want to add, create an app password with
+   the name `Jarvia`, and tell Jarvia when you see the 16 letters. Google offers app passwords
+   only with 2-Step Verification turned on.
+3. Jarvia runs `jarvia mail add`, and the window `Jarvia: mail password` opens. Check the address
+   in it, paste the 16 letters with their spaces, and select **OK**. You have 100 seconds.
+4. Jarvia says the line that the command printed. Never say the password aloud: Jarvia never
+   asks for it by voice.
+
+At a terminal:
+
 1. Turn on 2-Step Verification for the Google account, at
    [myaccount.google.com/security](https://myaccount.google.com/security). Google offers app
    passwords only with it.
@@ -40,7 +55,8 @@ writes the account into `config.toml` in the helper folder:
 address = "you@gmail.com"
 ```
 
-For a second account, repeat the steps with another name, such as `work`.
+For a second account, repeat the steps with another name, such as `work`. To remove one, say
+"remove the work account".
 
 ## Another provider
 
@@ -82,15 +98,19 @@ Jarvia puts the copy there.
 | `jarvia mail trash <id>` | Moves one mail to the trash. |
 | `jarvia mail mark-read <id>`, `jarvia mail mark-unread <id>` | Marks one mail. |
 
-Each command changes one mail at most. The helper session may run every command. It runs
-`remove` only when you ask for it. `add` asks for the password in a terminal, so only you can run
-it.
+Each command changes one mail at most. The helper session may run every command. It runs `add`
+and `remove` only when you ask for it. `add` asks for the password in a terminal or in the
+window, so only you type it, and the helper session never sees it.
 
 ## Try it
 
-1. Create an app password and run `jarvia mail add private you@gmail.com`, as above. It prints
-   `Added the account private (you@gmail.com).`
-2. Run `jarvia mail accounts`. It names the account and its address.
+1. Start Jarvia and say "add my mail account private, you at gmail dot com". Jarvia opens the
+   page of app passwords and waits. Create the password, say that you see it, and paste it into
+   the window. Jarvia says `Added the account private (you@gmail.com).` Then say "remove the
+   account private", and Jarvia removes it.
+2. Create an app password and run `jarvia mail add private you@gmail.com` in a terminal, as
+   above. It prints `Added the account private (you@gmail.com).` Run `jarvia mail accounts`. It
+   names the account and its address.
 3. Run `jarvia mail remove private`, then `jarvia mail add private you@gmail.com < /dev/null`.
    Without a terminal, the window `Jarvia: mail password` opens on top and names the address,
    `imap.gmail.com` and `smtp.gmail.com`. Paste the password with its spaces and select **OK**.
@@ -108,7 +128,6 @@ it.
 - It never deletes a mail for good; trashing only moves it.
 - It cannot send an attachment.
 - It lists at most 20 unread mails for each account, and it searches only the inbox.
-- It cannot add or remove an account by voice yet. You run `jarvia mail add` yourself.
 - It cannot create the app password for you. Google gives it only to you, signed in.
 - Without a terminal on Linux, it needs a desktop (`DISPLAY` or `WAYLAND_DISPLAY`) for the
   password window.

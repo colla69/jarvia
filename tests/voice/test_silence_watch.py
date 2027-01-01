@@ -1,3 +1,5 @@
+import logging
+
 import numpy as np
 
 from jarvia.voice.silence_watch import (
@@ -58,6 +60,16 @@ def test_sound_after_the_silence_reports_the_back_line_once():
     silent_line, back_line = lines
     assert silent_line == MICROPHONE_SILENT_LINE
     assert back_line in MICROPHONE_SOUND_BACK_LINES
+
+
+def test_the_silent_microphone_and_its_returned_sound_are_logged(caplog):
+    with caplog.at_level(logging.WARNING, logger="jarvia.voice.silence_watch"):
+        watched(zeros(10) + sound(3))
+
+    assert [record.getMessage() for record in caplog.records] == [
+        "microphone_silent",
+        "microphone_sound_back",
+    ]
 
 
 def test_silence_sound_silence_reports_the_silent_line_twice():

@@ -78,6 +78,11 @@ again when the pause ends the utterance.
   If a device refuses both, leave `device` empty and choose the microphone as the default one of
   the system. The sound system then converts the sound.
 
+The log of the service gets one short line at each of these moments, so that you can see later
+when the microphone was gone: `microphone_lost` with the reason when it is not there,
+`microphone_back` when it is there again, `microphone_silent` after the 10 seconds of silence,
+and `microphone_sound_back` at the first sound after that. The log never holds what you said.
+
 ## Try it
 
 1. Run `jarvia voice devices` and find your microphone in the list.
