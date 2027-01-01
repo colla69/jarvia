@@ -4,7 +4,7 @@ import html
 import queue
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QHideEvent, QKeyEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from jarvia.connection import Connection, answer_line, is_for_the_connection
 from jarvia.desk import style
+from jarvia.desk.button_icons import BUTTON_ICON_SIZE, ButtonIcon, button_icon
 from jarvia.desk.happened_feed import HappenedFeed
 from jarvia.desk.heard_words import sure_and_guessed
 from jarvia.desk.orb import OrbWidget
@@ -34,11 +35,11 @@ WAITING_LINES_REFRESH_MILLISECONDS = 5000
 COLUMNS_REFRESH_MILLISECONDS = 2000
 # A narrower window shows only the middle.
 NARROWEST_WIDTH_WITH_COLUMNS = 800
-WHOLE_TALK_BUTTON_TEXT = "Whole talk"
-MUTE_VOICE_BUTTON_TEXT = "Mute voice"
-VOICE_MUTED_BUTTON_TEXT = "Voice off"
-MUTE_MIC_BUTTON_TEXT = "Mute mic"
-MIC_MUTED_BUTTON_TEXT = "Mic off"
+WHOLE_TALK_BUTTON_TIP = "Whole talk"
+MUTE_VOICE_BUTTON_TIP = "Mute voice"
+VOICE_MUTED_BUTTON_TIP = "Voice off"
+MUTE_MIC_BUTTON_TIP = "Mute mic"
+MIC_MUTED_BUTTON_TIP = "Mic off"
 BACK_BUTTON_TEXT = "Back to Jarvia"
 # While the owner is connected to a session, the orb shrinks to this share of its size.
 CONNECTED_ORB_SIZE_SHARE = 0.5
@@ -144,17 +145,15 @@ class ConversationWindow(QWidget):
         self._waiting_label.setVisible(False)
         self._input = QLineEdit()
         self._input.returnPressed.connect(self._send_typed_line)
-        self._whole_talk_button = QPushButton(WHOLE_TALK_BUTTON_TEXT)
-        self._whole_talk_button.setCheckable(True)
-        self._whole_talk_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._whole_talk_button = _icon_toggle_button(ButtonIcon.WHOLE_TALK, WHOLE_TALK_BUTTON_TIP)
         self._whole_talk_button.toggled.connect(self._view.setVisible)
         self._mute_voice = _do_nothing
         self._unmute_voice = _do_nothing
         self._mute_listening = _do_nothing
         self._unmute_listening = _do_nothing
-        self._voice_mute_button = _hidden_toggle_button(MUTE_VOICE_BUTTON_TEXT)
+        self._voice_mute_button = _hidden_toggle_button(ButtonIcon.VOICE, MUTE_VOICE_BUTTON_TIP)
         self._voice_mute_button.toggled.connect(self._switch_voice)
-        self._mic_mute_button = _hidden_toggle_button(MUTE_MIC_BUTTON_TEXT)
+        self._mic_mute_button = _hidden_toggle_button(ButtonIcon.MICROPHONE, MUTE_MIC_BUTTON_TIP)
         self._mic_mute_button.toggled.connect(self._switch_listening)
 
         self._session_cards = session_cards
@@ -190,8 +189,8 @@ class ConversationWindow(QWidget):
         layout.addWidget(self._note_label)
         layout.addWidget(self._waiting_label)
         input_row = QHBoxLayout()
-        input_row.addWidget(self._input, stretch=1)
         input_row.addWidget(self._whole_talk_button)
+        input_row.addWidget(self._input, stretch=1)
         input_row.addWidget(self._voice_mute_button)
         input_row.addWidget(self._mic_mute_button)
         layout.addLayout(input_row)
@@ -260,6 +259,14 @@ class ConversationWindow(QWidget):
     @property
     def back_button(self) -> QPushButton:
         return self._back_button
+
+    @property
+    def whole_talk_button(self) -> QPushButton:
+        return self._whole_talk_button
+
+    @property
+    def input_line(self) -> QLineEdit:
+        return self._input
 
     @property
     def voice_mute_button(self) -> QPushButton:
@@ -534,18 +541,18 @@ class ConversationWindow(QWidget):
     def _switch_voice(self, muted: bool) -> None:
         if muted:
             self._mute_voice()
-            self._voice_mute_button.setText(VOICE_MUTED_BUTTON_TEXT)
+            _show_icon(self._voice_mute_button, ButtonIcon.VOICE_MUTED, VOICE_MUTED_BUTTON_TIP)
         else:
             self._unmute_voice()
-            self._voice_mute_button.setText(MUTE_VOICE_BUTTON_TEXT)
+            _show_icon(self._voice_mute_button, ButtonIcon.VOICE, MUTE_VOICE_BUTTON_TIP)
 
     def _switch_listening(self, muted: bool) -> None:
         if muted:
             self._mute_listening()
-            self._mic_mute_button.setText(MIC_MUTED_BUTTON_TEXT)
+            _show_icon(self._mic_mute_button, ButtonIcon.MICROPHONE_MUTED, MIC_MUTED_BUTTON_TIP)
         else:
             self._unmute_listening()
-            self._mic_mute_button.setText(MUTE_MIC_BUTTON_TEXT)
+            _show_icon(self._mic_mute_button, ButtonIcon.MICROPHONE, MUTE_MIC_BUTTON_TIP)
 
     def _stop_taking_lines(self, note: str) -> None:
         self._takes_lines = False
@@ -584,12 +591,25 @@ def _do_nothing() -> None:
     pass
 
 
-def _hidden_toggle_button(text: str) -> QPushButton:
-    button = QPushButton(text)
-    button.setCheckable(True)
-    button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+def _hidden_toggle_button(icon: ButtonIcon, tip: str) -> QPushButton:
+    button = _icon_toggle_button(icon, tip)
     button.setVisible(False)
     return button
+
+
+def _icon_toggle_button(icon: ButtonIcon, tip: str) -> QPushButton:
+    button = QPushButton()
+    button.setCheckable(True)
+    button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    button.setIconSize(QSize(BUTTON_ICON_SIZE, BUTTON_ICON_SIZE))
+    _show_icon(button, icon, tip)
+    return button
+
+
+def _show_icon(button: QPushButton, icon: ButtonIcon, tip: str) -> None:
+    button.setIcon(button_icon(icon))
+    button.setToolTip(tip)
+    button.setAccessibleName(tip)
 
 
 def _plain_label(object_name: str) -> QLabel:

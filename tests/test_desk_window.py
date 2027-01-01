@@ -390,9 +390,9 @@ def test_a_notice_after_the_answer_replaces_the_last_answer(window):
 
 def test_the_transcript_is_hidden_at_the_start_and_the_button_shows_it(window):
     window.show()
-    button = window.findChild(QtWidgets.QPushButton)
+    button = window.whole_talk_button
 
-    assert button.text() == "Whole talk"
+    assert button.toolTip() == "Whole talk"
     assert not window.shows_whole_talk
 
     button.click()
@@ -400,6 +400,55 @@ def test_the_transcript_is_hidden_at_the_start_and_the_button_shows_it(window):
 
     button.click()
     assert not window.shows_whole_talk
+
+
+def test_the_three_buttons_show_an_icon_and_no_text(window):
+    for button in (window.whole_talk_button, window.voice_mute_button, window.mic_mute_button):
+        assert button.text() == ""
+        assert not button.icon().isNull()
+
+
+def test_each_button_has_its_name_as_tooltip_and_accessible_name(window):
+    names = {
+        "Whole talk": window.whole_talk_button,
+        "Mute voice": window.voice_mute_button,
+        "Mute mic": window.mic_mute_button,
+    }
+    for name, button in names.items():
+        assert button.toolTip() == name
+        assert button.accessibleName() == name
+
+
+def test_the_whole_talk_button_stands_left_of_the_input_line_and_the_mute_buttons_right(window):
+    window.show()
+    window.show_mute_buttons(*MuteCalls().functions())
+    wait_until(lambda: window.mic_mute_button.isVisible())
+
+    assert window.whole_talk_button.x() < window.input_line.x()
+    assert window.input_line.x() < window.voice_mute_button.x()
+    assert window.voice_mute_button.x() < window.mic_mute_button.x()
+
+
+@pytest.mark.parametrize(
+    ("which", "free_tip", "muted_tip"),
+    [("voice", "Mute voice", "Voice off"), ("mic", "Mute mic", "Mic off")],
+)
+def test_a_pressed_mute_button_shows_the_muted_icon_and_tip_and_a_free_one_the_first(
+    window, which, free_tip, muted_tip
+):
+    window.show_mute_buttons(*MuteCalls().functions())
+    button = window.voice_mute_button if which == "voice" else window.mic_mute_button
+    free_icon = button.icon().cacheKey()
+
+    button.click()
+    assert button.icon().cacheKey() != free_icon
+    assert button.toolTip() == muted_tip
+    assert button.accessibleName() == muted_tip
+
+    button.click()
+    assert button.icon().cacheKey() == free_icon
+    assert button.toolTip() == free_tip
+    assert button.accessibleName() == free_tip
 
 
 class MuteCalls:
@@ -429,34 +478,34 @@ def test_the_mute_buttons_are_hidden_until_the_voice_asks_for_them(window):
     assert window.mic_mute_button.isVisibleTo(window)
 
 
-def test_the_voice_button_calls_mute_and_then_unmute_and_changes_its_text(window):
+def test_the_voice_button_calls_mute_and_then_unmute_and_changes_its_tip(window):
     mute_calls = MuteCalls()
     window.show_mute_buttons(*mute_calls.functions())
     button = window.voice_mute_button
-    assert button.text() == "Mute voice"
+    assert button.toolTip() == "Mute voice"
 
     button.click()
     assert mute_calls.calls == ["mute voice"]
-    assert button.text() == "Voice off"
+    assert button.toolTip() == "Voice off"
 
     button.click()
     assert mute_calls.calls == ["mute voice", "unmute voice"]
-    assert button.text() == "Mute voice"
+    assert button.toolTip() == "Mute voice"
 
 
-def test_the_mic_button_calls_mute_and_then_unmute_and_changes_its_text(window):
+def test_the_mic_button_calls_mute_and_then_unmute_and_changes_its_tip(window):
     mute_calls = MuteCalls()
     window.show_mute_buttons(*mute_calls.functions())
     button = window.mic_mute_button
-    assert button.text() == "Mute mic"
+    assert button.toolTip() == "Mute mic"
 
     button.click()
     assert mute_calls.calls == ["mute listening"]
-    assert button.text() == "Mic off"
+    assert button.toolTip() == "Mic off"
 
     button.click()
     assert mute_calls.calls == ["mute listening", "unmute listening"]
-    assert button.text() == "Mute mic"
+    assert button.toolTip() == "Mute mic"
 
 
 def test_a_typed_line_is_still_sent_while_the_mic_is_muted(window):
