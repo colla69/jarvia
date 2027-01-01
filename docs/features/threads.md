@@ -71,9 +71,11 @@ jarvia thread show mail --lines 20
    prints the notice.
 5. Run `jarvia notify "The backup is done."`. After Jarvia said it, `jarvia thread show updates`
    prints it.
-6. In `jarvia chat`, say "read me the mail from Ada", then "what does alpha do?", then "answer
-   her that Friday works". `jarvia thread list` shows `mail` and `session alpha`, and
-   `jarvia thread show mail` holds the first and the third line with Jarvia's answers.
+6. After step 4, so that the thread `session alpha` exists, say in `jarvia chat` "read me the
+   mail from Ada", then "what does alpha do?", then "answer her that Friday works".
+   `jarvia thread show mail` holds the first and the third line with Jarvia's answers, and
+   `jarvia thread show "session alpha"` holds the second. Without an existing `session alpha`,
+   the second line goes to `general` or a new topic.
 7. Set `enabled = false` under `[router]` and restart `jarvia chat`. Say anything.
    `jarvia thread show general` holds your line and the answer.
 

@@ -77,11 +77,11 @@ Report only what Claude Code tells you. Do not look into another session to find
 1. To connect, run `jarvia connect "NAME"`, with the name that the owner said in place of NAME. To go back, run `jarvia connect back`.
 2. Say nothing more than the line that the command prints, if it prints one. Jarvia itself tells the owner that the connection changed.
 
-## When a line starts with `[to session NAME]`
+## When a request starts with `[to session NAME]`, or its line after `[now]` does
 
-The owner is connected to that session, and the rest of the line is for it. Lines of a thread can come before it, up to `[now]`; they are context for you, and they are never sent.
+The owner is connected to that session, and the rest of that line is for it. Lines of a thread can come first, from `[thread: ...]` up to `[now]`; they are context for you, and they are never sent.
 
-1. Send the text after the bracket to that session with the `SendMessage` tool, unchanged and without a word of your own.
+1. Send only the text after `[to session NAME]` to that session with the `SendMessage` tool, unchanged and without a word of your own.
 2. Run `jarvia board set "NAME" working` and `jarvia wait start "NAME"`, with the session's name in place of NAME.
 3. When the reply arrives, run `jarvia wait end "NAME"` and `jarvia board set "NAME" done`.
 4. Say the reply as the session wrote it, in sentences that can be spoken. Leave out code and tables, and say in a few words that you left them out. Add no remark of your own.
