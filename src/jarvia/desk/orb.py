@@ -19,7 +19,7 @@ from jarvia.desk.orb_motion import OrbLook, orb_look
 from jarvia.desk.state import DeskState
 
 FRAME_MILLISECONDS = 33
-SMALLEST_SIZE_PIXELS = 160
+ORB_HEIGHT_PIXELS = 160
 # Parts of the shorter side of the widget, so that the largest ring still fits.
 ORB_RADIUS_SHARE = 0.2
 RING_RADIUS_OF_ORB = 1.75
@@ -46,8 +46,9 @@ class OrbWidget(QWidget):
         self._state = DeskState.IDLE
         self._level = 0.0
         self._size_share = 1.0
-        self.setMinimumSize(SMALLEST_SIZE_PIXELS, SMALLEST_SIZE_PIXELS)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setMinimumWidth(ORB_HEIGHT_PIXELS)
+        self.setFixedHeight(ORB_HEIGHT_PIXELS)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._frame_timer = QTimer(self)
         self._frame_timer.setInterval(FRAME_MILLISECONDS)
         self._frame_timer.timeout.connect(self.update)

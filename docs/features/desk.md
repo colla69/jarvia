@@ -39,7 +39,8 @@ Only `Quit` ends Jarvia. An answer that is under way gets 10 seconds to end.
 
 From top to bottom:
 
-1. **The orb.** It shows what Jarvia does.
+1. **The orb.** It shows what Jarvia does. It is small, stands at the top and keeps its size when
+   the window grows, so that the space below it is for the text.
 2. **The state in one word**, in the colour of the orb: `LISTENING`, `THINKING` or `SPEAKING`.
    Nothing stands there while Jarvia waits for you.
 3. **Your words.** While you speak, the text heard so far. The words that two hearings in a row
@@ -243,9 +244,12 @@ tray icon and no window.
     light blue link under the orb. Move the mouse over it: the tooltip shows the address. Click
     it: the issue opens in your browser. With the voice on, listen: Jarvia speaks the name and no
     address.
+26. Make the window higher. The orb keeps its size, and the answer stays right under it. Press
+    `Whole talk`: the talk fills the space between the orb and the input line.
 
 ## What it cannot do
 
+- The size of the orb cannot be set.
 - Without a system tray, it has no icon and no notifications, and the window cannot hide.
 - A notification shows at most 200 characters.
 - `jarvia show` cannot start Jarvia. It only brings a running one to the front.
