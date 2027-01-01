@@ -79,15 +79,23 @@ shows a dot, the session name and one small line:
 Without a session, the column says `No sessions yet.` A click on a card connects you to that
 session; [the connection](connection.md) says what happens then.
 
-**Right: `WHAT HAPPENED`.** The last 8 things that Jarvia said unasked, the newest on top, each
-with its time, such as `14:07 alpha is done.` A long one is cut after two lines.
+**Right: `WHAT HAPPENED`.** One row for each [thread](threads.md): the mail, the updates and
+service notices, each session, each topic and the general one. The thread with the newest line
+stands on top. A row shows the title of the thread in bold, and under it the newest line with its
+time, such as `14:07 alpha is done.` A long line is cut after two lines.
 
-Above them stands the question of the first session that asks: `alpha asks:`, the question, and
-the buttons `yes` and `no`. A click sends `Answer for alpha: yes` (or `no`) as if you had typed
-it, and the helper passes it on.
+A click on a row opens that thread. Its last 30 lines then stand in place of the rows, the newest
+at the bottom: `14:07 alpha is done.` for a notice, `14:08 you: …` for your words and
+`14:08 Jarvia: …` for Jarvia's. `back` shows the rows again. While you are
+[connected](connection.md) to a session, the thread of that session is open; when you go back to
+Jarvia, the rows come back. A thread that is deleted while it is open closes by itself.
 
-Both columns read the board and the log again every 2 seconds, only while the window is open. A
-window narrower than 800 pixels hides both columns.
+Above the rows or the open thread stands the question of the first session that asks:
+`alpha asks:`, the question, and the buttons `yes` and `no`. A click sends `Answer for alpha: yes`
+(or `no`) as if you had typed it, and the helper passes it on.
+
+Both columns read the board and the threads again every 2 seconds, only while the window is open.
+A window narrower than 800 pixels hides both columns.
 
 Closing the window or pressing Escape only hides it. When Jarvia says something while the window
 is hidden, you get a desktop notification. A longer text is cut to 199 characters and `…`, and the
@@ -151,13 +159,20 @@ tray icon and no window.
 9. Make the window narrower than 800 pixels. Both columns go away.
 10. Press Escape. The window hides, and Jarvia keeps running.
 11. Run `jarvia notify "Test notice."` in a terminal. A desktop notification shows the text, and
-    the icon turns purple. Open the window: the notice stands on top of `WHAT HAPPENED`.
-12. Run `jarvia run` a second time. It prints `Jarvia is already running.`, and the window of the
+    the icon turns purple. Open the window: the row `updates` stands on top of `WHAT HAPPENED`,
+    with `Test notice.` under it.
+12. Run `jarvia thread add "session alpha" notice "alpha is done."` and
+    `jarvia thread add mail notice "Two new mails."`. Within 2 seconds, the rows `mail`,
+    `session alpha` and `updates` stand on the right, in this order. Click `session alpha`: its
+    lines show, the newest at the bottom. Click `back`: the rows come back.
+13. Click the card `alpha` on the left. The thread `session alpha` opens. Click `Back to Jarvia`:
+    the rows come back.
+14. Run `jarvia run` a second time. It prints `Jarvia is already running.`, and the window of the
     first one opens.
-13. Hide the window and run `jarvia show`. The window comes to the front.
-14. Choose `Quit` in the menu of the icon. The icon goes away, and `jarvia show` now prints
+15. Hide the window and run `jarvia show`. The window comes to the front.
+16. Choose `Quit` in the menu of the icon. The icon goes away, and `jarvia show` now prints
     `Jarvia is not running. Start it with: jarvia run`.
-15. With the voice on, restart the service, or wait for an update, and listen. Jarvia says
+17. With the voice on, restart the service, or wait for an update, and listen. Jarvia says
     `I am back.` or another wording of it once, and the line stands in the window.
 16. In a terminal, run `jarvia chat` and type "what's up?". The answer follows your line. Press
     Ctrl+D to stop.
@@ -172,6 +187,9 @@ tray icon and no window.
   behind.
 - Only the first session that asks shows its question. The answers are only `yes` and `no`; for
   any other answer, type it.
+- `WHAT HAPPENED` shows at most 8 rows, and an open thread its last 30 lines. It has no search,
+  and you cannot type into a thread, delete it or rename it in the window.
+- The thread of a connected session stays open until you go back to Jarvia, or click `back`.
 - A session of another machine appears only when the helper lists it, up to 5 minutes later.
   While the window is hidden, Jarvia does not ask the helper again.
 - The state of a card comes only from the helper. A new session is `idle` until the helper

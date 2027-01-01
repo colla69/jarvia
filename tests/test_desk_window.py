@@ -1,5 +1,6 @@
 import threading
 import time
+from datetime import datetime
 
 import pytest
 
@@ -14,6 +15,7 @@ from jarvia.desk.orb import OrbWidget  # noqa: E402
 from jarvia.desk.state import DeskState  # noqa: E402
 from jarvia.desk.window import ConversationWindow  # noqa: E402
 from jarvia.session_board import Card, CardState  # noqa: E402
+from jarvia.threads import LineAuthor, Thread, ThreadLine  # noqa: E402
 
 WAIT_SECONDS = 2
 
@@ -440,12 +442,15 @@ def test_the_orb_moves_only_while_visible_and_in_a_moving_state(window):
 
 @pytest.fixture
 def window_with_columns(application):
-    """Make a window whose columns show these board cards and no notices."""
+    """Make a window whose columns show these board cards and no threads."""
     created = []
 
     def create(session_cards):
         new_window = ConversationWindow(
-            "Friday", session_cards=session_cards, past_notices=lambda: []
+            "Friday",
+            session_cards=session_cards,
+            thread_list=lambda: [],
+            thread_lines=lambda title: [],
         )
         created.append(new_window)
         return new_window
@@ -531,16 +536,26 @@ def test_a_hidden_window_does_not_read_the_board(window_with_columns):
 
 @pytest.fixture
 def connected_window(application):
-    """A window with board cards for alpha and beta, and its connection."""
+    """A window with board cards for alpha and beta, and its connection.
+
+    The thread `session alpha` has one line, and the thread `mail` too.
+    """
     board_cards = [
         Card("alpha", CardState.IDLE, "", time.time()),
         Card("beta", CardState.WORKING, "", time.time()),
     ]
+    thread_lines = {
+        "session alpha": [ThreadLine(datetime(2030, 5, 1, 9, 30), LineAuthor.NOTICE, "done.")],
+        "mail": [ThreadLine(datetime(2030, 5, 1, 9, 0), LineAuthor.NOTICE, "Two new mails.")],
+    }
     connection = Connection()
     created = ConversationWindow(
         "Friday",
         session_cards=lambda: board_cards,
-        past_notices=lambda: [],
+        thread_list=lambda: [
+            Thread(title, lines[-1], len(lines)) for title, lines in thread_lines.items()
+        ],
+        thread_lines=lambda title: thread_lines.get(title, []),
         connection=connection,
     )
     created.show()
@@ -629,3 +644,50 @@ def test_an_answer_while_connected_is_not_shown_as_a_line_to_the_session(connect
 
     assert window.next_utterance() == "Answer for beta: yes"
     assert window.shown_text.startswith("You: Answer for beta: yes")
+
+
+def test_the_window_opens_the_thread_of_the_connected_session(connected_window):
+    window, connection = connected_window
+    feed = window.happened_column
+    assert feed.shown_thread_titles == ["session alpha", "mail"]
+
+    click_card(window, "alpha")
+
+    assert feed.open_thread_title == "session alpha"
+    assert feed.shown_open_lines == ["09:30 done."]
+
+    QTest.mouseClick(window.back_button, Qt.MouseButton.LeftButton)
+
+    assert feed.open_thread_title is None
+    assert feed.shown_thread_titles == ["session alpha", "mail"]
+
+
+def test_a_chosen_thread_opens_and_back_closes_it(connected_window):
+    window, connection = connected_window
+    feed = window.happened_column
+
+    feed.thread_chosen.emit("mail")
+    assert feed.shown_open_lines == ["09:00 Two new mails."]
+
+    QTest.mouseClick(feed.back_button, Qt.MouseButton.LeftButton)
+    assert feed.shown_thread_titles == ["session alpha", "mail"]
+
+
+def test_the_window_closes_a_thread_that_is_gone(application):
+    mail_lines = [ThreadLine(datetime(2030, 5, 1, 9, 0), LineAuthor.NOTICE, "Two new mails.")]
+    window = ConversationWindow(
+        "Friday",
+        session_cards=lambda: [],
+        thread_list=lambda: [Thread("mail", mail_lines[-1], 1)] if mail_lines else [],
+        thread_lines=lambda title: list(mail_lines) if title == "mail" else [],
+    )
+    window.happened_column.thread_chosen.emit("mail")
+    assert window.happened_column.open_thread_title == "mail"
+
+    mail_lines.clear()
+    window.refresh_columns()
+
+    assert window.happened_column.open_thread_title is None
+    assert window.happened_column.shown_thread_titles == []
+    window.end_conversation()
+    window.deleteLater()

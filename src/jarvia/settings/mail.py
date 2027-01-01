@@ -8,7 +8,7 @@ from jarvia.settings._checks import ConfigError, non_empty_text, reject_unknown_
 SECTION = "mail"
 EXAMPLE = """\
 [mail]
-# The mail accounts. Add one in a terminal with `jarvia mail add <name> <address>`.
+# The mail accounts. Add one by voice, or with `jarvia mail add <name> <address>`.
 accounts = {}
 """
 

@@ -42,7 +42,6 @@ jarvia thread show mail --lines 20
 ## What it cannot do
 
 - It keeps neither what you said nor what Jarvia answered. Only the notices go in today.
-- The window still shows `WHAT HAPPENED` from `notices.log`, not the threads.
 - The helper does not read the threads yet.
 - It files a notice in a session only if the notice names that session as whole words, and the
   session is on the board.

@@ -35,12 +35,12 @@ def stored_password(account: MailAccount) -> str:
     if password is None or stored_host is None:
         raise AccountError(
             f"The keyring holds no password for {account.address}. "
-            "Add the account again in a terminal with `jarvia mail add`."
+            "Add the account again, by voice or with `jarvia mail add`."
         )
     if stored_host != account.imap_host:
         raise AccountError(
             f"The settings name the server {account.imap_host} for {account.name}, but the "
-            f"password is for {stored_host}. Add the account again in a terminal if that is right."
+            f"password is for {stored_host}. Add the account again if that is right."
         )
     return password
 

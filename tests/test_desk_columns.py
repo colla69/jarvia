@@ -11,8 +11,8 @@ from PySide6.QtTest import QTest  # noqa: E402
 
 from jarvia.desk.happened_feed import HappenedFeed  # noqa: E402
 from jarvia.desk.session_cards import NO_SESSIONS_LINE, SessionCards  # noqa: E402
-from jarvia.notice_history import PastNotice  # noqa: E402
 from jarvia.session_board import Card, CardState  # noqa: E402
+from jarvia.threads import LineAuthor, Thread, ThreadLine  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -66,17 +66,98 @@ def test_a_session_name_shows_as_plain_text(application):
     assert name_label.textFormat() == Qt.TextFormat.PlainText
 
 
-def test_the_notices_appear_as_given_with_their_time(application):
+def notice_line(hour: int, minute: int, text: str, author=LineAuthor.NOTICE) -> ThreadLine:
+    return ThreadLine(datetime(2030, 5, 1, hour, minute), author, text)
+
+
+def thread(title: str, text: str = "Something happened.") -> Thread:
+    return Thread(title, notice_line(14, 7, text), 1)
+
+
+def test_the_feed_shows_one_row_for_each_thread(application):
     feed = HappenedFeed()
 
-    feed.show_notices(
+    feed.show_threads([thread("mail"), thread("session alpha"), thread("updates")])
+
+    assert feed.shown_thread_titles == ["mail", "session alpha", "updates"]
+    assert feed.open_thread_title is None
+
+
+def test_the_feed_shows_at_most_eight_rows(application):
+    feed = HappenedFeed()
+
+    feed.show_threads([thread(f"topic {number}") for number in range(12)])
+
+    assert feed.shown_thread_titles == [f"topic {number}" for number in range(8)]
+
+
+def test_a_row_shows_the_title_and_the_newest_line(application):
+    feed = HappenedFeed()
+
+    feed.show_threads([thread("mail", "Two new mails.")])
+
+    row = feed.findChild(QtWidgets.QFrame, "threadRow")
+    assert row.findChild(QtWidgets.QLabel, "threadTitle").text() == "mail"
+    assert row.findChild(QtWidgets.QLabel, "threadLine").text() == "14:07 Two new mails."
+
+
+def test_a_click_on_a_row_sends_thread_chosen(application):
+    feed = HappenedFeed()
+    feed.show_threads([thread("mail"), thread("session alpha")])
+    feed.show()
+    chosen = []
+    feed.thread_chosen.connect(chosen.append)
+
+    second_row = feed.findChildren(QtWidgets.QFrame, "threadRow")[1]
+    QTest.mouseClick(second_row, Qt.MouseButton.LeftButton)
+
+    assert chosen == ["session alpha"]
+
+
+def test_an_open_thread_shows_its_lines_with_the_author(application):
+    feed = HappenedFeed()
+    feed.show_threads([thread("session alpha")])
+
+    feed.show_open_thread(
+        "session alpha",
         [
-            PastNotice(datetime(2030, 5, 1, 14, 7), "alpha is done."),
-            PastNotice(datetime(2030, 5, 1, 9, 30), "beta waits."),
-        ]
+            notice_line(9, 30, "alpha is done."),
+            notice_line(9, 31, "What did it change?", LineAuthor.OWNER),
+            notice_line(9, 31, "Two files.", LineAuthor.JARVIA),
+        ],
     )
 
-    assert feed.shown_notice_lines == ["14:07 alpha is done.", "09:30 beta waits."]
+    assert feed.open_thread_title == "session alpha"
+    assert feed.shown_thread_titles == []
+    assert feed.shown_open_lines == [
+        "09:30 alpha is done.",
+        "09:31 you: What did it change?",
+        "09:31 Jarvia: Two files.",
+    ]
+    lines_view = feed.findChild(QtWidgets.QPlainTextEdit, "openThreadLines")
+    assert lines_view.toPlainText().endswith("09:31 Jarvia: Two files.")
+
+
+def test_back_sends_thread_closed(application):
+    feed = HappenedFeed()
+    feed.show_open_thread("mail", [notice_line(9, 30, "Two new mails.")])
+    feed.show()
+    closed = []
+    feed.thread_closed.connect(lambda: closed.append(True))
+
+    QTest.mouseClick(feed.back_button, Qt.MouseButton.LeftButton)
+
+    assert closed == [True]
+
+
+def test_the_question_stays_on_top_while_a_thread_is_open(application):
+    feed = HappenedFeed()
+    feed.show_question(card("alpha", CardState.ASKS, "Delete the old copies?"))
+
+    feed.show_open_thread("mail", [notice_line(9, 30, "Two new mails.")])
+
+    assert feed.shows_question
+    assert feed.answer_button("yes").isVisibleTo(feed)
 
 
 def test_a_question_shows_both_answers(application):
