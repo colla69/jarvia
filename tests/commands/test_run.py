@@ -191,7 +191,9 @@ def test_with_the_router_off_all_talk_is_in_general(config_path, tmp_path, monke
     assert router.thread_questions == []
 
 
-def test_a_line_for_the_connected_session_is_filed_in_its_thread(config_path, tmp_path, desk, router):
+def test_a_line_for_the_connected_session_is_filed_in_its_thread(
+    config_path, tmp_path, desk, router
+):
     desk.connected_before_the_conversation = "alpha"
     desk.utterances = ["Run the tests."]
     brain = FakeBrain([["Sent."]])

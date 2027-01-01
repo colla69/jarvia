@@ -22,8 +22,12 @@ def ask(brain, text):
 
 
 def test_the_brain_gets_the_last_lines_of_the_thread_before_the_line(folder):
-    add_line(folder, "mail", LineAuthor.NOTICE, "Two new mails from Ada.", datetime(2030, 5, 1, 10, 2))
-    add_line(folder, "mail", LineAuthor.OWNER, "Read me the first one.", datetime(2030, 5, 1, 10, 3))
+    add_line(
+        folder, "mail", LineAuthor.NOTICE, "Two new mails from Ada.", datetime(2030, 5, 1, 10, 2)
+    )
+    add_line(
+        folder, "mail", LineAuthor.OWNER, "Read me the first one.", datetime(2030, 5, 1, 10, 3)
+    )
     add_line(
         folder, "mail", LineAuthor.JARVIA, "Ada asks for the figures.", datetime(2030, 5, 1, 10, 3)
     )

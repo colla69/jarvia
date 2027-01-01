@@ -119,7 +119,8 @@ def test_the_answer_of_the_model_becomes_the_route():
 
 def test_the_router_answers_a_thread_question_and_a_route_question_with_one_process():
     router, starter = router_with(['{"thread": "mail"}', '{"route": "back"}'])
-    mail = Thread("mail", ThreadLine(datetime(2030, 5, 1, 10, 2), LineAuthor.NOTICE, "Two mails."), 1)
+    newest_line = ThreadLine(datetime(2030, 5, 1, 10, 2), LineAuthor.NOTICE, "Two mails.")
+    mail = Thread("mail", newest_line, 1)
 
     assert router.choose_thread("answer her that Friday works", [mail]) == "mail"
     assert router.route("go back", "alpha", SESSION_NAMES) == Route("back")
