@@ -441,6 +441,52 @@ def test_a_new_owner_line_clears_the_last_answer(window):
     assert window.shown_last_answer == ""
 
 
+def last_answer_label(window):
+    return window.findChild(QtWidgets.QLabel, "lastAnswer")
+
+
+def test_each_sentence_of_the_last_answer_is_a_paragraph(window):
+    window.show()
+    type_and_press_enter(window, "How is the build?")
+    window.next_utterance()
+
+    window.say("It is done.")
+    window.say("Tests pass.")
+    wait_until(lambda: window.shown_last_answer == "It is done. Tests pass.")
+
+    assert last_answer_label(window).text().count("<p") == 2
+
+
+def test_the_last_answer_is_aligned_to_the_left(window):
+    alignment = last_answer_label(window).alignment()
+
+    assert alignment & Qt.AlignmentFlag.AlignLeft
+    assert alignment & Qt.AlignmentFlag.AlignTop
+
+
+def test_a_sentence_that_looks_like_html_shows_as_it_is(window):
+    window.show()
+    type_and_press_enter(window, "How is the build?")
+    window.next_utterance()
+
+    window.say("Use <b> for bold.")
+    wait_until(lambda: window.shown_last_answer == "Use <b> for bold.")
+
+    assert "&lt;b&gt;" in last_answer_label(window).text()
+
+
+def test_a_new_owner_line_leaves_no_paragraph(window):
+    window.show()
+    type_and_press_enter(window, "How is the build?")
+    window.next_utterance()
+    window.say("It is done.")
+    wait_until(lambda: window.shown_last_answer == "It is done.")
+
+    type_and_press_enter(window, "Thanks")
+
+    assert last_answer_label(window).text() == ""
+
+
 def test_a_notice_after_the_answer_replaces_the_last_answer(window):
     window.show()
     type_and_press_enter(window, "How is the build?")
