@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from jarvia.local_sessions import LocalSessionWatch
 from jarvia.session_board import (
     Card,
     CardState,
@@ -156,12 +157,6 @@ def test_a_busy_session_gets_a_working_card(tmp_path):
     assert _card_after_a_look(tmp_path, LocalActivity.BUSY) == (CardState.WORKING, "")
 
 
-def test_a_waiting_session_gets_an_asks_card(tmp_path):
-    set_card(tmp_path, "alpha", CardState.WORKING)
-
-    assert _card_after_a_look(tmp_path, LocalActivity.WAITS) == (CardState.ASKS, "")
-
-
 def test_a_quiet_session_with_a_working_card_turns_idle(tmp_path):
     set_card(tmp_path, "alpha", CardState.WORKING)
 
@@ -174,7 +169,7 @@ def test_a_quiet_session_keeps_a_question_of_the_helper(tmp_path):
     assert _card_after_a_look(tmp_path, LocalActivity.QUIET) == (CardState.ASKS, "Shall I push?")
 
 
-def test_a_quiet_session_loses_an_asks_card_without_text(tmp_path):
+def test_an_asks_card_without_a_text_turns_idle_when_the_session_is_quiet(tmp_path):
     set_card(tmp_path, "alpha", CardState.ASKS)
 
     assert _card_after_a_look(tmp_path, LocalActivity.QUIET) == (CardState.IDLE, "")
@@ -193,7 +188,6 @@ def test_a_quiet_session_keeps_a_done_card(tmp_path):
     ("state", "activity"),
     [
         (CardState.WORKING, LocalActivity.BUSY),
-        (CardState.ASKS, LocalActivity.WAITS),
         (CardState.IDLE, LocalActivity.QUIET),
     ],
 )
@@ -205,6 +199,17 @@ def test_an_unchanged_card_keeps_its_time(tmp_path, monkeypatch, state, activity
     mark_local_seen(tmp_path, [LocalSession("alpha", "/work/alpha", activity)], [])
 
     assert [card.changed_at for card in cards(tmp_path)] == [1000.0]
+
+
+def test_board_seen_adds_no_card_for_a_background_session_that_is_not_shown(tmp_path):
+    old_background = LocalSession("beta", "/work/beta", LocalActivity.QUIET, is_shown=False)
+    LocalSessionWatch(
+        lambda: [*_quiet(["alpha"]), old_background], tmp_path, 60, own_folders=()
+    ).look_once()
+
+    mark_seen(tmp_path, ["alpha", "beta"])
+
+    assert [card.session_name for card in cards(tmp_path)] == ["alpha"]
 
 
 def test_mark_local_seen_removes_the_card_of_an_own_session(tmp_path):

@@ -290,7 +290,7 @@ class ConversationWindow(QWidget):
         if self._session_cards is not None:
             cards = self._session_cards()
             self._cards_column.show_cards(cards)
-            asking = [card for card in cards if card.state == CardState.ASKS]
+            asking = [card for card in cards if card.state == CardState.ASKS and card.text != ""]
             self._happened_column.show_question(asking[0] if asking else None)
         self._refresh_threads()
 

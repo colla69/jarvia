@@ -543,6 +543,31 @@ def test_a_click_on_yes_answers_the_session_in_the_conversation(window_with_colu
     assert window.next_utterance() == "Answer for alpha: yes"
 
 
+def test_an_asks_card_without_a_text_shows_no_question_and_no_answer_buttons(
+    window_with_columns,
+):
+    window = window_with_columns(lambda: [Card("gamma", CardState.ASKS, "", time.time())])
+    window.show()
+
+    assert not window.happened_column.shows_question
+    assert not window.happened_column.answer_button("yes").isVisibleTo(window)
+    assert not window.happened_column.answer_button("no").isVisibleTo(window)
+
+
+def test_the_first_asks_card_with_a_text_is_the_question(window_with_columns):
+    board_cards = [
+        Card("gamma", CardState.ASKS, "", time.time()),
+        Card("alpha", CardState.ASKS, "Delete the old copies?", time.time()),
+    ]
+    window = window_with_columns(lambda: board_cards)
+    window.show()
+
+    QTest.mouseClick(window.happened_column.answer_button("yes"), Qt.MouseButton.LeftButton)
+
+    assert window.happened_column.shows_question
+    assert window.next_utterance() == "Answer for alpha: yes"
+
+
 def test_without_providers_the_columns_are_hidden(window):
     window.show()
 

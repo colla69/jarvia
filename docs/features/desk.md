@@ -68,8 +68,8 @@ Two columns stand beside the middle.
 **Left: `SESSIONS`.** One card for each session on [the board](sessions.md#the-board), the
 sessions that ask first. You do not need to ask for the list. Jarvia looks at the sessions of this
 machine every 5 seconds, so a new one has a card within about 10 seconds, and a closed one loses
-it as fast. The same look sets the card to `working` while the session works, and to `asks` while
-it waits for you. Jarvia also asks the helper for the sessions it can see right after the start,
+it as fast. The same look sets the card to `working` while the session works. A background
+session that does not work gets no card. Jarvia also asks the helper for the sessions it can see right after the start,
 and then every 5 minutes while the window is open. Jarvia's own helper and router get no card.
 `[sessions]` in the [settings](settings.md) changes both times. A card
 shows a dot, the session name and one small line:
@@ -200,8 +200,7 @@ tray icon and no window.
   and you cannot type into a thread, delete it or rename it in the window.
 - The thread of a connected session stays open until you go back to Jarvia, or click `back`.
 - It does not show a session that runs on another machine. The helper cannot list those.
-- The question and the result on a card come only from the helper. A card that Jarvia sets to
-  `asks` by itself has no question on it.
+- The question and the result on a card come only from the helper.
 - A card does not say on which machine the session runs.
 - The mute buttons show only with the voice on.
 - A mute does not survive a restart.
