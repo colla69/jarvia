@@ -15,6 +15,7 @@ from jarvia.commands._conversation import (
     current_thread_lines,
     current_thread_list,
     current_waiting_lines,
+    delete_helper_thread,
     ready_start,
 )
 from jarvia.commands._dependencies import Dependencies
@@ -108,6 +109,7 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         session_cards=current_session_cards,
         thread_list=current_thread_list,
         thread_lines=current_thread_lines,
+        delete_thread=delete_helper_thread,
         connection=connection,
     )
 

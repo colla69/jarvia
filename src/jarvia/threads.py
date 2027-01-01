@@ -109,6 +109,14 @@ def remove_old_threads(folder: Path, older_than_days: int = 7, now: datetime | N
             path.unlink(missing_ok=True)
 
 
+def delete_thread(folder: Path, title: str) -> None:
+    """Remove the thread with this title and all its lines. Without such a thread, do nothing.
+
+    A later `add_line` with the same title starts the thread anew and empty.
+    """
+    _thread_path(folder, title).unlink(missing_ok=True)
+
+
 def thread_for_text(text: str, session_names: Iterable[str], fallback: str) -> str:
     """The thread of the session that the text names, or `fallback` if it names none.
 

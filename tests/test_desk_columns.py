@@ -10,7 +10,11 @@ from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
 from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView  # noqa: E402
-from jarvia.desk.happened_feed import HappenedFeed  # noqa: E402
+from jarvia.desk.happened_feed import (  # noqa: E402
+    DELETE_BUTTON_TIP,
+    DELETE_QUESTION,
+    HappenedFeed,
+)
 from jarvia.desk.session_cards import COLUMN_WIDTH, NO_SESSIONS_LINE, SessionCards  # noqa: E402
 from jarvia.session_board import Card, CardState  # noqa: E402
 from jarvia.threads import LineAuthor, Thread, ThreadLine  # noqa: E402
@@ -260,3 +264,134 @@ def test_without_a_question_the_answers_are_hidden(application):
     feed.show_question(None)
 
     assert not feed.shows_question
+
+
+def shown_feed(threads: list[Thread]) -> HappenedFeed:
+    feed = HappenedFeed()
+    feed.show_threads(threads)
+    feed.show()
+    return feed
+
+
+def asks_to_delete(feed: HappenedFeed, title: str) -> bool:
+    return (
+        feed.delete_answer_button(title, "yes").isVisibleTo(feed)
+        and feed.delete_answer_button(title, "no").isVisibleTo(feed)
+        and not feed.delete_button(title).isVisibleTo(feed)
+    )
+
+
+def test_the_delete_button_has_an_icon_no_text_and_a_tooltip(application):
+    feed = shown_feed([thread("mail")])
+
+    button = feed.delete_button("mail")
+
+    assert button.text() == ""
+    assert not button.icon().isNull()
+    assert button.toolTip() == DELETE_BUTTON_TIP == "Delete this thread"
+    assert button.accessibleName() == DELETE_BUTTON_TIP
+    assert button.focusPolicy() == Qt.FocusPolicy.NoFocus
+    assert button.objectName() == "deleteThread"
+    assert button.isVisibleTo(feed)
+
+
+def test_a_click_on_the_delete_button_asks_and_deletes_nothing(application):
+    feed = shown_feed([thread("mail"), thread("session alpha")])
+    deleted = []
+    feed.thread_deleted.connect(deleted.append)
+
+    QTest.mouseClick(feed.delete_button("session alpha"), Qt.MouseButton.LeftButton)
+
+    assert deleted == []
+    assert feed.title_to_delete == "session alpha"
+    assert asks_to_delete(feed, "session alpha")
+    assert not asks_to_delete(feed, "mail")
+    questions = [
+        label.text()
+        for label in feed.findChildren(QtWidgets.QLabel, "deleteQuestion")
+        if label.isVisibleTo(feed)
+    ]
+    assert questions == [DELETE_QUESTION] == ["Delete?"]
+
+
+def test_yes_sends_thread_deleted_with_the_title(application):
+    feed = shown_feed([thread("mail"), thread("session alpha")])
+    deleted = []
+    feed.thread_deleted.connect(deleted.append)
+    QTest.mouseClick(feed.delete_button("session alpha"), Qt.MouseButton.LeftButton)
+
+    QTest.mouseClick(feed.delete_answer_button("session alpha", "yes"), Qt.MouseButton.LeftButton)
+
+    assert deleted == ["session alpha"]
+    assert feed.title_to_delete is None
+
+
+def test_no_shows_the_delete_button_again(application):
+    feed = shown_feed([thread("mail")])
+    deleted = []
+    feed.thread_deleted.connect(deleted.append)
+    QTest.mouseClick(feed.delete_button("mail"), Qt.MouseButton.LeftButton)
+
+    QTest.mouseClick(feed.delete_answer_button("mail", "no"), Qt.MouseButton.LeftButton)
+
+    assert deleted == []
+    assert feed.title_to_delete is None
+    assert not asks_to_delete(feed, "mail")
+    assert feed.delete_button("mail").isVisibleTo(feed)
+
+
+def test_the_question_stays_when_the_same_threads_show_again(application):
+    feed = shown_feed([thread("mail"), thread("session alpha")])
+    QTest.mouseClick(feed.delete_button("mail"), Qt.MouseButton.LeftButton)
+
+    feed.show_threads([thread("mail"), thread("session alpha")])
+
+    assert feed.title_to_delete == "mail"
+    assert asks_to_delete(feed, "mail")
+
+    feed.show_threads([thread("session alpha")])
+
+    assert feed.title_to_delete is None
+
+
+def test_a_click_on_the_delete_button_does_not_open_the_thread(application):
+    feed = shown_feed([thread("mail")])
+    chosen = []
+    feed.thread_chosen.connect(chosen.append)
+
+    QTest.mouseClick(feed.delete_button("mail"), Qt.MouseButton.LeftButton)
+    question = feed.findChild(QtWidgets.QLabel, "deleteQuestion")
+    QTest.mouseClick(question, Qt.MouseButton.LeftButton)
+    QTest.mouseClick(feed.delete_answer_button("mail", "no"), Qt.MouseButton.LeftButton)
+    QTest.mouseClick(feed.delete_button("mail"), Qt.MouseButton.LeftButton)
+    QTest.mouseClick(feed.delete_answer_button("mail", "yes"), Qt.MouseButton.LeftButton)
+
+    assert chosen == []
+
+
+def test_the_open_thread_has_a_delete_button_that_asks_first(application):
+    feed = shown_feed([thread("mail")])
+    feed.show_open_thread("mail", [notice_line(9, 30, "Two new mails.")])
+    deleted = []
+    feed.thread_deleted.connect(deleted.append)
+    assert feed.delete_button("mail").isVisibleTo(feed)
+
+    QTest.mouseClick(feed.delete_button("mail"), Qt.MouseButton.LeftButton)
+    feed.show_open_thread("mail", [notice_line(9, 30, "Two new mails.")])
+
+    assert deleted == []
+    assert asks_to_delete(feed, "mail")
+
+    QTest.mouseClick(feed.delete_answer_button("mail", "yes"), Qt.MouseButton.LeftButton)
+
+    assert deleted == ["mail"]
+
+
+def test_the_question_goes_when_another_thread_opens(application):
+    feed = shown_feed([thread("mail"), thread("session alpha")])
+    QTest.mouseClick(feed.delete_button("mail"), Qt.MouseButton.LeftButton)
+
+    feed.show_open_thread("session alpha", [notice_line(9, 30, "done.")])
+
+    assert feed.title_to_delete is None
+    assert not asks_to_delete(feed, "session alpha")
