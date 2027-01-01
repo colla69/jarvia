@@ -20,7 +20,7 @@ exists there is one more session Jarvia can see and message. Jarvia never depend
 |---|---|---|
 | Jarvia | Ears, mouth, the conversation loop, the guard | This repository |
 | The abilities | What every helper needs: sessions, status, named routines, and one pack per system | This repository, as a plugin that Jarvia hands to the brain |
-| The machine's helper | What is true only on that machine: hardware, audio devices, project folders, the allowed actions, local skills, a logbook | A private folder on that machine, never published |
+| The machine's helper | What is true only on that machine: hardware, audio devices, project folders, the blocked actions, local skills, a logbook | A private folder on that machine, never published |
 
 The abilities stay apart from the machine's facts. Otherwise each machine's copy drifts
 away from the others.
@@ -30,8 +30,9 @@ away from the others.
 ### 1. The helper folder
 
 - It is `~/jarvia-helper`. The environment variable `JARVIA_HOME` moves it.
-- It holds the settings too, in `config.toml`. The helper may read them, but only the owner
-  changes them.
+- It holds the settings too, in `config.toml`. The helper changes a setting only with
+  `jarvia settings set`, which checks the value. Only the owner changes `brain.command`,
+  `brain.extra_args` and `[update]`.
 - It is a git repository without a remote. Each change the helper makes to its notes
   and skills has a history and can be undone, and nothing about the machine can be
   pushed anywhere.
@@ -112,8 +113,10 @@ its notes and logs what changed.
 
 | Ability | Linux (KDE Plasma, PipeWire) | macOS |
 |---|---|---|
-| Volume, mute, switch output | `wpctl` | `osascript` |
-| Open an app, list and focus windows | `gtk-launch` and the desktop's tools | `open` and `osascript` |
+| Volume and mute | `wpctl` | `osascript` |
+| Switch the output | `wpctl` | not yet |
+| Open an app | `gtk-launch` | `open` |
+| Bring an app to the front | not yet | `osascript` |
 | Show a notification | `notify-send` | `osascript` |
 | Open, list and stop sessions | `claude` | `claude` |
 
@@ -135,8 +138,8 @@ a time.
 - Each step ends in something the owner can try with `jarvia chat`.
 - Each issue says what its agent could not check, and gives the owner the exact
   sentence to try.
-- The voice comes after all six. Everything here works in text, and the speech engines
-  still need a run on a real machine first.
+- The voice came after all six. Everything here works in text as well;
+  [the voice](features/voice.md) says how to turn it on.
 
 ## What the agents cannot prove
 

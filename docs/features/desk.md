@@ -108,11 +108,36 @@ Jarvia. The window says so.
 
 Only one Jarvia runs for each user. A second `jarvia run` shows the window of the first one,
 prints `Jarvia is already running.` and ends. `jarvia show` brings the window to the front, ready
-for typing. Put it on a keyboard shortcut of your desktop; the [README](../../README.md) says how
-on KDE Plasma and on macOS.
+for typing. Put it on a keyboard shortcut of your desktop, with the full path to `jarvia`, such as
+`/path/to/jarvia/.venv/bin/jarvia show`:
+
+- **KDE Plasma:** open System Settings, then Keyboard, then Shortcuts. Choose `Add New`, then
+  `Command or Script`, enter the command, and set a key.
+- **macOS:** in the Shortcuts app, make a shortcut with the action `Run Shell Script` and the
+  command as its text. In its details, choose `Add Keyboard Shortcut`.
+
+To start Jarvia each time you log in, see [start at login](service.md).
 
 The two find each other through a local socket of the system, not through a network port. Two
 users on one machine each have their own Jarvia.
+
+## `jarvia chat` in a terminal
+
+Without a desktop, or when you prefer a terminal, run `jarvia chat`. Type a line and press Enter.
+To stop, press Ctrl+D or Ctrl+C:
+
+```text
+You: which sessions are running?
+
+Jarvia: One moment, sir.
+Jarvia: There are three: alpha, beta and gamma.
+
+You:
+```
+
+A line that Jarvia says while you type appears above your line, and your text stays. With piped
+input or output, Jarvia prints only the answers, one per line. `jarvia chat` has no voice, no
+tray icon and no window.
 
 ## Try it
 
@@ -149,6 +174,8 @@ users on one machine each have their own Jarvia.
     `Jarvia is not running. Start it with: jarvia run`.
 17. With the voice on, restart the service, or wait for an update, and listen. Jarvia says
     `I am back.` or another wording of it once, and the line stands in the window.
+18. In a terminal, run `jarvia chat` and type "what's up?". The answer follows your line. Press
+    Ctrl+D to stop.
 
 ## What it cannot do
 

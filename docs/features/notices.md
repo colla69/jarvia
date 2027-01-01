@@ -19,7 +19,8 @@ deletes the file.
 
 ## What Jarvia said unasked
 
-Jarvia adds every notice to `notices.log` in the helper folder. Ask "what was that?" or "what did
+Jarvia adds every notice to `notices.log` in the helper folder. If your helper folder is older
+than these files, add the lines `notices/`, `waits/` and `notices.log` to its `.gitignore`. Ask "what was that?" or "what did
 I miss?", or choose `What did I miss?` in the menu of the tray icon, and the helper repeats them.
 
 Jarvia also files each notice in a [thread](threads.md), after it said it:
