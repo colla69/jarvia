@@ -116,7 +116,8 @@ class FakeDesk:
         on_ready,
         waiting_lines,
         session_cards,
-        past_notices,
+        thread_list,
+        thread_lines,
         connection,
     ):
         self.names_and_folders.append((name, helper_folder))
@@ -125,7 +126,8 @@ class FakeDesk:
             connection.connect(self.connected_before_the_conversation)
         self.waiting_lines = waiting_lines
         self.session_cards = session_cards
-        self.past_notices = past_notices
+        self.thread_list = thread_list
+        self.thread_lines = thread_lines
         self.start_notes.append(start_note)
         window = FakeDeskWindow(self.utterances)
         self.windows.append(window)

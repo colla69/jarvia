@@ -52,7 +52,7 @@ EXIT_MAIL_ERROR = 1
 LONGEST_LIST = 20
 
 NO_ACCOUNT_LINE = (
-    "No mail account is set up. The owner sets one up in a terminal with "
+    "No mail account is set up. The owner sets one up by voice, or with "
     "`jarvia mail add <name> <address>`. The steps are in docs/features/mail.md of Jarvia."
 )
 NO_TERMINAL_OR_DESKTOP_LINE = (

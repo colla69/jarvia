@@ -86,4 +86,18 @@ QFrame#sessionCard QLabel {{
 QLabel#questionTitle {{
     color: {CARD_ASKS};
 }}
+QFrame#threadRow {{
+    border: 1px solid {BORDER};
+    border-radius: 4px;
+}}
+QFrame#threadRow QLabel {{
+    border: none;
+}}
+QLabel#threadTitle, QLabel#openThreadTitle {{
+    font-weight: bold;
+}}
+QLabel#threadLine {{
+    color: {LAST_ANSWER};
+    font-size: 11px;
+}}
 """

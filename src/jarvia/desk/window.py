@@ -24,8 +24,8 @@ from jarvia.desk.orb import OrbWidget
 from jarvia.desk.orb_motion import orb_look
 from jarvia.desk.session_cards import SessionCards
 from jarvia.desk.state import OWNER_NAME, DeskState, DeskStatus, Transcript, notification_text
-from jarvia.notice_history import PastNotice
 from jarvia.session_board import Card, CardState
+from jarvia.threads import Thread, ThreadLine, session_thread_title
 
 WINDOW_SIZE = (900, 640)
 # The waiting lines change by the minute, so a new look every few seconds is enough.
@@ -91,13 +91,15 @@ class ConversationWindow(QWidget):
         closing_quits: bool = False,
         waiting_lines: Callable[[], list[str]] | None = None,
         session_cards: Callable[[], list[Card]] | None = None,
-        past_notices: Callable[[], list[PastNotice]] | None = None,
+        thread_list: Callable[[], list[Thread]] | None = None,
+        thread_lines: Callable[[str], list[ThreadLine]] | None = None,
         connection: Connection | None = None,
     ) -> None:
         """`waiting_lines` gives the lines above the input line, such as `Waiting for alpha`.
 
-        `session_cards` gives the cards of the left column, and `past_notices` the notices of
-        the right one, the newest first. Without them, the columns stay hidden.
+        `session_cards` gives the cards of the left column. `thread_list` gives the threads of
+        the right one, in the order of their rows, and `thread_lines` the last lines of the
+        thread with a title, the oldest first. Without them, the columns stay hidden.
 
         With a `connection`, a click on a card connects the owner to that session, and the
         button `Back to Jarvia` or a click on the orb goes back.
@@ -143,10 +145,14 @@ class ConversationWindow(QWidget):
         self._whole_talk_button.toggled.connect(self._view.setVisible)
 
         self._session_cards = session_cards
-        self._past_notices = past_notices
+        self._thread_list = thread_list
+        self._thread_lines = thread_lines
+        self._open_thread: str | None = None
         self._cards_column = SessionCards()
         self._happened_column = HappenedFeed()
         self._happened_column.answered.connect(self._send_answer)
+        self._happened_column.thread_chosen.connect(self._open_thread_of)
+        self._happened_column.thread_closed.connect(self._close_thread)
         self._connected_label = _plain_label("connectedTo")
         self._back_button = QPushButton(BACK_BUTTON_TEXT)
         self._back_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -256,14 +262,13 @@ class ConversationWindow(QWidget):
         return self._cards_column.isVisibleTo(self) or self._happened_column.isVisibleTo(self)
 
     def refresh_columns(self) -> None:
-        """Show the cards and notices as they are now. Only in the Qt main thread."""
+        """Show the cards and threads as they are now. Only in the Qt main thread."""
         if self._session_cards is not None:
             cards = self._session_cards()
             self._cards_column.show_cards(cards)
             asking = [card for card in cards if card.state == CardState.ASKS]
             self._happened_column.show_question(asking[0] if asking else None)
-        if self._past_notices is not None:
-            self._happened_column.show_notices(self._past_notices())
+        self._refresh_threads()
 
     def refresh_waiting_lines(self) -> None:
         """Show the waiting lines as they are now. Only in the Qt main thread."""
@@ -383,7 +388,7 @@ class ConversationWindow(QWidget):
     def _show_columns_that_fit(self) -> None:
         wide_enough = self.width() >= NARROWEST_WIDTH_WITH_COLUMNS
         self._cards_column.setVisible(wide_enough and self._session_cards is not None)
-        feed_has_data = self._session_cards is not None or self._past_notices is not None
+        feed_has_data = self._session_cards is not None or self._thread_list is not None
         self._happened_column.setVisible(wide_enough and feed_has_data)
 
     def _follow(self, connection: Connection) -> None:
@@ -400,6 +405,31 @@ class ConversationWindow(QWidget):
         self._connection_row.setVisible(session_name is not None)
         self._orb.show_size_share(1.0 if session_name is None else CONNECTED_ORB_SIZE_SHARE)
         self._cards_column.show_connected(session_name)
+        self._open_thread = None if session_name is None else session_thread_title(session_name)
+        self._refresh_threads()
+
+    def _open_thread_of(self, title: str) -> None:
+        self._open_thread = title
+        self._refresh_threads()
+
+    def _close_thread(self) -> None:
+        self._open_thread = None
+        self._refresh_threads()
+
+    def _refresh_threads(self) -> None:
+        if self._thread_list is None or self._thread_lines is None:
+            return
+        if self._open_thread is not None:
+            lines = self._thread_lines(self._open_thread)
+            # The thread of the connected session stays open before its first line.
+            if lines or self._open_thread == self._connected_thread():
+                self._happened_column.show_open_thread(self._open_thread, lines)
+                return
+            self._open_thread = None
+        self._happened_column.show_threads(self._thread_list())
+
+    def _connected_thread(self) -> str | None:
+        return None if self._connected_to is None else session_thread_title(self._connected_to)
 
     def _send_answer(self, session_name: str, answer: str) -> None:
         self.send(answer_line(session_name, answer))
