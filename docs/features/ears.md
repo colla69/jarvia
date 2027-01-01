@@ -26,7 +26,9 @@ pause_seconds = 1.0
 renew_seconds = 1.0
 ```
 
-- `device` is the name of the microphone, or a part of it that fits only one microphone.
+- `device` is the name of the microphone, or a part of it that fits only one microphone. The
+  name that the sound settings of the system show works too, such as `"Example Buds"` for a
+  Bluetooth headset. Capital letters do not matter.
 - `pause_seconds` is the silence that ends an utterance, from 0.1 to 10 seconds. If Jarvia
   cuts you off while you think, make it longer.
 - `renew_seconds` is how often Jarvia renews the text that it shows while you speak, from 0.1
@@ -55,9 +57,17 @@ again when the pause ends the utterance.
 ## When something is wrong
 
 - **The microphone is muted:** Jarvia hears silence and waits.
-- **The microphone disappears:** after 5 seconds without any sound data, the ears stop with one
-  error that names the microphone.
-- **The microphone cannot be opened:** the error names it. Jarvia records at 16 kHz, or else at 48 kHz.
+- **The microphone is not there:** a headset that is off, not connected or out of reach. In
+  `jarvia run` the window says once that Jarvia cannot hear you and names the microphone. Jarvia
+  then looks for it every 5 seconds. When it is there, the window says "I hear you again." You
+  do not restart anything and you do not change a setting.
+- **The microphone disappears while Jarvia runs:** after 5 seconds without any sound data,
+  Jarvia treats it as not there, as above.
+- **The name fits several microphones:** the note lists them. Write more of the name.
+- **A Bluetooth headset gives no microphone:** a headset offers its microphone only in its
+  headset mode. Jarvia does not switch the mode of a device, so it waits until the system
+  offers the microphone.
+- **The microphone refuses the sample rate:** Jarvia records at 16 kHz, or else at 48 kHz.
   If a device refuses both, leave `device` empty and choose the microphone as the default one of
   the system. The sound system then converts the sound.
 

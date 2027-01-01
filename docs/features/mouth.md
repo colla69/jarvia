@@ -46,8 +46,15 @@ device = ""            # empty means the system default
 - `voice`: the name of a Piper voice. Jarvia refuses a path.
 - `speed`: 1.0 is the voice's own speed. A higher number is faster. The default 1.15 is a
   little faster.
-- `device`: the name of the sound output. Empty means the system default. When the output refuses
-  the sample rate of the voice, Jarvia converts the sound to the output's own rate.
+- `device`: the name of the sound output, or a part of it that fits only one output. Empty means
+  the system default. The name that the sound settings of the system show works too, such as
+  `"Example Buds"` for a Bluetooth headset. When the output refuses the sample rate of the
+  voice, Jarvia converts the sound to the output's own rate.
+
+When the output with that name is not there, such as a headset that is off, Jarvia does not
+speak the sentence and never plays it on another output. In `jarvia run` the window shows the
+sentence and says once why Jarvia cannot speak. Jarvia looks for the output again at each
+sentence, so it speaks again by itself once the headset is connected.
 
 When you change `[mouth]` while `jarvia run` runs, Jarvia uses the new settings within a few
 seconds, without a restart. A sentence that it speaks at that moment ends in the old voice.
