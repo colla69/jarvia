@@ -12,7 +12,40 @@ many things at once. A thread holds the lines of one context, in order:
 The threads are in `threads/` in the helper folder, one file for each thread. Git in the helper
 folder ignores them. A title is the same title in any case, so `Mail` and `mail` are one thread.
 
-Today only the [notices](notices.md) go into the threads, after Jarvia said them. A thread keeps
+## Who decides the thread
+
+- A [notice](notices.md) goes in after Jarvia said it, into the thread of its source.
+- The helper files what it does with the mail outside an answer in `mail`, and what a session
+  reports or asks in `session NAME`.
+- Each line that you say, and Jarvia's answer to it, go into one thread. While you are
+  connected to a session, that is `session NAME`. Otherwise the fast model of `[router]` picks a
+  thread from the 12 with the newest lines, `mail` or `updates`, or starts a new topic with a
+  title of one to four words. See [connection](connection.md).
+- When the model is off, too slow, unsure or gives an answer of no use, the line goes into
+  `general`.
+- The first request after a new start, for the survey, is filed nowhere. Neither is a line that a
+  book command or the router handles by itself, such as "read on" or "go back to Jarvia".
+
+## What the helper gets
+
+With your line, the helper gets the last 8 lines of its thread, such as:
+
+```
+[thread: mail]
+10:02 notice: Two new mails from Ada.
+10:03 you: Read me the first one.
+10:03 Jarvia: Ada asks for the figures by Friday.
+[now]
+Answer her that Friday works.
+```
+
+For a thread without lines, it gets your line alone. It can read more with `jarvia thread show`,
+and it never reads a thread aloud unless you ask. When the status question is "what is going
+on?", it also reads `jarvia thread list` and answers by context.
+
+## How long a thread lasts
+
+A thread keeps
 its last 200 lines once it has more than 400. At each start, Jarvia deletes each thread without a
 line in the last 7 days. The other threads stay across starts.
 
@@ -38,11 +71,21 @@ jarvia thread show mail --lines 20
    prints the notice.
 5. Run `jarvia notify "The backup is done."`. After Jarvia said it, `jarvia thread show updates`
    prints it.
+6. After step 4, so that the thread `session alpha` exists, say in `jarvia chat` "read me the
+   mail from Ada", then "what does alpha do?", then "answer her that Friday works".
+   `jarvia thread show mail` holds the first and the third line with Jarvia's answers, and
+   `jarvia thread show "session alpha"` holds the second. Without an existing `session alpha`,
+   the second line goes to `general` or a new topic.
+7. Set `enabled = false` under `[router]` and restart `jarvia chat`. Say anything.
+   `jarvia thread show general` holds your line and the answer.
 
 ## What it cannot do
 
-- It keeps neither what you said nor what Jarvia answered. Only the notices go in today.
-- The helper does not read the threads yet.
+- The model can pick the wrong thread. A line cannot be moved to another thread afterwards, and
+  threads cannot be merged or renamed.
+- A line that you say about a session while not connected goes to `session NAME` only if the
+  model picks it from the 12 newest threads; it cannot start a session thread by itself.
+- The helper gets the last 8 lines, no summary of a long thread.
 - It files a notice in a session only if the notice names that session as whole words, and the
   session is on the board.
 - It does not choose a topic thread for a notice by itself.

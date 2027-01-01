@@ -23,7 +23,7 @@ from jarvia.config import (
     default_config_path,
     old_settings_note,
 )
-from jarvia.connection import ConnectedBrain, Connection
+from jarvia.connection import ConnectedBrain, Connection, split_forwarded_line
 from jarvia.connection_reflex import ConnectionReflex
 from jarvia.connection_wish import ConnectionWishes, has_card
 from jarvia.conversation import run_conversation
@@ -53,6 +53,7 @@ from jarvia.settings.router import RouterConfig
 from jarvia.settings.sessions import SessionsConfig
 from jarvia.settings.waiting import WaitingConfig
 from jarvia.settings.watch import WatchConfig
+from jarvia.threaded_brain import ThreadedBrain, always_general
 from jarvia.threads import (
     GENERAL_THREAD,
     THREADS_FOLDER_NAME,
@@ -175,12 +176,16 @@ def converse(
         _announcing_notices(config, created_brain, reading.speaker, speaking),
         _watching_local_sessions(config, folder / BOARD_FOLDER_NAME),
         _following_connection(config, connection, folder),
-        _routing_connection(config, connection, on_note) as connection_reflexes,
+        _running_router(config, connection, on_note) as router,
         _refreshing_session_list(
             config, OneAtATimeBrain(created_brain), session_list_wanted, opening
         ) as brain,
     ):
-        connected_brain = brain if connection is None else ConnectedBrain(brain, connection)
+        # Inside the connection, so a line for a connected session is filed as well.
+        threaded_brain = _threaded(brain, folder, router, opening)
+        connected_brain = (
+            threaded_brain if connection is None else ConnectedBrain(threaded_brain, connection)
+        )
         reported_brain = (
             connected_brain
             if on_brain_failure is None
@@ -197,7 +202,7 @@ def converse(
             speaking=speaking,
             opening=opening,
             # The book commands come first.
-            reflexes=(*reading.reflexes, *connection_reflexes),
+            reflexes=(*reading.reflexes, *_connection_reflexes(connection, router)),
         )
 
 
@@ -285,29 +290,52 @@ def _following_connection(
 
 
 @contextlib.contextmanager
-def _routing_connection(
+def _running_router(
     config: Config, connection: Connection | None, on_note: Callable[[str], None] | None
-) -> Iterator[tuple[Reflex, ...]]:
-    """The reflex that lets the router sort each line while connected, during the `with` block.
+) -> Iterator[ClaudeRouter | None]:
+    """The router, running during the `with` block. None when it is off or did not start.
 
-    Without a connection or with the router off, there is no reflex.
+    `on_note` hears that it did not start only with a connection, which then loses its sorting.
     """
-    if connection is None or not config.section(RouterConfig).enabled:
-        yield ()
+    if not config.section(RouterConfig).enabled:
+        yield None
         return
     router = create_claude_router(config)
     try:
         router.start()
     except RouterUnavailable:
         logger.exception("router_not_started")
-        if on_note is not None:
+        if connection is not None and on_note is not None:
             on_note(ROUTER_UNAVAILABLE_NOTE)
-        yield ()
+        yield None
         return
     try:
-        yield (ConnectionReflex(connection, router, _current_session_names),)
+        yield router
     finally:
         router.close()
+
+
+def _connection_reflexes(
+    connection: Connection | None, router: ClaudeRouter | None
+) -> tuple[Reflex, ...]:
+    """The reflex that lets the router sort each line while connected, if both are there."""
+    if connection is None or router is None:
+        return ()
+    return (ConnectionReflex(connection, router, _current_session_names),)
+
+
+def _threaded(
+    brain: Brain, folder: Path, router: ClaudeRouter | None, opening: str | None
+) -> ThreadedBrain:
+    """The brain that files the talk in threads. Without a router, each line goes to general."""
+    return ThreadedBrain(
+        brain,
+        folder / THREADS_FOLDER_NAME,
+        always_general if router is None else router.choose_thread,
+        split_forwarded_line,
+        # The owner did not say the opening.
+        unfiled_requests=() if opening is None else (opening,),
+    )
 
 
 def _current_session_names() -> list[str]:

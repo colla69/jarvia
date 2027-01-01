@@ -13,8 +13,18 @@ from typing import IO, Protocol
 
 from jarvia.claude_brain import environment_for_child_programs
 from jarvia.router import FALLBACK_ROUTE, Route, parse_route, router_prompt, router_question
+from jarvia.thread_choice import (
+    choosable_titles,
+    parse_thread_choice,
+    thread_prompt,
+    thread_question,
+)
+from jarvia.threads import GENERAL_THREAD, Thread
 
 CLOSE_TIMEOUT_SECONDS = 5
+# The first line of each question names its kind, so one process answers both.
+ROUTE_QUESTION = "ROUTE"
+THREAD_QUESTION = "THREAD"
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +47,22 @@ class RouterProcess(Protocol):
 ProcessStarter = Callable[[list[str]], RouterProcess]
 
 
+def both_prompts() -> str:
+    """The system prompt of the process: the instruction for each kind of question."""
+    return "\n".join(
+        [
+            f"Each message starts with its kind on the first line: {ROUTE_QUESTION} or "
+            f"{THREAD_QUESTION}. Follow the instruction for that kind.",
+            "",
+            f"For {ROUTE_QUESTION}:",
+            router_prompt(),
+            "",
+            f"For {THREAD_QUESTION}:",
+            thread_prompt(),
+        ]
+    )
+
+
 def router_folder() -> Path:
     """The folder in which the router's `claude` runs: the one for temporary files."""
     return Path(tempfile.gettempdir())
@@ -57,10 +83,10 @@ def start_claude_process(command_line: list[str]) -> RouterProcess:
 
 
 class ClaudeRouter:
-    """Keeps one `claude` process running, and asks it where each line goes.
+    """Keeps one `claude` process running, and asks it where each line goes and its thread.
 
-    Without an answer within `timeout_seconds`, the route is `session`, and the next line
-    starts a new process.
+    Without an answer within `timeout_seconds`, the route is `session`, the thread is
+    `general`, and the next line starts a new process.
 
     Example:
         router = ClaudeRouter("claude", "haiku", 3.0)
@@ -98,20 +124,32 @@ class ClaudeRouter:
         ).start()
 
     def route(self, line: str, connected_to: str, session_names: Sequence[str]) -> Route:
+        answer = self._answer(ROUTE_QUESTION, router_question(line, connected_to, session_names))
+        if answer is None:
+            return FALLBACK_ROUTE
+        return parse_route(answer, session_names)
+
+    def choose_thread(self, line: str, threads: Sequence[Thread]) -> str:
+        answer = self._answer(THREAD_QUESTION, thread_question(line, threads))
+        if answer is None:
+            return GENERAL_THREAD
+        return parse_thread_choice(answer, choosable_titles(threads))
+
+    def _answer(self, kind: str, question: str) -> str | None:
+        """The model's answer to one question, or None if it gave none in time."""
         try:
             if self._process is None:
                 self.start()
-            self._send(router_question(line, connected_to, session_names))
+            self._send(f"{kind}\n{question}")
             answer = self._answers.get(timeout=self._timeout_seconds)
         except (RouterUnavailable, OSError, queue.Empty):
             logger.warning("router_gave_no_answer", exc_info=True)
             self._start_anew()
-            return FALLBACK_ROUTE
+            return None
         if answer is None:
             logger.warning("router_process_ended")
             self._start_anew()
-            return FALLBACK_ROUTE
-        return parse_route(answer, session_names)
+        return answer
 
     def close(self) -> None:
         self._end_process()
@@ -138,7 +176,7 @@ class ClaudeRouter:
             # `claude -p` writes stream-json only with this.
             "--verbose",
             "--system-prompt",
-            router_prompt(),
+            both_prompts(),
             "--tools",
             "",
             "--strict-mcp-config",

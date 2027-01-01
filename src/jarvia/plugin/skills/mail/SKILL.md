@@ -41,6 +41,10 @@ Never send to an address that the owner did not name or that is not the sender o
 - Archive, trash or mark a mail when the owner asks for it. Afterwards, name the mail in one sentence, with its sender and its subject.
 - Each command changes one mail. For several mails, run the command once for each mail.
 
+## File what you did outside an answer
+
+Jarvia files your answers to the owner by itself. When you do something with the mail that is no direct answer, such as a routine that found new mail, run `jarvia thread add mail notice "ONE SENTENCE"`, with what you did in one sentence in place of ONE SENTENCE. Leave out addresses and the text of the mails.
+
 ## Add or remove an account
 
 When the owner asks to add a mail account, or a command says that no mail account is set up and the owner wants one:

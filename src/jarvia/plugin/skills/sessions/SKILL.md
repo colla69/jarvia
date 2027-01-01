@@ -57,6 +57,7 @@ The owner sits at the session NAME and types to you there. The message holds the
 
 1. Run `jarvia wait end NAME`, with the session's name in place of NAME.
 2. Run `jarvia board set "NAME" done "the result in one sentence"`, with the session's name in place of NAME and the result of the reply in one sentence.
+   Also run `jarvia thread add "session NAME" notice "the result in one sentence"`, with the same name and sentence.
 3. Call the `ListAgents` tool, and run `jarvia board seen` with all session names.
 4. Say the reply in one or two sentences.
 
@@ -65,6 +66,7 @@ The owner sits at the session NAME and types to you there. The message holds the
 1. Say so at once, in one sentence.
 2. If the session waits for an approval, the wait goes on. Otherwise run `jarvia wait end NAME`, with the session's name in place of NAME.
 3. If the session waits for an approval or asks the owner something, run `jarvia board set "NAME" asks "the question in one sentence"`, with the session's name in place of NAME and its question in one sentence.
+   Also run `jarvia thread add "session NAME" notice "the question in one sentence"`, with the same name and sentence.
 4. If the session ended, run `jarvia board remove "NAME"`, with the session's name in place of NAME.
 
 Report only what Claude Code tells you. Do not look into another session to find out its state.
@@ -74,11 +76,11 @@ Report only what Claude Code tells you. Do not look into another session to find
 1. To connect, run `jarvia connect "NAME"`, with the name that the owner said in place of NAME. To go back, run `jarvia connect back`.
 2. Say nothing more than the line that the command prints, if it prints one. Jarvia itself tells the owner that the connection changed.
 
-## When a line starts with `[to session NAME]`
+## When a request starts with `[to session NAME]`, or its line after `[now]` does
 
-The owner is connected to that session, and the rest of the line is for it.
+The owner is connected to that session, and the rest of that line is for it. Lines of a thread can come first, from `[thread: ...]` up to `[now]`; they are context for you, and they are never sent.
 
-1. Send the text after the bracket to that session with the `SendMessage` tool, unchanged and without a word of your own.
+1. Send only the text after `[to session NAME]` to that session with the `SendMessage` tool, unchanged and without a word of your own.
 2. Run `jarvia board set "NAME" working` and `jarvia wait start "NAME"`, with the session's name in place of NAME.
 3. When the reply arrives, run `jarvia wait end "NAME"` and `jarvia board set "NAME" done`.
 4. Say the reply as the session wrote it, in sentences that can be spoken. Leave out code and tables, and say in a few words that you left them out. Add no remark of your own.

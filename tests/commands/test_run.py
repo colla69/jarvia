@@ -16,7 +16,7 @@ from jarvia.phrases import ACKNOWLEDGEMENTS
 from jarvia.router import Route
 from jarvia.session_board import CardState, set_card
 from jarvia.start_line import BACK_LINES
-from jarvia.threads import THREADS_FOLDER_NAME, LineAuthor, add_line
+from jarvia.threads import THREADS_FOLDER_NAME, LineAuthor, add_line, lines_of
 from jarvia.update.watcher import OwnerActivity
 
 
@@ -153,7 +153,60 @@ def test_chat_has_no_connection(config_path, monkeypatch, router):
     assert main(["chat"], lambda config: brain) == 0
 
     assert brain.questions == ["Run the tests."]
-    assert not router.is_started
+    # The router only picks the thread: without a connection, there is no route to ask.
+    assert router.questions == []
+
+
+def test_the_talk_of_chat_is_filed_in_the_thread_that_the_router_picks(
+    config_path, tmp_path, monkeypatch, router
+):
+    monkeypatch.setattr("sys.stdin", io.StringIO("Read me the mail.\nAnswer her.\n"))
+    router.thread_titles = ["mail", "mail"]
+    brain = FakeBrain([["Ada writes."], ["Sent."]])
+
+    assert main(["chat"], lambda config: brain) == 0
+
+    assert brain.questions[0] == "Read me the mail."
+    assert brain.questions[1].startswith("[thread: mail]\n")
+    assert brain.questions[1].endswith("[now]\nAnswer her.")
+    assert [line.text for line in lines_of(tmp_path / "threads", "mail", 10)] == [
+        "Read me the mail.",
+        "Ada writes.",
+        "Answer her.",
+        "Sent.",
+    ]
+
+
+def test_with_the_router_off_all_talk_is_in_general(config_path, tmp_path, monkeypatch, router):
+    config_path.write_text("[router]\nenabled = false\n")
+    monkeypatch.setattr("sys.stdin", io.StringIO("Read me the mail.\n"))
+    brain = FakeBrain([["Ada writes."]])
+
+    assert main(["chat"], lambda config: brain) == 0
+
+    assert brain.questions == ["Read me the mail."]
+    assert [line.text for line in lines_of(tmp_path / "threads", "general", 10)] == [
+        "Read me the mail.",
+        "Ada writes.",
+    ]
+    assert router.thread_questions == []
+
+
+def test_a_line_for_the_connected_session_is_filed_in_its_thread(
+    config_path, tmp_path, desk, router
+):
+    desk.connected_before_the_conversation = "alpha"
+    desk.utterances = ["Run the tests."]
+    brain = FakeBrain([["Sent."]])
+
+    assert main(["run"], lambda config: brain) == 0
+
+    assert brain.questions == ["[to session alpha] Run the tests."]
+    assert [line.text for line in lines_of(tmp_path / "threads", "session alpha", 10)] == [
+        "Run the tests.",
+        "Sent.",
+    ]
+    assert router.thread_questions == []
 
 
 def test_run_gives_the_window_the_board_and_the_threads(config_path, tmp_path, desk):

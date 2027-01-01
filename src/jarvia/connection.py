@@ -1,5 +1,6 @@
 """The owner's connection to one session: while it lasts, each line goes to that session."""
 
+import re
 import threading
 from collections.abc import Callable, Iterator
 
@@ -72,6 +73,28 @@ def answer_line(session_name: str, answer: str) -> str:
     return f"{ANSWER_LINE_START}{session_name}: {answer}"
 
 
+_FORWARDED_LINE = re.compile(r"\[to session (?P<session>[^\]]+)\] (?P<line>.*)", re.DOTALL)
+
+
+def forwarded_line(session_name: str, line: str) -> str:
+    """The request that asks the helper to pass `line` on to the session."""
+    return f"[to session {session_name}] {line}"
+
+
+def split_forwarded_line(request: str) -> tuple[str | None, str]:
+    """The session that a request from `forwarded_line` goes to, and the owner's line in it.
+
+    Any other request gives None and the request itself.
+
+    Example:
+        split_forwarded_line("[to session alpha] Run the tests.")  # ("alpha", "Run the tests.")
+    """
+    match = _FORWARDED_LINE.fullmatch(request)
+    if match is None:
+        return None, request
+    return match["session"], match["line"]
+
+
 def is_for_the_connection(text: str) -> bool:
     """Whether a line goes to the connected session. An answer goes to the session it names."""
     return not text.startswith(ANSWER_LINE_START)
@@ -100,4 +123,4 @@ class ConnectedBrain:
         if session_name is None or is_for_jarvia or not is_for_the_connection(text):
             yield from self._brain.ask(text)
         else:
-            yield from self._brain.ask(f"[to session {session_name}] {text}")
+            yield from self._brain.ask(forwarded_line(session_name, text))

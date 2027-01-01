@@ -44,7 +44,9 @@ You use your own words; none of the examples is a fixed phrase.
 When the model is unsure, does not answer in time, or answers something unreadable, the line goes
 to the session. A `connect` to a name that fits no card, or several, also goes to the session.
 
-While you talk to Jarvia itself, no extra model is asked.
+The same model has a second question: which [thread](threads.md) a line belongs to. It gets that
+question for each line that does not go to a connected session, also in `jarvia chat`. A line for
+the connected session goes to the thread `session NAME` without a question.
 
 The model runs in one `claude` command that Jarvia starts once, with no tools, no MCP servers, no
 skills, and none of your own settings, plugins or `CLAUDE.md`. When it cannot start, the window
@@ -56,7 +58,8 @@ The settings, in `config.toml`:
 
 ```toml
 [router]
-# false sends every line to the session; then you go back with a click.
+# false sends every line to the session; then you go back with a click. It also files all talk
+# in the thread `general`.
 enabled = true
 # The model that `claude --model` gets.
 model = "haiku"
@@ -107,8 +110,8 @@ A connection does not survive a restart of Jarvia.
 - Code and tables in a reply are not read. Jarvia says in a few words that it left them out.
 - The model can guess wrong. So the window always shows who you are connected to, and a click on
   the orb always brings you back.
-- While connected, each line costs one small extra request to the model and a short wait, up to
-  `timeout_seconds`.
+- Each line costs one small extra request to the model and a short wait, up to
+  `timeout_seconds`: while connected to find its way, otherwise to find its thread.
 - Book commands, such as "read on", still come first, before the model sees the line.
 - A line that goes to Jarvia still goes through the helper session; only the routing is fast.
 - `jarvia chat` has no connection.

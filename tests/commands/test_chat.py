@@ -26,7 +26,9 @@ def test_chat_prints_the_answers_in_order_and_closes_the_brain(config_path, monk
     assert main(["chat"], lambda config: brain) == 0
 
     assert capsys.readouterr().out == "It is done.\nTests pass.\nYou are welcome.\n"
-    assert brain.questions == ["How is the build?", "Thanks"]
+    # The second question also holds the first line and answer of their thread, before `[now]`.
+    owner_lines = [question.split("[now]\n")[-1] for question in brain.questions]
+    assert owner_lines == ["How is the build?", "Thanks"]
     assert brain.is_closed
 
 
