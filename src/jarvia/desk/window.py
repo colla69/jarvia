@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -19,12 +18,20 @@ from PySide6.QtWidgets import (
 from jarvia.connection import Connection, answer_line, is_for_the_connection
 from jarvia.desk import style
 from jarvia.desk.button_icons import BUTTON_ICON_SIZE, ButtonIcon, button_icon
+from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView
 from jarvia.desk.happened_feed import HappenedFeed
 from jarvia.desk.heard_words import sure_and_guessed
 from jarvia.desk.orb import OrbWidget
 from jarvia.desk.orb_motion import orb_look
 from jarvia.desk.session_cards import SessionCards
-from jarvia.desk.state import OWNER_NAME, DeskState, DeskStatus, Transcript, notification_text
+from jarvia.desk.state import (
+    OWNER_NAME,
+    DeskState,
+    DeskStatus,
+    TalkLine,
+    Transcript,
+    notification_text,
+)
 from jarvia.session_board import Card, CardState
 from jarvia.threads import Thread, ThreadLine, session_thread_title
 
@@ -133,9 +140,7 @@ class ConversationWindow(QWidget):
         self._state_word = _centred_label("stateWord", Qt.TextFormat.PlainText)
         self._owner_words_label = _centred_label("ownerWords", Qt.TextFormat.RichText)
         self._last_answer_label = _centred_label("lastAnswer", Qt.TextFormat.PlainText)
-        self._view = QPlainTextEdit()
-        self._view.setReadOnly(True)
-        self._view.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._view = ChatView()
         self._view.setVisible(False)
         self._note_label = _plain_label("note")
         self._note_label.setVisible(False)
@@ -229,8 +234,13 @@ class ConversationWindow(QWidget):
 
     @property
     def shown_text(self) -> str:
-        """The whole conversation, also while it is hidden."""
-        return self._view.toPlainText()
+        """The whole conversation as text, also while it is hidden."""
+        return "\n".join(self._transcript.lines + self._text_of_what_comes_after_the_talk())
+
+    @property
+    def shown_chat_lines(self) -> list[ChatLine]:
+        """The lines of the whole talk, also while it is hidden."""
+        return self._view.shown_lines
 
     @property
     def shown_owner_words(self) -> str:
@@ -575,16 +585,35 @@ class ConversationWindow(QWidget):
         self.state_changed.emit(state)
 
     def _refresh_transcript(self) -> None:
-        lines = self._transcript.lines
+        lines = [_chat_line_of(talk_line) for talk_line in self._transcript.talk_lines]
+        if self._heard_so_far:
+            lines.append(ChatLine(ChatSide.OWNER, "", "", f"{self._heard_so_far} …"))
+        if self._status.state == DeskState.THINKING:
+            lines.append(ChatLine(ChatSide.NOTE, "", "", self._thinking_text()))
+        if self._note:
+            lines.append(ChatLine(ChatSide.NOTE, "", "", self._note))
+        self._view.show_lines(lines)
+
+    def _text_of_what_comes_after_the_talk(self) -> list[str]:
+        lines = []
         if self._heard_so_far:
             lines += ["", f"{OWNER_NAME}: {self._heard_so_far} …"]
         if self._status.state == DeskState.THINKING:
-            lines += ["", f"{self._name} is thinking …"]
+            lines += ["", self._thinking_text()]
         if self._note:
             lines += ["", self._note]
-        self._view.setPlainText("\n".join(lines))
-        scroll_bar = self._view.verticalScrollBar()
-        scroll_bar.setValue(scroll_bar.maximum())
+        return lines
+
+    def _thinking_text(self) -> str:
+        return f"{self._name} is thinking …"
+
+
+def _chat_line_of(talk_line: TalkLine) -> ChatLine:
+    side = ChatSide.OWNER if talk_line.is_owner else ChatSide.OTHER
+    if not talk_line.starts_a_block:
+        return ChatLine(side, "", "", talk_line.text)
+    time_text = talk_line.said_at.strftime("%H:%M")
+    return ChatLine(side, talk_line.speaker, time_text, talk_line.text)
 
 
 def _do_nothing() -> None:

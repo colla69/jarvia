@@ -44,8 +44,11 @@ From top to bottom:
    `Waiting for alpha, 3 min`.
 6. **The input line**, with small icon buttons beside it. Each button shows an icon and no
    text; its name is in the tooltip. Left of the input line stands the button with three lines
-   (tooltip `Whole talk`). It shows and hides the whole conversation. The conversation is
-   hidden at the start. With the voice on, two more buttons stand right of the input line: the
+   (tooltip `Whole talk`). It shows and hides the whole conversation as a chat: your lines
+   stand in bubbles on the right, Jarvia's on the left, and above the first bubble of each
+   speaker stand the name and the time, small and grey. The newest line is at the bottom, and
+   the view goes there when a new line comes; while nothing new comes, it stays where you
+   scrolled. The conversation is hidden at the start. With the voice on, two more buttons stand right of the input line: the
    speaker (tooltip `Mute voice`) and the microphone (tooltip `Mute mic`). While the speaker is
    pressed, its icon turns red with a line through it, the tooltip reads `Voice off`, and Jarvia
    speaks nothing; each answer still stands in the window, and a sentence that is spoken at the
@@ -93,9 +96,9 @@ service notices, each session, each topic and the general one. The thread with t
 stands on top. A row shows the title of the thread in bold, and under it the newest line with its
 time, such as `14:07 alpha is done.` A long line is cut after two lines.
 
-A click on a row opens that thread. Its last 30 lines then stand in place of the rows, the newest
-at the bottom: `14:07 alpha is done.` for a notice, `14:08 you: …` for your words and
-`14:08 Jarvia: …` for Jarvia's. `back` shows the rows again. While you are
+A click on a row opens that thread. Its last 30 lines then stand in place of the rows as a chat,
+the newest at the bottom: your words in bubbles on the right under `you` and the time, Jarvia's
+on the left under `Jarvia` and the time, and a notice on the left under the time only. `back` shows the rows again. While you are
 [connected](connection.md) to a session, the thread of that session is open; when you go back to
 Jarvia, the rows come back. A thread that is deleted while it is open closes by itself.
 
@@ -157,7 +160,8 @@ tray icon and no window.
 4. When the answer comes, the orb turns amber, your line goes away and the answer stands under
    the orb.
 5. Press the three-lines icon left of the input line (`Whole talk`) to see the whole
-   conversation, and press it again to hide it.
+   conversation: your line stands in a bubble on the right, the answer in one on the left, each
+   with the name and the time above it. Press it again to hide it.
 6. With the voice on, speak. The orb turns light green and its ring follows your voice. Your words
    appear while you speak, the new ones grey.
 7. With the voice on, press the speaker icon (`Mute voice`) and ask something. The icon turns
@@ -180,7 +184,9 @@ tray icon and no window.
 14. Run `jarvia thread add "session alpha" notice "alpha is done."` and
     `jarvia thread add mail notice "Two new mails."`. Within 2 seconds, the rows `mail`,
     `session alpha` and `updates` stand on the right, in this order. Click `session alpha`: its
-    lines show, the newest at the bottom. Click `back`: the rows come back.
+    lines show as a chat, the newest at the bottom, and `alpha is done.` stands in a bubble on
+    the left under its time. After you talk to alpha, your line stands in a bubble on the right
+    and the answer on the left. Click `back`: the rows come back.
 15. Click the card `alpha` on the left. The thread `session alpha` opens. Click `Back to Jarvia`:
     the rows come back.
 16. Run `jarvia run` a second time. It prints `Jarvia is already running.`, and the window of the
@@ -205,6 +211,8 @@ tray icon and no window.
   any other answer, type it.
 - `WHAT HAPPENED` shows at most 8 rows, and an open thread its last 30 lines. It has no search,
   and you cannot type into a thread, delete it or rename it in the window.
+- The whole talk shows its last 200 lines.
+- A bubble shows plain text only: no bold, no lists and no links.
 - The thread of a connected session stays open until you go back to Jarvia, or click `back`.
 - It does not show a session that runs on another machine. The helper cannot list those.
 - The question and the result on a card come only from the helper.

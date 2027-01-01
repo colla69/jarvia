@@ -23,6 +23,9 @@ EMPTY_LINE = CARD_IDLE
 # The teal of the card and the line of the session that the owner is connected to.
 CONNECTED = ORB_RESTING
 
+CHAT_OWNER_BUBBLE = "#1f3a5f"
+CHAT_OTHER_BUBBLE = FIELD_BACKGROUND
+
 BUTTON_ICON = TEXT
 BUTTON_ICON_MUTED = ORB_FAILED
 
@@ -100,6 +103,23 @@ QLabel#threadTitle, QLabel#openThreadTitle {{
     font-weight: bold;
 }}
 QLabel#threadLine {{
+    color: {LAST_ANSWER};
+    font-size: 11px;
+}}
+QLabel#chatOwnerBubble {{
+    background-color: {CHAT_OWNER_BUBBLE};
+    color: {TEXT};
+    border-radius: 8px;
+    padding: 6px;
+}}
+QLabel#chatOtherBubble {{
+    background-color: {CHAT_OTHER_BUBBLE};
+    color: {TEXT};
+    border: 1px solid {BORDER};
+    border-radius: 8px;
+    padding: 6px;
+}}
+QLabel#chatLineHead, QLabel#chatNote {{
     color: {LAST_ANSWER};
     font-size: 11px;
 }}

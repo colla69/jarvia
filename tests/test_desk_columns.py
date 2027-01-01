@@ -9,6 +9,7 @@ QtWidgets = pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
+from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView  # noqa: E402
 from jarvia.desk.happened_feed import HappenedFeed  # noqa: E402
 from jarvia.desk.session_cards import NO_SESSIONS_LINE, SessionCards  # noqa: E402
 from jarvia.session_board import Card, CardState  # noqa: E402
@@ -134,8 +135,34 @@ def test_an_open_thread_shows_its_lines_with_the_author(application):
         "09:31 you: What did it change?",
         "09:31 Jarvia: Two files.",
     ]
-    lines_view = feed.findChild(QtWidgets.QPlainTextEdit, "openThreadLines")
-    assert lines_view.toPlainText().endswith("09:31 Jarvia: Two files.")
+    lines_view = feed.findChild(ChatView, "openThreadLines")
+    assert lines_view.shown_lines[-1].text == "Two files."
+
+
+def test_an_open_thread_shows_the_owner_right_and_jarvia_and_notices_left(application):
+    feed = HappenedFeed()
+    feed.resize(260, 400)
+    feed.show()
+
+    feed.show_open_thread(
+        "session alpha",
+        [
+            notice_line(9, 30, "alpha is done."),
+            notice_line(9, 31, "What did it change?", LineAuthor.OWNER),
+            notice_line(9, 32, "Two files.", LineAuthor.JARVIA),
+        ],
+    )
+    QtWidgets.QApplication.processEvents()
+
+    lines_view = feed.findChild(ChatView, "openThreadLines")
+    assert lines_view.shown_lines == [
+        ChatLine(ChatSide.OTHER, "", "09:30", "alpha is done."),
+        ChatLine(ChatSide.OWNER, "you", "09:31", "What did it change?"),
+        ChatLine(ChatSide.OTHER, "Jarvia", "09:32", "Two files."),
+    ]
+    owner_bubble = lines_view.findChild(QtWidgets.QLabel, "chatOwnerBubble")
+    other_bubbles = lines_view.findChildren(QtWidgets.QLabel, "chatOtherBubble")
+    assert all(owner_bubble.x() > bubble.x() for bubble in other_bubbles)
 
 
 def test_back_sends_thread_closed(application):

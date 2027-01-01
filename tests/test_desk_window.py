@@ -1,3 +1,4 @@
+import re
 import threading
 import time
 from datetime import datetime
@@ -11,6 +12,7 @@ from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
 from jarvia.connection import Connection  # noqa: E402
+from jarvia.desk.chat_view import ChatLine, ChatSide  # noqa: E402
 from jarvia.desk.orb import OrbWidget  # noqa: E402
 from jarvia.desk.state import DeskState  # noqa: E402
 from jarvia.desk.window import ConversationWindow  # noqa: E402
@@ -118,6 +120,47 @@ def test_the_view_says_that_jarvia_thinks_until_the_answer_starts(window):
 
     assert "thinking" not in window.shown_text
     assert window.state == DeskState.SPEAKING
+
+
+def test_the_whole_talk_shows_the_owner_right_and_jarvia_left(window):
+    window.resize(900, 640)
+    window.show()
+    type_and_press_enter(window, "How is the build?")
+    window.next_utterance()
+    window.say("It is done.")
+    window.say("Tests pass.")
+    wait_until(lambda: "Tests pass." in window.shown_text)
+
+    window.whole_talk_button.setChecked(True)
+    QtWidgets.QApplication.processEvents()
+
+    lines = window.shown_chat_lines
+    assert [(line.side, line.name, line.text) for line in lines] == [
+        (ChatSide.OWNER, "You", "How is the build?"),
+        (ChatSide.OTHER, "Friday", "It is done."),
+        (ChatSide.OTHER, "", "Tests pass."),
+    ]
+    assert re.fullmatch(r"\d\d:\d\d", lines[0].time_text)
+    assert lines[2].time_text == ""
+    owner_bubble = window.findChild(QtWidgets.QLabel, "chatOwnerBubble")
+    jarvia_bubble = window.findChild(QtWidgets.QLabel, "chatOtherBubble")
+    assert owner_bubble.isVisible()
+    assert owner_bubble.x() > jarvia_bubble.x()
+
+
+def test_the_text_heard_so_far_is_an_owner_bubble_and_thinking_is_a_note(window):
+    window.report_heard_so_far("Is the")
+    wait_until(lambda: window.shown_text.endswith("You: Is the …"))
+
+    assert window.shown_chat_lines == [ChatLine(ChatSide.OWNER, "", "", "Is the …")]
+
+    window.hear("Is the build green?")
+    window.next_utterance()
+    wait_until(lambda: window.state == DeskState.THINKING)
+
+    assert window.shown_chat_lines[-1] == ChatLine(ChatSide.NOTE, "", "", "Friday is thinking …")
+    assert window.shown_chat_lines[0].side == ChatSide.OWNER
+    assert window.shown_chat_lines[0].text == "Is the build green?"
 
 
 def test_a_line_sent_during_an_answer_makes_jarvia_think_once_it_is_taken(window):
