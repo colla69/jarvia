@@ -9,6 +9,7 @@ from jarvia.abilities import plugin_folder
 from jarvia.character import character_prompt
 from jarvia.cli import main
 from jarvia.guard import settings_with_guard
+from jarvia.session_board import BOARD_FOLDER_NAME, CardState, cards, set_card
 from jarvia.settings._example import example_config
 from jarvia.settings.brain import BrainConfig
 from jarvia.settings.character import CharacterConfig
@@ -25,6 +26,15 @@ def test_chat_prints_the_answers_in_order_and_closes_the_brain(config_path, monk
     assert capsys.readouterr().out == "It is done.\nTests pass.\nYou are welcome.\n"
     assert brain.questions == ["How is the build?", "Thanks"]
     assert brain.is_closed
+
+
+def test_chat_starts_with_an_empty_board(config_path, tmp_path, monkeypatch):
+    set_card(tmp_path / BOARD_FOLDER_NAME, "alpha", CardState.ASKS, "Shall I push?")
+    monkeypatch.setattr("sys.stdin", io.StringIO("Thanks\n"))
+
+    assert main(["chat"], lambda config: FakeBrain([["You are welcome."]])) == 0
+
+    assert cards(tmp_path / BOARD_FOLDER_NAME) == []
 
 
 def test_chat_records_what_the_owner_says_for_the_guard(config_path, tmp_path, monkeypatch):
