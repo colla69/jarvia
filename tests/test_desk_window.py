@@ -9,6 +9,7 @@ import pytest
 QtWidgets = pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 
 from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtGui import QColor, QGuiApplication, QImage, QKeySequence  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
 from jarvia.connection import Connection  # noqa: E402
@@ -896,5 +897,129 @@ def test_the_window_closes_a_thread_that_is_gone(application):
 
     assert window.happened_column.open_thread_title is None
     assert window.happened_column.shown_thread_titles == []
+    window.end_conversation()
+    window.deleteLater()
+
+
+@pytest.fixture
+def screenshot_window(application, tmp_path):
+    created = ConversationWindow("Friday", screenshots_folder=tmp_path / "screenshots")
+    created.show()
+    yield created
+    created.end_conversation()
+    created.deleteLater()
+
+
+def a_picture():
+    picture = QImage(40, 20, QImage.Format.Format_RGB32)
+    picture.fill(QColor("blue"))
+    return picture
+
+
+def press_the_paste_key(line):
+    paste = QKeySequence.keyBindings(QKeySequence.StandardKey.Paste)[0]
+    QTest.keyClick(line, paste.key(), paste.keyboardModifiers())
+
+
+def paste_a_picture(window):
+    QGuiApplication.clipboard().setImage(a_picture())
+    press_the_paste_key(window.input_line)
+
+
+def remove_buttons(window):
+    return [
+        button
+        for button in window.findChildren(QtWidgets.QPushButton)
+        if button.toolTip() == "Remove screenshot" and button.isVisibleTo(window)
+    ]
+
+
+def test_a_pasted_picture_waits_above_the_input_line(screenshot_window, tmp_path):
+    paste_a_picture(screenshot_window)
+
+    [path] = screenshot_window.waiting_screenshots
+    assert path.parent == tmp_path / "screenshots"
+    assert path.exists()
+    assert screenshot_window.shows_screenshot_row
+    assert len(remove_buttons(screenshot_window)) == 1
+    preview = [
+        label.pixmap()
+        for label in screenshot_window.findChildren(QtWidgets.QLabel)
+        if not label.pixmap().isNull()
+    ]
+    assert [pixmap.height() for pixmap in preview] == [64]
+
+
+def test_enter_sends_the_text_with_the_picture(screenshot_window):
+    paste_a_picture(screenshot_window)
+    [path] = screenshot_window.waiting_screenshots
+
+    type_and_press_enter(screenshot_window, "What do you see?")
+
+    assert screenshot_window.next_utterance() == f"What do you see?\n[screenshot: {path}]"
+    assert screenshot_window.waiting_screenshots == []
+    assert not screenshot_window.shows_screenshot_row
+
+
+def test_enter_sends_a_picture_without_a_text(screenshot_window):
+    paste_a_picture(screenshot_window)
+    [path] = screenshot_window.waiting_screenshots
+
+    type_and_press_enter(screenshot_window, "")
+
+    assert screenshot_window.next_utterance() == f"Look at this screenshot.\n[screenshot: {path}]"
+
+
+def test_a_removed_picture_is_not_sent(screenshot_window):
+    paste_a_picture(screenshot_window)
+    [path] = screenshot_window.waiting_screenshots
+
+    QTest.mouseClick(remove_buttons(screenshot_window)[0], Qt.MouseButton.LeftButton)
+    type_and_press_enter(screenshot_window, "Hello")
+
+    assert not path.exists()
+    assert screenshot_window.next_utterance() == "Hello"
+    assert not screenshot_window.shows_screenshot_row
+
+
+def test_the_talk_shows_no_path_of_a_picture(screenshot_window):
+    paste_a_picture(screenshot_window)
+    paste_a_picture(screenshot_window)
+
+    type_and_press_enter(screenshot_window, "Compare these")
+
+    assert screenshot_window.shown_owner_words == "Compare these (2 screenshots)"
+    assert screenshot_window.shown_text.startswith("You: Compare these (2 screenshots)")
+    assert "screenshot:" not in screenshot_window.shown_text
+
+
+def test_pasting_text_still_works(screenshot_window):
+    QGuiApplication.clipboard().setText("pasted words")
+
+    press_the_paste_key(screenshot_window.input_line)
+
+    assert screenshot_window.input_line.text() == "pasted words"
+    assert screenshot_window.waiting_screenshots == []
+
+
+def test_without_a_folder_a_pasted_picture_does_nothing(window):
+    window.show()
+
+    paste_a_picture(window)
+    type_and_press_enter(window, "Hello")
+
+    assert window.next_utterance() == "Hello"
+
+
+def test_a_picture_that_cannot_be_saved_shows_a_note(application, tmp_path):
+    not_a_folder = tmp_path / "file"
+    not_a_folder.write_text("")
+    window = ConversationWindow("Friday", screenshots_folder=not_a_folder)
+    window.show()
+
+    paste_a_picture(window)
+
+    assert window.shown_note == "I could not save the screenshot."
+    assert window.waiting_screenshots == []
     window.end_conversation()
     window.deleteLater()

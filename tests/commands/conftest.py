@@ -119,8 +119,10 @@ class FakeDesk:
         thread_list,
         thread_lines,
         connection,
+        screenshots_folder,
     ):
         self.names_and_folders.append((name, helper_folder))
+        self.screenshots_folder = screenshots_folder
         self.connection = connection
         if self.connected_before_the_conversation is not None:
             connection.connect(self.connected_before_the_conversation)
