@@ -9,6 +9,7 @@ QtWidgets = pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
+from jarvia.connection import Connection  # noqa: E402
 from jarvia.desk.orb import OrbWidget  # noqa: E402
 from jarvia.desk.state import DeskState  # noqa: E402
 from jarvia.desk.window import ConversationWindow  # noqa: E402
@@ -526,3 +527,95 @@ def test_a_hidden_window_does_not_read_the_board(window_with_columns):
         time.sleep(0.05)
 
     assert reads == []
+
+
+@pytest.fixture
+def connected_window(application):
+    """A window with board cards for alpha and beta, and its connection."""
+    board_cards = [
+        Card("alpha", CardState.IDLE, "", time.time()),
+        Card("beta", CardState.WORKING, "", time.time()),
+    ]
+    connection = Connection()
+    created = ConversationWindow(
+        "Friday",
+        session_cards=lambda: board_cards,
+        past_notices=lambda: [],
+        connection=connection,
+    )
+    created.show()
+    yield created, connection
+    created.hide()
+    created.end_conversation()
+    created.deleteLater()
+
+
+def click_card(window, session_name):
+    shown_cards = [
+        frame
+        for frame in window.session_cards_column.findChildren(QtWidgets.QFrame, "sessionCard")
+        if frame.isVisible()
+    ]
+    [card] = [
+        frame
+        for frame in shown_cards
+        if frame.findChild(QtWidgets.QLabel, "cardName").text() == session_name
+    ]
+    QTest.mouseClick(card, Qt.MouseButton.LeftButton)
+
+
+def test_a_click_on_a_card_connects_to_the_session(connected_window):
+    window, connection = connected_window
+
+    click_card(window, "alpha")
+
+    assert connection.connected_to == "alpha"
+    assert window.shown_connection_text == "Connected to alpha"
+    assert window.session_cards_column.connected_card_name == "alpha"
+    assert window.orb.size_share == 0.5
+
+
+def test_the_owner_line_names_the_connected_session(connected_window):
+    window, connection = connected_window
+    click_card(window, "alpha")
+
+    type_and_press_enter(window, "Run the tests.")
+
+    assert window.next_utterance() == "Run the tests."
+    assert window.shown_text.startswith("You to alpha: Run the tests.")
+
+
+def test_the_back_button_goes_back(connected_window):
+    window, connection = connected_window
+    click_card(window, "alpha")
+
+    QTest.mouseClick(window.back_button, Qt.MouseButton.LeftButton)
+
+    assert connection.connected_to is None
+    assert window.shown_connection_text == ""
+    assert window.session_cards_column.connected_card_name is None
+    assert window.orb.size_share == 1.0
+
+
+def test_a_click_on_the_orb_goes_back(connected_window):
+    window, connection = connected_window
+    click_card(window, "alpha")
+
+    QTest.mouseClick(window.orb, Qt.MouseButton.LeftButton)
+
+    assert connection.connected_to is None
+
+
+def test_a_change_from_another_thread_reaches_the_window(connected_window):
+    window, connection = connected_window
+    assert window.shown_connection_text == ""
+
+    worker = threading.Thread(target=connection.connect, args=("beta",))
+    worker.start()
+    worker.join()
+    wait_until(lambda: window.shown_connection_text == "Connected to beta")
+
+    worker = threading.Thread(target=connection.back)
+    worker.start()
+    worker.join()
+    wait_until(lambda: window.shown_connection_text == "")

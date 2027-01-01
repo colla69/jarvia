@@ -1,0 +1,73 @@
+"""The owner's connection to one session: while it lasts, each line goes to that session."""
+
+import threading
+from collections.abc import Callable, Iterator
+
+from jarvia.ports import Brain
+
+
+class Connection:
+    """Which session the owner is connected to, if any. Safe to use from several threads.
+
+    Each callback gets the new session name, or None after going back. It runs in the thread
+    that made the change.
+
+    Example:
+        connection = Connection()
+        connection.on_changed(print)
+        connection.connect("alpha")  # prints "alpha"
+        connection.back()  # prints "None"
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._connected_to: str | None = None
+        self._callbacks: list[Callable[[str | None], None]] = []
+
+    @property
+    def connected_to(self) -> str | None:
+        with self._lock:
+            return self._connected_to
+
+    def on_changed(self, callback: Callable[[str | None], None]) -> None:
+        with self._lock:
+            self._callbacks.append(callback)
+
+    def connect(self, session_name: str) -> None:
+        """Connect to this session. Connecting to the session already connected does nothing."""
+        self._change_to(session_name)
+
+    def back(self) -> None:
+        """Go back to Jarvia. Without a connection, do nothing."""
+        self._change_to(None)
+
+    def _change_to(self, session_name: str | None) -> None:
+        with self._lock:
+            if session_name == self._connected_to:
+                return
+            self._connected_to = session_name
+            callbacks = list(self._callbacks)
+        # Outside the lock, so a callback may read `connected_to`.
+        for callback in callbacks:
+            callback(session_name)
+
+
+class ConnectedBrain:
+    """Asks the brain to pass each line on to the connected session, and else asks it directly.
+
+    Example:
+        brain = ConnectedBrain(claude_brain, connection)
+        connection.connect("alpha")
+        brain.ask("Run the tests.")  # asks "[to session alpha] Run the tests."
+    """
+
+    def __init__(self, brain: Brain, connection: Connection) -> None:
+        self._brain = brain
+        self._connection = connection
+
+    def ask(self, text: str) -> Iterator[str]:
+        session_name = self._connection.connected_to
+        if session_name is None:
+            yield from self._brain.ask(text)
+        else:
+            yield from self._brain.ask(f"[to session {session_name}] {text}")

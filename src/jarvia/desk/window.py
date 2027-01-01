@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from jarvia.connection import Connection
 from jarvia.desk import style
 from jarvia.desk.happened_feed import HappenedFeed
 from jarvia.desk.heard_words import sure_and_guessed
@@ -34,6 +35,9 @@ COLUMNS_REFRESH_MILLISECONDS = 2000
 # A narrower window shows only the middle.
 NARROWEST_WIDTH_WITH_COLUMNS = 800
 WHOLE_TALK_BUTTON_TEXT = "Whole talk"
+BACK_BUTTON_TEXT = "Back to Jarvia"
+# While the owner is connected to a session, the orb shrinks to this share of its size.
+CONNECTED_ORB_SIZE_SHARE = 0.5
 # The word under the orb. A state that is not here shows no word.
 STATE_WORDS = {
     DeskState.LISTENING: "LISTENING",
@@ -77,6 +81,8 @@ class ConversationWindow(QWidget):
     _listening_ended = Signal()
     _heard_so_far_arrived = Signal(str)
     _sound_level_arrived = Signal(float)
+    # The new session name, or None. `object`, because a Qt `str` cannot carry None.
+    _connection_changed = Signal(object)
 
     def __init__(
         self,
@@ -86,15 +92,20 @@ class ConversationWindow(QWidget):
         waiting_lines: Callable[[], list[str]] | None = None,
         session_cards: Callable[[], list[Card]] | None = None,
         past_notices: Callable[[], list[PastNotice]] | None = None,
+        connection: Connection | None = None,
     ) -> None:
         """`waiting_lines` gives the lines above the input line, such as `Waiting for alpha`.
 
         `session_cards` gives the cards of the left column, and `past_notices` the notices of
         the right one, the newest first. Without them, the columns stay hidden.
+
+        With a `connection`, a click on a card connects the owner to that session, and the
+        button `Back to Jarvia` or a click on the orb goes back.
         """
         super().__init__()
         self._name = name
         self._closing_quits = closing_quits
+        self._connected_to: str | None = None
         self._status = DeskStatus()
         self._transcript = Transcript(name)
         self._note = ""
@@ -136,10 +147,24 @@ class ConversationWindow(QWidget):
         self._cards_column = SessionCards()
         self._happened_column = HappenedFeed()
         self._happened_column.answered.connect(self._send_answer)
+        self._connected_label = _plain_label("connectedTo")
+        self._back_button = QPushButton(BACK_BUTTON_TEXT)
+        self._back_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._connection_row = QWidget()
+        connection_row_layout = QHBoxLayout(self._connection_row)
+        connection_row_layout.setContentsMargins(0, 0, 0, 0)
+        connection_row_layout.addStretch(1)
+        connection_row_layout.addWidget(self._connected_label)
+        connection_row_layout.addWidget(self._back_button)
+        connection_row_layout.addStretch(1)
+        self._connection_row.setVisible(False)
+        if connection is not None:
+            self._follow(connection)
 
         layout = QVBoxLayout()
         layout.addWidget(self._orb, stretch=3)
         layout.addWidget(self._state_word)
+        layout.addWidget(self._connection_row)
         layout.addWidget(self._owner_words_label)
         layout.addWidget(self._last_answer_label)
         layout.addWidget(self._view, stretch=2)
@@ -204,6 +229,19 @@ class ConversationWindow(QWidget):
     def shown_waiting_text(self) -> str:
         """The waiting lines on the screen, or an empty text when the label is hidden."""
         return self._waiting_label.text() if self._waiting_label.isVisibleTo(self) else ""
+
+    @property
+    def shown_connection_text(self) -> str:
+        """The line `Connected to NAME`, or an empty text when the owner is not connected."""
+        return self._connected_label.text() if self._connection_row.isVisibleTo(self) else ""
+
+    @property
+    def back_button(self) -> QPushButton:
+        return self._back_button
+
+    @property
+    def orb(self) -> OrbWidget:
+        return self._orb
 
     @property
     def session_cards_column(self) -> SessionCards:
@@ -289,7 +327,7 @@ class ConversationWindow(QWidget):
         self._heard_so_far = ""
         self._sure_owner_words, self._guessed_owner_words = text, ""
         self._last_answer = ""
-        self._transcript.add_owner_line(text)
+        self._transcript.add_owner_line(text, self._connected_to)
         self._refresh()
         self._sent_lines.put(text)
 
@@ -346,6 +384,21 @@ class ConversationWindow(QWidget):
         self._cards_column.setVisible(wide_enough and self._session_cards is not None)
         feed_has_data = self._session_cards is not None or self._past_notices is not None
         self._happened_column.setVisible(wide_enough and feed_has_data)
+
+    def _follow(self, connection: Connection) -> None:
+        self._cards_column.session_chosen.connect(connection.connect)
+        self._back_button.clicked.connect(connection.back)
+        self._orb.clicked.connect(connection.back)
+        # A change can come from the thread that takes the helper's wishes.
+        self._connection_changed.connect(self._show_connection)
+        connection.on_changed(self._connection_changed.emit)
+
+    def _show_connection(self, session_name: str | None) -> None:
+        self._connected_to = session_name
+        self._connected_label.setText(f"Connected to {session_name}")
+        self._connection_row.setVisible(session_name is not None)
+        self._orb.show_size_share(1.0 if session_name is None else CONNECTED_ORB_SIZE_SHARE)
+        self._cards_column.show_connected(session_name)
 
     def _send_answer(self, session_name: str, answer: str) -> None:
         self.send(f"Answer for {session_name}: {answer}")

@@ -94,6 +94,8 @@ def test_the_reasons_tell_the_helper_what_to_do():
         'jarvia board seen "alpha one" beta',
         'jarvia board remove "alpha one"',
         "jarvia board list",
+        'jarvia connect "alpha one"',
+        "jarvia connect back",
     ],
 )
 def test_everything_else_is_free(command, judge_bash):

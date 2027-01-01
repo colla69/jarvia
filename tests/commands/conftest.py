@@ -47,6 +47,8 @@ class FakeDesk:
         self.start_notes = []
         self.another_jarvia_runs = False
         self.show_requests = 0
+        # The window connects to this session, as a click on its card would.
+        self.connected_before_the_conversation = None
 
     def show_running_jarvia(self):
         self.show_requests += 1
@@ -63,8 +65,12 @@ class FakeDesk:
         waiting_lines,
         session_cards,
         past_notices,
+        connection,
     ):
         self.names_and_folders.append((name, helper_folder))
+        self.connection = connection
+        if self.connected_before_the_conversation is not None:
+            connection.connect(self.connected_before_the_conversation)
         self.waiting_lines = waiting_lines
         self.session_cards = session_cards
         self.past_notices = past_notices

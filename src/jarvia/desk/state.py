@@ -103,8 +103,10 @@ class Transcript:
     def lines(self) -> list[str]:
         return list(self._lines)
 
-    def add_owner_line(self, text: str) -> None:
-        self._add_line(OWNER_NAME, text)
+    def add_owner_line(self, text: str, session_name: str | None = None) -> None:
+        """Add the owner's line. A line to a connected session reads `You to NAME: ...`."""
+        speaker = OWNER_NAME if session_name is None else f"{OWNER_NAME} to {session_name}"
+        self._add_line(speaker, text)
 
     def add_jarvia_line(self, text: str) -> None:
         self._add_line(self._name, text)

@@ -8,6 +8,7 @@ run into.
 |---|---|
 | [Books](books.md) | Finds the books of your library and reads them aloud, with a bookmark in each |
 | [The character](character.md) | Gives Jarvia its name, the way it addresses you and its short, dry way of answering |
+| [The connection](connection.md) | Connects you to one session, so that what you say goes to it and its replies are read to you |
 | [The desk](desk.md) | Runs Jarvia in the background with a tray icon and a text window, once for each user |
 | [Ears](ears.md) | Takes sound from the microphone and cuts it into utterances |
 | [The guard](guard.md) | Lets the helper do what is safe, asks for your yes before risky actions and blocks dangerous ones |

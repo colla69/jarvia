@@ -23,12 +23,20 @@ from jarvia.config import (
     old_settings_note,
 )
 from jarvia.confirmation import record_utterance
+from jarvia.connection import ConnectedBrain, Connection
+from jarvia.connection_wish import ConnectionWishes, has_card
 from jarvia.conversation import run_conversation
 from jarvia.github_watch import GitHubWatch
 from jarvia.guard import settings_with_guard
 from jarvia.helper import HelperError, helper_folder, needs_survey
 from jarvia.notice_history import PastNotice, recent_notices
-from jarvia.notices import INBOX_FOLDER_NAME, NOTICE_LOG_NAME, NoticeInbox, SeveralSources
+from jarvia.notices import (
+    INBOX_FOLDER_NAME,
+    NOTICE_LOG_NAME,
+    NoticeInbox,
+    SeveralSources,
+    write_notice,
+)
 from jarvia.ports import Brain, Listener, NoticeSource, Speaker
 from jarvia.session_board import BOARD_FOLDER_NAME, Card, cards, clear_board
 from jarvia.settings._example import example_config
@@ -110,12 +118,15 @@ def converse(
     *,
     on_brain_failure: Callable[[], None] | None = None,
     speaking: "threading.Lock | None" = None,
+    connection: Connection | None = None,
 ) -> None:
     """The conversation of `chat` and of `run`, with the brain, notices, books and the guard.
 
     `on_brain_failure` is called each time the brain raises an error.
 
     Whoever else speaks through `speaker` holds `speaking` while it does.
+
+    With a `connection`, each line goes to the connected session while there is one.
     """
     folder = helper_folder()
     library_folder = config.section(LibraryConfig).folder
@@ -124,9 +135,13 @@ def converse(
         contextlib.closing(create_brain(config)) as brain,
         reading_books(library_folder, folder, speaker, speaking) as reading,
         _announcing_notices(config, brain, reading.speaker, speaking),
+        _following_connection(config, connection, folder),
     ):
+        connected_brain = brain if connection is None else ConnectedBrain(brain, connection)
         reported_brain = (
-            brain if on_brain_failure is None else _FailureReportingBrain(brain, on_brain_failure)
+            connected_brain
+            if on_brain_failure is None
+            else _FailureReportingBrain(connected_brain, on_brain_failure)
         )
         run_conversation(
             listener,
@@ -154,6 +169,54 @@ class _FailureReportingBrain:
         except Exception:
             self._report_failure()
             raise
+
+
+@contextlib.contextmanager
+def _following_connection(
+    config: Config, connection: Connection | None, folder: Path
+) -> Iterator[None]:
+    """Take the helper's wishes, and tell the owner each change, during the `with` block."""
+    if connection is None:
+        yield
+        return
+    announcer = ConnectionAnnouncer(folder, config.section(CharacterConfig).address)
+    connection.on_changed(announcer.announce)
+    wishes = ConnectionWishes(folder, connection)
+    wishes.start()
+    try:
+        yield
+    finally:
+        wishes.stop()
+
+
+class ConnectionAnnouncer:
+    """Puts the sentence for each change of the connection into the inbox, for Jarvia to say.
+
+    Example:
+        connection.on_changed(ConnectionAnnouncer(helper_folder(), "sir").announce)
+    """
+
+    def __init__(self, helper_folder: Path, address: str) -> None:
+        self._helper_folder = helper_folder
+        self._address = address
+        self._connected_to: str | None = None
+
+    def announce(self, session_name: str | None) -> None:
+        left_session = self._connected_to
+        self._connected_to = session_name
+        try:
+            write_notice(self._helper_folder / INBOX_FOLDER_NAME, self._sentence(left_session))
+        except OSError:
+            # The window still shows the change.
+            logger.exception("connection_notice_not_written")
+
+    def _sentence(self, left_session: str | None) -> str:
+        if self._connected_to is not None:
+            return f"Connected, {self._address}."
+        board_folder = self._helper_folder / BOARD_FOLDER_NAME
+        if left_session is not None and not has_card(board_folder, left_session):
+            return f"{left_session} is gone. Back with me, {self._address}."
+        return f"Back with me, {self._address}."
 
 
 def _utterance_recorder(folder: Path) -> Callable[[str], None]:

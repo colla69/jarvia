@@ -1,6 +1,6 @@
 ---
 name: sessions
-description: Names the running Claude Code sessions, sends them messages, and opens and stops sessions in the owner's projects. Use when the owner asks what is running or which sessions exist, wants to tell or ask a session something, or wants to open or stop a session.
+description: Names the running Claude Code sessions, sends them messages, and opens and stops sessions in the owner's projects. Use when the owner asks what is running or which sessions exist, wants to tell or ask a session something, or wants to open or stop a session, or wants to be connected to a session or go back. Also use for each line that starts with `[to session NAME]`.
 ---
 
 # Sessions
@@ -47,6 +47,21 @@ jarvia board seen "NAME1" "NAME2"
 4. If the session ended, run `jarvia board remove "NAME"`, with the session's name in place of NAME.
 
 Report only what Claude Code tells you. Do not look into another session to find out its state.
+
+## When the owner wants to be connected to a session, or to go back to you
+
+1. To connect, run `jarvia connect "NAME"`, with the name that the owner said in place of NAME. To go back, run `jarvia connect back`.
+2. Say nothing more than the line that the command prints, if it prints one. Jarvia itself tells the owner that the connection changed.
+
+## When a line starts with `[to session NAME]`
+
+The owner is connected to that session, and the rest of the line is for it.
+
+1. Send the text after the bracket to that session with the `SendMessage` tool, unchanged and without a word of your own.
+2. Run `jarvia board set "NAME" working` and `jarvia wait start "NAME"`, with the session's name in place of NAME.
+3. When the reply arrives, run `jarvia wait end "NAME"` and `jarvia board set "NAME" done`.
+4. Say the reply as the session wrote it, in sentences that can be spoken. Leave out code and tables, and say in a few words that you left them out. Add no remark of your own.
+5. If the session cannot be reached, say so in one sentence, and run `jarvia connect back`.
 
 ## When the owner answers the question whether to keep waiting
 

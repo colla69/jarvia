@@ -20,6 +20,8 @@ CARD_DONE = "#3fb950"
 CARD_IDLE = "#6e7681"
 # The grey of a line with no data, such as `No sessions yet.`
 EMPTY_LINE = CARD_IDLE
+# The teal of the card and the line of the session that the owner is connected to.
+CONNECTED = ORB_RESTING
 
 TRAY_IDLE = "#4a7bd0"
 TRAY_THINKING = "#d09a2a"
@@ -71,6 +73,12 @@ QFrame#sessionCard {{
 }}
 QFrame#sessionCard[asks="true"] {{
     border-color: {CARD_ASKS};
+}}
+QFrame#sessionCard[connected="true"] {{
+    border: 2px solid {CONNECTED};
+}}
+QLabel#connectedTo {{
+    color: {CONNECTED};
 }}
 QFrame#sessionCard QLabel {{
     border: none;

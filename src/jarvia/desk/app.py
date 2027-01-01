@@ -9,6 +9,7 @@ from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
+from jarvia.connection import Connection
 from jarvia.desk.single_instance import ShowRequests, ask_running_jarvia_to_show, instance_name
 from jarvia.desk.tray import DeskTray
 from jarvia.desk.window import ConversationWindow
@@ -34,13 +35,15 @@ def run_desk(
     waiting_lines: Callable[[], list[str]] | None = None,
     session_cards: Callable[[], list[Card]] | None = None,
     past_notices: Callable[[], list[PastNotice]] | None = None,
+    connection: Connection | None = None,
 ) -> int:
     """Run `converse` in a worker thread, with the window as its listener and speaker.
 
     The window shows `start_note` from the beginning, and the lines of `waiting_lines` above
     the input line. It shows the cards of `session_cards` on the left, and the notices of
-    `past_notices` on the right. `on_ready` is called once, when the tray icon or the window is
-    up. Return when the owner chooses Quit, after the conversation has ended.
+    `past_notices` on the right. It connects the owner to a session through `connection`.
+    `on_ready` is called once, when the tray icon or the window is up. Return when the owner
+    chooses Quit, after the conversation has ended.
     """
     application = _application()
     application.setQuitOnLastWindowClosed(False)
@@ -51,6 +54,7 @@ def run_desk(
         waiting_lines=waiting_lines,
         session_cards=session_cards,
         past_notices=past_notices,
+        connection=connection,
     )
     window.quit_requested.connect(application.quit)
     tray = _tray(name, window, helper_folder, application) if has_tray else None
