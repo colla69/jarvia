@@ -8,6 +8,8 @@ import pytest
 
 from fakes import FakeBrain
 from jarvia.cli import main
+from jarvia.commands import _conversation
+from jarvia.session_board import CardState, set_card
 from jarvia.update.watcher import OwnerActivity
 
 
@@ -73,6 +75,26 @@ def test_run_answers_in_the_window_and_closes_the_brain(config_path, tmp_path, d
     assert brain.is_closed
     last_utterance = json.loads((tmp_path / ".jarvia" / "last-utterance.json").read_text())
     assert last_utterance["text"] == "How is the build?"
+
+
+def test_run_gives_the_window_the_board_and_the_last_notices(config_path, tmp_path, desk):
+    assert main(["run"], lambda config: FakeBrain([])) == 0
+    set_card(tmp_path / "board", "alpha", CardState.ASKS, "Delete the old copies?")
+    (tmp_path / "notices.log").write_text("2030-05-01 14:07:00 alpha is done.\n")
+
+    assert [card.session_name for card in desk.session_cards()] == ["alpha"]
+    assert [notice.text for notice in desk.past_notices()] == ["alpha is done."]
+
+
+def test_an_unreadable_board_gives_the_window_no_cards(config_path, desk, monkeypatch):
+    assert main(["run"], lambda config: FakeBrain([])) == 0
+
+    def unreadable_board(folder):
+        raise PermissionError("not allowed")
+
+    monkeypatch.setattr(_conversation, "cards", unreadable_board)
+
+    assert desk.session_cards() == []
 
 
 def test_run_reports_a_failing_brain_to_the_window(config_path, desk):
