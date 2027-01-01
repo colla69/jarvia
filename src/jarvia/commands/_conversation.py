@@ -12,6 +12,7 @@ from jarvia.abilities import plugin_folder
 from jarvia.announcer import Announcer
 from jarvia.character import character_prompt
 from jarvia.claude_brain import ClaudeBrain
+from jarvia.claude_router import ClaudeRouter, RouterUnavailable
 from jarvia.commands._dependencies import BrainFactory
 from jarvia.commands._reading import reading_books
 from jarvia.commands._start import load_settings
@@ -24,6 +25,7 @@ from jarvia.config import (
 )
 from jarvia.confirmation import record_utterance
 from jarvia.connection import ConnectedBrain, Connection
+from jarvia.connection_reflex import ConnectionReflex
 from jarvia.connection_wish import ConnectionWishes, has_card
 from jarvia.conversation import run_conversation
 from jarvia.github_watch import GitHubWatch
@@ -38,12 +40,14 @@ from jarvia.notices import (
     write_notice,
 )
 from jarvia.ports import Brain, Listener, NoticeSource, Speaker
+from jarvia.reflexes import Reflex
 from jarvia.session_board import BOARD_FOLDER_NAME, Card, cards, clear_board
 from jarvia.settings._example import example_config
 from jarvia.settings.brain import BrainConfig
 from jarvia.settings.character import CharacterConfig
 from jarvia.settings.conversation import ConversationConfig
 from jarvia.settings.library import LibraryConfig
+from jarvia.settings.router import RouterConfig
 from jarvia.settings.waiting import WaitingConfig
 from jarvia.settings.watch import WatchConfig
 from jarvia.waits import WAITS_FOLDER_NAME, WaitWatch, clear_waits, open_waits, waiting_line
@@ -54,6 +58,11 @@ PAST_NOTICES_SHOWN = 8
 
 # The brain gets this before the owner says anything. It starts the `survey` skill.
 SURVEY_REQUEST = "This is the first start on this machine. Run the survey."
+
+ROUTER_UNAVAILABLE_NOTE = (
+    "I cannot sort your words while you are connected, so every line goes to the session. "
+    "Click the orb to come back."
+)
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +83,11 @@ def create_claude_brain(config: Config) -> ClaudeBrain:
         ),
         system_prompt=character_prompt(character.name, character.address),
     )
+
+
+def create_claude_router(config: Config) -> ClaudeRouter:
+    router = config.section(RouterConfig)
+    return ClaudeRouter(config.section(BrainConfig).command, router.model, router.timeout_seconds)
 
 
 class StartFailed(Exception):
@@ -119,6 +133,7 @@ def converse(
     on_brain_failure: Callable[[], None] | None = None,
     speaking: "threading.Lock | None" = None,
     connection: Connection | None = None,
+    on_note: Callable[[str], None] | None = None,
 ) -> None:
     """The conversation of `chat` and of `run`, with the brain, notices, books and the guard.
 
@@ -126,7 +141,9 @@ def converse(
 
     Whoever else speaks through `speaker` holds `speaking` while it does.
 
-    With a `connection`, each line goes to the connected session while there is one.
+    With a `connection`, each line goes to the connected session while there is one. With the
+    router on, a small model first decides whether a line asks to go back, to connect elsewhere
+    or to talk to Jarvia itself. `on_note` gets a note for the owner when the router cannot start.
     """
     folder = helper_folder()
     library_folder = config.section(LibraryConfig).folder
@@ -136,6 +153,7 @@ def converse(
         reading_books(library_folder, folder, speaker, speaking) as reading,
         _announcing_notices(config, brain, reading.speaker, speaking),
         _following_connection(config, connection, folder),
+        _routing_connection(config, connection, on_note) as connection_reflexes,
     ):
         connected_brain = brain if connection is None else ConnectedBrain(brain, connection)
         reported_brain = (
@@ -152,7 +170,8 @@ def converse(
             speaking=speaking,
             opening=SURVEY_REQUEST if needs_survey(folder) else None,
             record_utterance=_utterance_recorder(folder),
-            reflexes=reading.reflexes,
+            # The book commands come first.
+            reflexes=(*reading.reflexes, *connection_reflexes),
         )
 
 
@@ -189,6 +208,36 @@ def _following_connection(
         yield
     finally:
         wishes.stop()
+
+
+@contextlib.contextmanager
+def _routing_connection(
+    config: Config, connection: Connection | None, on_note: Callable[[str], None] | None
+) -> Iterator[tuple[Reflex, ...]]:
+    """The reflex that lets the router sort each line while connected, during the `with` block.
+
+    Without a connection or with the router off, there is no reflex.
+    """
+    if connection is None or not config.section(RouterConfig).enabled:
+        yield ()
+        return
+    router = create_claude_router(config)
+    try:
+        router.start()
+    except RouterUnavailable:
+        logger.exception("router_not_started")
+        if on_note is not None:
+            on_note(ROUTER_UNAVAILABLE_NOTE)
+        yield ()
+        return
+    try:
+        yield (ConnectionReflex(connection, router, _current_session_names),)
+    finally:
+        router.close()
+
+
+def _current_session_names() -> list[str]:
+    return [card.session_name for card in current_session_cards()]
 
 
 class ConnectionAnnouncer:

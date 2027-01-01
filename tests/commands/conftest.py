@@ -3,7 +3,15 @@ import types
 
 import pytest
 
-from fakes import FakeListener, FakeSpeaker
+from fakes import FakeListener, FakeRouter, FakeSpeaker
+
+
+@pytest.fixture(autouse=True)
+def router(monkeypatch):
+    """The router of the connection, in place of the one that starts `claude`."""
+    fake = FakeRouter()
+    monkeypatch.setattr("jarvia.commands._conversation.create_claude_router", lambda config: fake)
+    return fake
 
 
 @pytest.fixture
@@ -31,9 +39,13 @@ class FakeDeskWindow(FakeListener, FakeSpeaker):
         FakeListener.__init__(self, utterances)
         FakeSpeaker.__init__(self)
         self.brain_failures = 0
+        self.notes = []
 
     def report_brain_failure(self):
         self.brain_failures += 1
+
+    def report_note(self, text):
+        self.notes.append(text)
 
 
 class FakeDesk:
