@@ -155,7 +155,7 @@ def voice_parts(listener, mouth, listener_problem=None, mouth_problem=None):
 def started_headset(window, ears, mouth):
     """A headset whose voice parts are ready, after one heard line that is taken away again."""
 
-    def build_parts(config, announce,on_utterance_started, on_utterance_ended, on_heard_so_far):
+    def build_parts(config, announce, on_utterance_started, on_utterance_ended, on_heard_so_far):
         ears.on_started = on_utterance_started
         ears.on_ended = on_utterance_ended
         ears.on_heard_so_far = on_heard_so_far
@@ -306,7 +306,7 @@ def test_quiet_while_the_conversation_waits_cuts_the_speech_and_reaches_the_conv
 
 
 def test_a_part_that_fails_at_the_start_leaves_jarvia_with_text_and_one_sentence(window):
-    def build_parts(config, announce,on_utterance_started, on_utterance_ended, on_heard_so_far):
+    def build_parts(config, announce, on_utterance_started, on_utterance_ended, on_heard_so_far):
         raise RuntimeError("There is no microphone.")
 
     headset = Headset(DEFAULT_CONFIG, window, build_parts)
@@ -373,7 +373,7 @@ def test_a_mouth_that_fails_leaves_the_text_in_the_window_and_the_listener_going
 def test_without_a_listener_the_mouth_speaks_and_the_window_says_why(window):
     mouth = FakeMouth()
 
-    def build_parts(config, announce,on_utterance_started, on_utterance_ended, on_heard_so_far):
+    def build_parts(config, announce, on_utterance_started, on_utterance_ended, on_heard_so_far):
         return voice_parts(None, mouth, listener_problem="The speech model is broken.")
 
     headset = Headset(DEFAULT_CONFIG, window, build_parts)
@@ -389,7 +389,7 @@ def test_without_a_listener_the_mouth_speaks_and_the_window_says_why(window):
 
 
 def test_without_a_mouth_heard_lines_reach_the_window_and_the_window_says_why(window, ears):
-    def build_parts(config, announce,on_utterance_started, on_utterance_ended, on_heard_so_far):
+    def build_parts(config, announce, on_utterance_started, on_utterance_ended, on_heard_so_far):
         ears.on_started = on_utterance_started
         ears.on_ended = on_utterance_ended
         return voice_parts(ears, None, mouth_problem="The voice is missing.")
@@ -409,7 +409,7 @@ def test_without_a_mouth_heard_lines_reach_the_window_and_the_window_says_why(wi
 
 
 def test_the_lines_about_a_fetched_model_go_away_when_the_voice_is_ready(window, ears):
-    def build_parts(config, announce,on_utterance_started, on_utterance_ended, on_heard_so_far):
+    def build_parts(config, announce, on_utterance_started, on_utterance_ended, on_heard_so_far):
         announce("Fetching the speech model small, 488 MB.")
         ears.on_started = on_utterance_started
         ears.on_ended = on_utterance_ended
@@ -477,6 +477,24 @@ def test_a_changed_mouth_speaks_the_next_sentence(window):
 
     assert old_mouth.spoken == ["Before."]
     assert new_mouth.spoken == ["After."]
+
+
+def test_stop_cuts_off_the_old_mouth_that_still_speaks_after_a_change(window):
+    old_ears, new_ears = FakeEars(), FakeEars()
+    old_mouth, new_mouth = FakeMouth(blocks=True), FakeMouth()
+    build_parts = PartsInTurn((old_ears, old_mouth), (new_ears, new_mouth))
+    headset = ready_headset(window, build_parts, old_ears)
+    speaking = threading.Thread(target=headset.say, args=("A long answer.",))
+    speaking.start()
+    old_mouth.speaking.wait(WAIT_SECONDS)
+
+    headset.use_config(changed_config(DEFAULT_CONFIG, MouthConfig, speed=1.5))
+    wait_until(lambda: "I use the new sound settings." in window.notes)
+    new_ears.hear("Stop.")
+    speaking.join(WAIT_SECONDS)
+
+    assert not speaking.is_alive()
+    assert old_mouth.stop_calls == 1
 
 
 @pytest.mark.parametrize(

@@ -172,7 +172,7 @@ class Headset:
         self._thread_runs = False
         self._tried_a_build = False
         self._mouth: Mouth | None = None
-        self._is_speaking = False
+        self._speaking_mouth: Mouth | None = None
         self._last_speech_ended_at = -float("inf")
         self._utterance_started_at = -float("inf")
         self._conversation_waits = False
@@ -219,15 +219,18 @@ class Headset:
         mouth = self._mouth
         if mouth is None or self._rest_of_answer_is_silent:
             return
-        self._is_speaking = True
+        # New sound settings can bring a new mouth while this one speaks. A stop word must
+        # still reach this one.
+        self._speaking_mouth = mouth
         try:
             mouth.say(text)
         except Exception as error:
             logger.exception("mouth_failed")
-            self._mouth = None
+            if self._mouth is mouth:
+                self._mouth = None
             self._window.report_note(SPEAKING_FAILED_NOTE.format(problem=error))
         finally:
-            self._is_speaking = False
+            self._speaking_mouth = None
             self._last_speech_ended_at = self._clock()
 
     def report_brain_failure(self) -> None:
@@ -334,10 +337,11 @@ class Headset:
             self._window.hear(text)
 
     def _spoke_during_the_utterance(self) -> bool:
-        return self._is_speaking or self._last_speech_ended_at > self._utterance_started_at
+        is_speaking = self._speaking_mouth is not None
+        return is_speaking or self._last_speech_ended_at > self._utterance_started_at
 
     def _cut_off(self) -> None:
-        mouth = self._mouth
+        mouth = self._speaking_mouth or self._mouth
         if mouth is None:
             return
         if not self._conversation_waits:
