@@ -60,9 +60,11 @@ def test_every_commented_out_setting_that_is_not_refused_can_be_set(path, key):
     path.write_text(commented_example_config())
     default = tomllib.loads(example_config())
     section, name = key.split(".")
-    line = next(
-        line for line in example_config().splitlines() if line.startswith(f"{name} = ")
-    ).removeprefix(f"{name} = ")
+    # Several sections can have a setting of the same name, such as `model`.
+    section_lines = example_config().partition(f"[{section}]\n")[2].splitlines()
+    line = next(line for line in section_lines if line.startswith(f"{name} = ")).removeprefix(
+        f"{name} = "
+    )
 
     change_setting(path, key, line)
 

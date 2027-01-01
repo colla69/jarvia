@@ -80,6 +80,20 @@ def test_the_connected_brain_puts_the_session_in_front_of_the_line():
     assert brain.questions == ["[to session alpha one] Run the tests."]
 
 
+def test_after_the_wish_one_line_goes_to_jarvia_and_the_next_to_the_session():
+    brain = FakeBrain([["It is late."], ["Sent."]])
+    connection = Connection()
+    connection.connect("alpha")
+    connected_brain = ConnectedBrain(brain, connection)
+
+    connection.next_line_is_for_jarvia()
+    list(connected_brain.ask("How late is it?"))
+    list(connected_brain.ask("Run the tests."))
+
+    assert brain.questions == ["How late is it?", "[to session alpha] Run the tests."]
+    assert connection.connected_to == "alpha"
+
+
 def test_a_wish_is_written_as_one_file(tmp_path):
     wish_connection(tmp_path, "alpha")
 

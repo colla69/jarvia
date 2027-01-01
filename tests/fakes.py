@@ -3,6 +3,8 @@
 import queue
 from collections.abc import Iterator
 
+from jarvia.router import Route
+
 
 class FakeNoticeSource:
     """Hands out the given notices one by one, then those that a test adds with `add`."""
@@ -75,6 +77,29 @@ class FakeBrain:
             if self._speaker is not None:
                 self.spoken_before_each_piece.append(list(self._speaker.spoken))
             yield piece
+
+
+class FakeRouter:
+    """Gives the prepared routes one by one, then `session`. Keeps each question in `questions`."""
+
+    def __init__(self, routes=()) -> None:
+        # A test may change the list before the routes are asked for.
+        self.routes = list(routes)
+        self.questions: list[tuple[str, str, list[str]]] = []
+        self.is_started = False
+        self.is_closed = False
+
+    def start(self) -> None:
+        self.is_started = True
+
+    def close(self) -> None:
+        self.is_closed = True
+
+    def route(self, line, connected_to, session_names):
+        self.questions.append((line, connected_to, list(session_names)))
+        if not self.routes:
+            return Route("session")
+        return self.routes.pop(0)
 
 
 class FakeClock:
