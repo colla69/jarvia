@@ -12,6 +12,7 @@ from jarvia.voice.live_hearing import LiveHearing
 from jarvia.voice.microphone import Microphone
 from jarvia.voice.microphone_listener import MicrophoneListener
 from jarvia.voice.model_files import ModelFileError, models_folder
+from jarvia.voice.patient_source import PatientSource
 from jarvia.voice.piper_engine import PiperEngine, VoiceMissing, ensure_voice
 from jarvia.voice.silero_detector import SileroDetector
 from jarvia.voice.sound_level import LevelReportingSource
@@ -55,11 +56,12 @@ def build_voice_parts(
     fetched. A part that cannot start is `None`, and the other part still starts. Raise
     `VoicePartFailed` only if neither part can start.
 
-    `announce` gets a line before each model that is fetched. `on_heard_so_far` gets the
-    text of an utterance while the owner still speaks, each time it was renewed.
-    `on_sound_level` gets the loudness of the microphone from 0.0 to 1.0, a few times a
-    second. The microphone opens only at the first `next_utterance`, which raises
-    `AudioSourceError` if it cannot.
+    `announce` gets a line before each model that is fetched, and later a line when the
+    microphone is lost and one when it is back. `on_heard_so_far` gets the text of an
+    utterance while the owner still speaks, each time it was renewed. `on_sound_level`
+    gets the loudness of the microphone from 0.0 to 1.0, a few times a second. The
+    microphone opens only at the first `next_utterance`. While it cannot be opened, the
+    listener tries again every few seconds.
 
         parts = build_voice_parts(config, print)
         if parts.mouth is not None:
@@ -108,7 +110,7 @@ def _listener(
     transcriber = WhisperTranscriber(config.section(HearingConfig), models_folder(), announce)
     transcriber.load()
     live_hearing = LiveHearing(transcriber, on_heard_so_far)
-    microphone = Microphone(ears.device)
+    microphone = PatientSource(Microphone(ears.device), announce)
     recorder = UtteranceRecorder(
         LevelReportingSource(microphone, on_sound_level),
         SileroDetector(),

@@ -143,7 +143,8 @@ class Headset:
 
     A thread builds the voice parts, which can take minutes when a model is fetched. Until
     then the headset is only the window. Speaking and hearing are independent: when one of
-    them cannot start or stops, the window gets a note, and the other one goes on.
+    them cannot start or stops, the window gets a note, and the other one goes on. A sentence
+    that cannot be spoken is only shown, and the next sentence tries the mouth again.
 
     Each heard line goes to the window, which hands it to the conversation. While Jarvia
     speaks, what the microphone hears is dropped, so that Jarvia does not hear itself. Only
@@ -181,6 +182,8 @@ class Headset:
         self._tried_a_build = False
         self._mouth: Mouth | None = None
         self._speaking_mouth: Mouth | None = None
+        # True from a sentence that could not be spoken until one that could.
+        self._speaking_fails = False
         self._last_speech_ended_at = -float("inf")
         self._utterance_started_at = -float("inf")
         self._conversation_waits = False
@@ -233,10 +236,14 @@ class Headset:
         try:
             mouth.say(text)
         except Exception as error:
+            # The mouth stays, so that the next sentence tries again: a headset that was
+            # switched off may be back by then. The window gets the note only once.
             logger.exception("mouth_failed")
-            if self._mouth is mouth:
-                self._mouth = None
-            self._window.report_note(SPEAKING_FAILED_NOTE.format(problem=error))
+            if not self._speaking_fails:
+                self._speaking_fails = True
+                self._window.report_note(SPEAKING_FAILED_NOTE.format(problem=error))
+        else:
+            self._speaking_fails = False
         finally:
             self._speaking_mouth = None
             self._last_speech_ended_at = self._clock()
