@@ -66,4 +66,6 @@ action.
 - A command that asks for a password, such as most `sudo` commands, fails, because you cannot
   type the password in the chat.
 - A `--settings` argument in `brain.extra_args` can switch the guard off.
+- It needs Claude Code 2.1.295 or later. An older Claude Code goes on with an action when the
+  guard cannot start.
 - It is a net, not a wall. It catches mistakes, not a helper that tries to get around it.

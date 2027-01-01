@@ -40,7 +40,8 @@ You need:
 
 - Linux or macOS
 - Python 3.12 or later, and git
-- Claude Code, installed and signed in
+- Claude Code 2.1.295 or later, installed and signed in; an older one can pass an action
+  when [the guard](docs/features/guard.md) cannot start
 
 Then:
 
