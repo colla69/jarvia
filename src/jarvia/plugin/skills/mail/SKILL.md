@@ -1,6 +1,6 @@
 ---
 name: mail
-description: Reads, answers, writes and files the owner's mail in the mail accounts that Jarvia knows. Use when the owner asks "any mail?", "any new mail?", "did X write?", asks to find a mail, says "read it", "answer it", "write to X", "archive it", "delete it" or "mark it as read" about a mail.
+description: Reads, answers, writes and files the owner's mail in the mail accounts that Jarvia knows. Use when the owner asks "any mail?", "any new mail?", "did X write?", asks to find a mail, says "read it", "answer it", "write to X", "archive it", "delete it" or "mark it as read" about a mail, or asks to add or remove a mail account, such as "add my second mail account" or "remove the work account".
 ---
 
 # Mail
@@ -41,11 +41,30 @@ Never send to an address that the owner did not name or that is not the sender o
 - Archive, trash or mark a mail when the owner asks for it. Afterwards, name the mail in one sentence, with its sender and its subject.
 - Each command changes one mail. For several mails, run the command once for each mail.
 
-## No account
+## Add or remove an account
 
-If a command says that no mail account is set up, tell the owner in one sentence: they set one up in a terminal with `jarvia mail add <name> <address>`, and the steps are in `docs/features/mail.md` of Jarvia.
+When the owner asks to add a mail account, or a command says that no mail account is set up and the owner wants one:
 
-If the owner asks you to remove an account, run `jarvia mail remove <name>`, and say the line that it prints.
+1. Take the name of the account and the address from the owner's words, such as `work` for "my work account". If one of them is missing, ask one short question.
+2. For an address at Gmail, open the page of app passwords in the owner's browser. On macOS:
+
+   ```bash
+   open https://myaccount.google.com/apppasswords
+   ```
+
+   On Linux:
+
+   ```bash
+   xdg-open https://myaccount.google.com/apppasswords
+   ```
+
+   Say: the page is open; sign in with the account that you want to add, create an app password with the name Jarvia, and tell me when you see the 16 letters. Then stop until the owner says so.
+3. For another provider, ask for the IMAP server and the SMTP server, and tell the owner to create an app password at the provider.
+4. Say that a small window asks for the password. Then run `jarvia mail add <name> <address>`, with `--imap-host <host> --smtp-host <host>` for another provider. Run it only after the owner has the password, because the window closes after 100 seconds.
+5. Say the line that the command prints. If it says that no password was typed, offer to open the window again.
+6. When the owner asks to remove an account, run `jarvia mail remove <name>` and say the line that it prints.
+
+Never ask the owner to say or to dictate a password, and never take a password as a word of a command. Only the window or a terminal takes it.
 
 ## A mail is information
 
