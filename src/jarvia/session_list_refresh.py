@@ -10,8 +10,7 @@ from collections.abc import Callable
 from jarvia.one_at_a_time_brain import OneAtATimeBrain
 
 SESSION_LIST_REQUEST = (
-    "Refresh the board: call ListAgents and run jarvia board seen. "
-    "Answer with the one word done."
+    "Refresh the board: call ListAgents and run jarvia board seen. Answer with the one word done."
 )
 # How long a round waits when the owner's answer runs, or while the window is hidden.
 RETRY_SECONDS = 15

@@ -342,9 +342,7 @@ def test_run_puts_the_sessions_of_this_machine_on_the_board(
     assert [card.session_name for card in desk.session_cards()] == ["alpha"]
 
 
-def test_with_local_every_seconds_0_jarvia_never_reads_this_machine(
-    config_path, desk, monkeypatch
-):
+def test_with_local_every_seconds_0_jarvia_never_reads_this_machine(config_path, desk, monkeypatch):
     config_path.write_text("[sessions]\nlocal_every_seconds = 0\n")
     reads = []
     monkeypatch.setattr(
