@@ -1,5 +1,6 @@
 """Says when the microphone sends only silence, such as a headset whose earbud is out."""
 
+import logging
 from collections.abc import Callable, Iterator
 
 from jarvia.phrases import varied
@@ -16,6 +17,8 @@ MICROPHONE_SOUND_BACK_LINES = (
     "Your microphone sends sound again.",
     "Sound from your microphone again. Much better.",
 )
+
+logger = logging.getLogger(__name__)
 
 
 class SilenceWatch:
@@ -55,10 +58,12 @@ class SilenceWatch:
                 silent_samples = 0
                 if silence_was_reported:
                     silence_was_reported = False
+                    logger.warning("microphone_sound_back")
                     self._report(varied(MICROPHONE_SOUND_BACK_LINES))
             else:
                 silent_samples += len(frame)
                 if not silence_was_reported and silent_samples >= self._silent_samples_to_report:
                     silence_was_reported = True
+                    logger.warning("microphone_silent")
                     self._report(MICROPHONE_SILENT_LINE)
             yield frame

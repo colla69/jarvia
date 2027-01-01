@@ -1,3 +1,4 @@
+import logging
 import threading
 
 from jarvia.voice.audio_source import AudioSourceError
@@ -92,3 +93,15 @@ def test_a_closed_source_is_not_opened():
 
     assert list(patient.frames()) == []
     assert source.opened == 0
+
+
+def test_the_lost_and_the_returned_microphone_are_logged(caplog):
+    source = FakeSource(["one", away()], ["two"])
+
+    with caplog.at_level(logging.WARNING, logger="jarvia.voice.patient_source"):
+        list(PatientSource(source, lambda note: None, NO_WAIT).frames())
+
+    assert [record.getMessage() for record in caplog.records] == [
+        "microphone_lost: The microphone Example Buds cannot be opened.",
+        "microphone_back",
+    ]
