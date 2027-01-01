@@ -167,8 +167,7 @@ def let_links_open(label: QLabel) -> None:
     """
     label.setTextFormat(Qt.TextFormat.RichText)
     label.setTextInteractionFlags(
-        Qt.TextInteractionFlag.TextSelectableByMouse
-        | Qt.TextInteractionFlag.LinksAccessibleByMouse
+        Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.LinksAccessibleByMouse
     )
     # The flags above give the label focus on a click. The input line must keep it.
     label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
