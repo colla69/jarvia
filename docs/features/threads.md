@@ -29,6 +29,8 @@ folder ignores them. A title is the same title in any case, so `Mail` and `mail`
   `session alpha-94` when no whole name is in it and only one session has the stem `alpha`.
   With two such sessions, it goes where a notice without a name goes, and the tidy pass sorts
   it later.
+- The first request after a new start, for the survey, is filed nowhere. Neither is a line that a
+  book command or the router handles by itself, such as "read on" or "go back to Jarvia".
 - The [tidy pass](#tidying) corrects the choice later.
 
 ## Tidying
@@ -57,8 +59,6 @@ model = "sonnet"
 every_minutes = 15
 timeout_seconds = 120
 ```
-- The first request after a new start, for the survey, is filed nowhere. Neither is a line that a
-  book command or the router handles by itself, such as "read on" or "go back to Jarvia".
 
 ## What the helper gets
 
