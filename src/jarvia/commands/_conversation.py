@@ -39,6 +39,7 @@ from jarvia.notices import (
     SeveralSources,
     write_notice,
 )
+from jarvia.phrases import ACKNOWLEDGEMENTS, varied
 from jarvia.ports import Brain, Listener, NoticeSource, Speaker
 from jarvia.reflexes import Reflex
 from jarvia.session_board import BOARD_FOLDER_NAME, Card, cards, clear_board
@@ -166,7 +167,9 @@ def converse(
             reading.interrupting(reported_brain),
             reading.speaker,
             acknowledge_after=config.section(ConversationConfig).acknowledge_after_seconds,
-            acknowledgement=f"One moment, {config.section(CharacterConfig).address}.",
+            acknowledgement=lambda: varied(ACKNOWLEDGEMENTS).format(
+                address=config.section(CharacterConfig).address
+            ),
             speaking=speaking,
             opening=SURVEY_REQUEST if needs_survey(folder) else None,
             record_utterance=_utterance_recorder(folder),

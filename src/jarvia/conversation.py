@@ -7,11 +7,16 @@ from typing import Self
 
 from jarvia.attention import Attention
 from jarvia.patience import with_acknowledgement
+from jarvia.phrases import varied
 from jarvia.ports import Brain, Listener, Speaker
 from jarvia.reflexes import Reflex
 from jarvia.sentences import split_into_sentences
 
-FAILED_ANSWER = "Something went wrong. I could not get an answer."
+FAILED_ANSWERS = (
+    "Something went wrong. I could not get an answer.",
+    "That did not work. I have no answer for you.",
+    "Something broke on the way. No answer this time.",
+)
 REPLY_TO_ONLY_THE_NAME = "Yes?"
 
 logger = logging.getLogger(__name__)
@@ -28,7 +33,7 @@ def run_conversation(
     *,
     attention: Attention | None = None,
     acknowledge_after: float | None = None,
-    acknowledgement: str = "One moment.",
+    acknowledgement: Callable[[], str] = lambda: "One moment.",
     # Quoted, because `threading.Lock` is a function in Python 3.12 and does not support `|`.
     speaking: "threading.Lock | None" = None,
     opening: str | None = None,
@@ -39,8 +44,8 @@ def run_conversation(
 
     With `opening`, ask the brain that text and speak the answer before listening.
 
-    With `acknowledge_after`, speak `acknowledgement` when no answer has started after that
-    many seconds.
+    With `acknowledge_after`, speak what `acknowledgement` returns when no answer has started
+    after that many seconds. It is called each time, so it can give a new wording.
 
     `record_utterance` gets each request of the owner before the brain does, so the guard can
     look for a yes in it. The owner did not say the opening, so it is not recorded.
@@ -58,7 +63,7 @@ def run_conversation(
         if acknowledge_after is None:
             return pieces
         return with_acknowledgement(
-            pieces, acknowledge_after, lambda: answer_speaker.say(acknowledgement)
+            pieces, acknowledge_after, lambda: answer_speaker.say(acknowledgement())
         )
 
     def answer(request: str) -> None:
@@ -133,7 +138,7 @@ def _answer_sentences(pieces: Iterator[str]) -> Iterator[str]:
     except _AnswerFailed as failure:
         # The utterance stays out of the log, because it is the owner's private speech.
         logger.error("brain_failed", exc_info=failure.__cause__)
-        yield FAILED_ANSWER
+        yield varied(FAILED_ANSWERS)
 
 
 def _brain_pieces(brain: Brain, request: str) -> Iterator[str]:

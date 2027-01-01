@@ -1,3 +1,7 @@
-"""The line that Jarvia says after every start of `jarvia run`."""
+"""The lines that Jarvia says after every start of `jarvia run`. It picks one with `varied`."""
 
-BACK_LINE = "I am back."
+BACK_LINES = (
+    "I am back.",
+    "Back again.",
+    "Here I am again.",
+)

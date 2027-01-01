@@ -137,7 +137,7 @@ or your own fork, set `branch` or `repository` under `[update]` in the [settings
 **The installed copy updates itself while it runs as the service.** Every 15 minutes it builds the
 newest version. When one is ready, it waits until you have said or typed nothing for a minute
 and no answer is under way, but no longer than 30 minutes. Then it says "Updating myself. Back
-in a moment.", restarts, and the new version tells you what changed. If the new version cannot be
+in a moment." or another wording of it, restarts, and the new version tells you what changed. If the new version cannot be
 installed or fails its self-check, Jarvia tells you once and stays on the old one. If Jarvia cannot
 look, for example without a network, it stays quiet and tries again in the next round.
 `jarvia chat`, a Jarvia from a working folder and an installed copy that you started by hand

@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterator
 
+from jarvia.phrases import varied
 from jarvia.voice.audio_source import Sound
 from jarvia.voice.patient_source import ClosableSource
 
@@ -10,7 +11,11 @@ MICROPHONE_SILENT_LINE = (
     "Your microphone sends only silence. If it is a headset, check that the earbud with "
     "the microphone is in your ear and not muted."
 )
-MICROPHONE_SOUND_BACK_LINE = "I hear your microphone again."
+MICROPHONE_SOUND_BACK_LINES = (
+    "I hear your microphone again.",
+    "Your microphone sends sound again.",
+    "Sound from your microphone again. Much better.",
+)
 
 
 class SilenceWatch:
@@ -50,7 +55,7 @@ class SilenceWatch:
                 silent_samples = 0
                 if silence_was_reported:
                     silence_was_reported = False
-                    self._report(MICROPHONE_SOUND_BACK_LINE)
+                    self._report(varied(MICROPHONE_SOUND_BACK_LINES))
             else:
                 silent_samples += len(frame)
                 if not silence_was_reported and silent_samples >= self._silent_samples_to_report:

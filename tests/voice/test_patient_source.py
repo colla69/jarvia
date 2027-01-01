@@ -1,7 +1,7 @@
 import threading
 
 from jarvia.voice.audio_source import AudioSourceError
-from jarvia.voice.patient_source import PatientSource
+from jarvia.voice.patient_source import HEARING_BACK_NOTES, PatientSource
 
 NO_WAIT = 0.0
 
@@ -44,11 +44,12 @@ def test_a_source_that_is_away_is_tried_again_and_reported_once():
 
     assert list(PatientSource(source, notes.append, NO_WAIT).frames()) == ["one"]
     assert source.opened == 3
-    assert notes == [
+    lost_note, back_note = notes
+    assert lost_note == (
         "I cannot hear you, so type to me. I keep trying, and I hear you again when the "
-        "microphone is there: The microphone Example Buds cannot be opened.",
-        "I hear you again.",
-    ]
+        "microphone is there: The microphone Example Buds cannot be opened."
+    )
+    assert back_note in HEARING_BACK_NOTES
 
 
 def test_a_source_that_is_lost_in_the_middle_goes_on_when_it_is_back():

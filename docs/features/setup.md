@@ -37,7 +37,8 @@ file by hand. This includes the model, which you choose with `--model` in `brain
 1. Start Jarvia and say "call me boss from now on". Jarvia names `character.address` and `boss`,
    and asks for a yes.
 2. Say "yes". `jarvia settings get character.address` prints `boss`.
-3. Restart Jarvia. It now says "One moment, boss."
+3. Restart Jarvia and ask something slow. It now ends the line with "boss", as in
+   "One moment, boss."
 4. Run `jarvia settings set conversation.acknowledge_after_seconds nonsense`. It prints the
    reason, exits with 1, and `config.toml` stays as it was.
 5. Say "change the brain command to something else". Jarvia asks for a yes. After "yes", it says

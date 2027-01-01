@@ -9,6 +9,7 @@ from jarvia.abilities import plugin_folder
 from jarvia.character import character_prompt
 from jarvia.cli import main
 from jarvia.guard import settings_with_guard
+from jarvia.phrases import ACKNOWLEDGEMENTS
 from jarvia.session_board import BOARD_FOLDER_NAME, CardState, cards, set_card
 from jarvia.settings._example import example_config
 from jarvia.settings.brain import BrainConfig
@@ -170,7 +171,9 @@ def test_chat_acknowledges_a_slow_answer_with_the_address_of_the_owner(
 
     assert main(["chat"], lambda config: WaitingBrain([["It is done."]])) == 0
 
-    assert output.getvalue() == "One moment, captain.\nIt is done.\n"
+    acknowledgement, answer = output.getvalue().splitlines()
+    assert acknowledgement in [wording.format(address="captain") for wording in ACKNOWLEDGEMENTS]
+    assert answer == "It is done."
 
 
 def test_chat_reads_the_config_file_named_on_the_command_line(config_path, tmp_path, monkeypatch):

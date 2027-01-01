@@ -2,7 +2,7 @@ import numpy as np
 
 from jarvia.voice.silence_watch import (
     MICROPHONE_SILENT_LINE,
-    MICROPHONE_SOUND_BACK_LINE,
+    MICROPHONE_SOUND_BACK_LINES,
     SilenceWatch,
 )
 
@@ -55,13 +55,17 @@ def test_ten_seconds_of_zeros_report_the_silent_line_once():
 def test_sound_after_the_silence_reports_the_back_line_once():
     lines, _ = watched(zeros(10) + sound(3))
 
-    assert lines == [MICROPHONE_SILENT_LINE, MICROPHONE_SOUND_BACK_LINE]
+    silent_line, back_line = lines
+    assert silent_line == MICROPHONE_SILENT_LINE
+    assert back_line in MICROPHONE_SOUND_BACK_LINES
 
 
 def test_silence_sound_silence_reports_the_silent_line_twice():
     lines, _ = watched(zeros(10) + sound() + zeros(10))
 
-    assert lines == [MICROPHONE_SILENT_LINE, MICROPHONE_SOUND_BACK_LINE, MICROPHONE_SILENT_LINE]
+    first_silent_line, back_line, second_silent_line = lines
+    assert first_silent_line == second_silent_line == MICROPHONE_SILENT_LINE
+    assert back_line in MICROPHONE_SOUND_BACK_LINES
 
 
 def test_nine_seconds_of_zeros_and_then_sound_report_nothing():

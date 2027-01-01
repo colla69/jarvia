@@ -9,11 +9,16 @@ from pathlib import Path
 from typing import Protocol
 
 from jarvia.notices import write_notice
+from jarvia.phrases import varied
 from jarvia.ports import Listener, Speaker
 from jarvia.update import BuildFailed, UpdateError
 from jarvia.update.builder import MOST_SUBJECT_LINES
 
-UPDATING_LINE = "Updating myself. Back in a moment."
+UPDATING_LINES = (
+    "Updating myself. Back in a moment.",
+    "Time for an update. I will be right back.",
+    "A new version of me is ready. Back shortly.",
+)
 FAILED_CHECK_LINE = "A new version did not pass its check, so I stay on this one."
 
 # The owner counts as idle after this long without saying or typing anything.
@@ -180,7 +185,7 @@ class UpdateWatcher:
     def _switch_to(self, new_version: NewVersion) -> None:
         # Holding the lock keeps a notice from starting while Jarvia goes away.
         with self._speaking:
-            self._speaker.say(UPDATING_LINE)
+            self._speaker.say(varied(UPDATING_LINES))
             write_news(self._news_path, new_version)
             try:
                 self._restart(new_version)

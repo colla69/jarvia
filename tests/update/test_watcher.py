@@ -17,7 +17,7 @@ from jarvia.update.watcher import (
     FAILED_CHECK_LINE,
     LONGEST_WAIT_SECONDS,
     QUIET_SECONDS_BEFORE_UPDATE,
-    UPDATING_LINE,
+    UPDATING_LINES,
     ActivityListener,
     NewVersion,
     OwnerActivity,
@@ -130,7 +130,8 @@ def test_a_new_version_while_idle_is_said_written_and_restarted_into(
 
     make_watcher(NEW_VERSION).check_once()
 
-    assert speaker.lines == [UPDATING_LINE]
+    [updating_line] = speaker.lines
+    assert updating_line in UPDATING_LINES
     assert restarts == [NEW_VERSION]
     assert clock.time == started_at
     assert news_path.read_text() == "abcdef0123\nUpdated: feat: speak louder.\n"
@@ -219,7 +220,8 @@ def test_a_failing_restart_is_logged_and_not_tried_again(
     watcher.check_once()
 
     assert "update_restart_failed" in caplog.text
-    assert speaker.lines == [UPDATING_LINE]
+    [updating_line] = speaker.lines
+    assert updating_line in UPDATING_LINES
 
 
 @pytest.mark.parametrize(
@@ -411,7 +413,8 @@ def test_the_service_switches_to_a_new_commit_and_restarts(
 
     connected_watcher.check_once()
 
-    assert speaker.lines == [UPDATING_LINE]
+    [updating_line] = speaker.lines
+    assert updating_line in UPDATING_LINES
     assert linked_version(layout.current) == new_name
     assert linked_version(layout.previous) == old_name
     assert layout.news.read_text() == f"{new_name}\nUpdated: fix: hear better; feat: hear.\n"
