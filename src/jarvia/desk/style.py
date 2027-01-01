@@ -14,6 +14,14 @@ ORB_THINKING = "#b392f0"
 ORB_SPEAKING = "#f0b429"
 ORB_FAILED = "#f85149"
 
+TRAY_IDLE = "#4a7bd0"
+TRAY_THINKING = "#d09a2a"
+TRAY_SPEAKING = "#3aa05a"
+TRAY_LISTENING = "#2a9fb0"
+TRAY_UNREAD = "#b44fc0"
+TRAY_FAILED = "#c83c3c"
+TRAY_LETTER = "#ffffff"
+
 WINDOW_STYLE_SHEET = f"""
 QWidget {{
     background-color: {BACKGROUND};
