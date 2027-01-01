@@ -70,7 +70,7 @@ def test_run_answers_in_the_window_and_closes_the_brain(config_path, tmp_path, d
 
     assert main(["run"], lambda config: brain) == 0
 
-    assert desk.windows[0].spoken == ["It is done.", "Tests pass."]
+    assert desk.windows[0].spoken == ["I am back.", "It is done.", "Tests pass."]
     assert brain.questions == ["How is the build?"]
     assert brain.is_closed
     last_utterance = json.loads((tmp_path / ".jarvia" / "last-utterance.json").read_text())
@@ -123,7 +123,7 @@ def test_run_reports_a_failing_brain_to_the_window(config_path, desk):
 
     window = desk.windows[0]
     assert window.brain_failures == 1
-    assert window.spoken == ["Something went wrong. I could not get an answer."]
+    assert window.spoken == ["I am back.", "Something went wrong. I could not get an answer."]
 
 
 def test_run_with_a_wrong_config_shows_the_error_and_fails(config_path, desk):
