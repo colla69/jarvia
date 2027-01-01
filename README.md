@@ -12,6 +12,8 @@ your scripts tell it to say, and which issues on GitHub got a label that you wat
 Nothing listens or speaks yet. [docs/architecture.md](docs/architecture.md) says what is
 being built.
 
+To see what Jarvia can do, and how to try each feature, read [docs/features/](docs/features/README.md).
+
 ## Try it
 
 You need Python 3.12 or later, git, and Claude Code 2.1.295 or later, installed and signed

@@ -60,3 +60,23 @@ again when the pause ends the utterance.
 - **The microphone cannot be opened:** the error names it. Jarvia records at 16 kHz, or else at 48 kHz.
   If a device refuses both, leave `device` empty and choose the microphone as the default one of
   the system. The sound system then converts the sound.
+
+## Try it
+
+1. Run `jarvia voice devices` and find your microphone in the list.
+2. Put its name into `device` under `[ears]`, or leave it empty for the system default.
+3. Run `jarvia voice test`. The first time, Jarvia fetches the Silero VAD model. Then it speaks
+   one sentence and listens.
+4. Say one sentence and stop. After `pause_seconds` of silence, it prints `Heard:` and your words.
+5. Run it again and only cough. It waits on, because it drops an utterance with less than 0.3
+   seconds of speech.
+6. Set `pause_seconds = 3`, run it again and make a short pause in the middle of the sentence.
+   The pause no longer ends the utterance.
+
+## What it cannot do
+
+- It does not tell a muted microphone from silence.
+- It cuts an utterance at 60 seconds.
+- It does not hear what is shorter than 0.3 seconds of speech.
+- It does not listen while Jarvia speaks, except for the stop words; see [the voice](voice.md).
+- It cannot open a device that refuses both 16 kHz and 48 kHz.

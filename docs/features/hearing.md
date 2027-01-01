@@ -62,3 +62,22 @@ On silence or noise, whisper invents text. Jarvia drops these:
   speech and the pause after it.
 
 The list is the table in `src/jarvia/voice/heard_text.py`.
+
+## Try it
+
+1. Set `model = "base"` under `[hearing]`, and run `jarvia voice test`. Jarvia says how big the
+   model is and fetches it.
+2. Say "Jarvia, what time is it?". It prints `Heard:` with the text, and how many seconds hearing
+   took.
+3. Set `language = "de"`, run it again and speak German. The text is German.
+4. Add a rare name to `hints`, and say it. It is spelled as in `hints`.
+5. Run `jarvia engine status`. It says whether a built package is kept and which one is
+   installed.
+
+## What it cannot do
+
+- The ready-made package does not start on a processor without AVX2; run `jarvia engine build`.
+- On an old processor without a graphics card, a big model needs minutes for a sentence.
+- With `language = "auto"`, a short utterance can get the wrong language.
+- It still invents text on noise that its list does not catch.
+- A model name that ends in `.en` knows only English.

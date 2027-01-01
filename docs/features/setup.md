@@ -31,3 +31,22 @@ The helper session still must not edit `config.toml` itself. It can only run the
 `set` refuses `brain.command`, `brain.extra_args` and everything in the section `[update]`, because
 these decide what code runs. `brain.extra_args` can also switch the guard off. Change them in the
 file by hand. This includes the model, which you choose with `--model` in `brain.extra_args`.
+
+## Try it
+
+1. Start Jarvia and say "call me boss from now on". Jarvia names `character.address` and `boss`,
+   and asks for a yes.
+2. Say "yes". `jarvia settings get character.address` prints `boss`.
+3. Restart Jarvia. It now says "One moment, boss."
+4. Run `jarvia settings set conversation.acknowledge_after_seconds nonsense`. It prints the
+   reason, exits with 1, and `config.toml` stays as it was.
+5. Say "change the brain command to something else". Jarvia says that only you can change that
+   setting.
+6. Run `jarvia settings list`. It prints every setting with its value.
+
+## What it cannot do
+
+- It cannot change `brain.command`, `brain.extra_args` or the section `[update]`.
+- Most changes work only after a restart; see [settings](settings.md).
+- It changes only the file in the helper folder, never one that you named with `--config`.
+- It can lose a comment inside a list when it changes that list.
