@@ -10,7 +10,7 @@ import pytest
 from fakes import FakeBrain
 from jarvia.config import Config, load_config
 from jarvia.conversation import run_conversation
-from jarvia.desk.headset import Headset
+from jarvia.desk.headset import NEW_SOUND_SETTINGS_NOTES, Headset
 from jarvia.settings.brain import BrainConfig
 from jarvia.settings.ears import EarsConfig
 from jarvia.settings.mouth import MouthConfig
@@ -536,8 +536,13 @@ def test_changed_ears_stop_the_old_listener_and_the_new_one_hears(window):
     assert headset.next_utterance() == "Are you there?"
     assert old_ears.stop_calls == 1
     assert build_parts.configs == [DEFAULT_CONFIG, new_config]
-    assert window.notes == ["I use the new sound settings."]
+    [note] = window.notes
+    assert note in NEW_SOUND_SETTINGS_NOTES
     end_listening(headset, new_ears)
+
+
+def has_new_sound_settings_note(window):
+    return any(note in NEW_SOUND_SETTINGS_NOTES for note in window.notes)
 
 
 def end_listening(headset, ears):
@@ -554,7 +559,7 @@ def test_a_changed_mouth_speaks_the_next_sentence(window):
 
     headset.say("Before.")
     headset.use_config(changed_config(DEFAULT_CONFIG, MouthConfig, speed=1.5))
-    wait_until(lambda: "I use the new sound settings." in window.notes)
+    wait_until(lambda: has_new_sound_settings_note(window))
     headset.say("After.")
 
     assert old_mouth.spoken == ["Before."]
@@ -572,7 +577,7 @@ def test_stop_cuts_off_the_old_mouth_that_still_speaks_after_a_change(window):
     old_mouth.speaking.wait(WAIT_SECONDS)
 
     headset.use_config(changed_config(DEFAULT_CONFIG, MouthConfig, speed=1.5))
-    wait_until(lambda: "I use the new sound settings." in window.notes)
+    wait_until(lambda: has_new_sound_settings_note(window))
     new_ears.hear("Stop.")
     speaking.join(WAIT_SECONDS)
 
@@ -622,10 +627,11 @@ def test_parts_that_do_not_build_give_the_note_and_a_later_change_builds_again(w
 
     assert headset.next_utterance() == "Better now?"
     assert build_parts.configs == [DEFAULT_CONFIG, broken_config, last_config]
-    assert window.notes == [
-        "The voice does not work, so I go on with text only: There is no microphone.",
-        "I use the new sound settings.",
-    ]
+    failure_note, new_settings_note = window.notes
+    assert failure_note == (
+        "The voice does not work, so I go on with text only: There is no microphone."
+    )
+    assert new_settings_note in NEW_SOUND_SETTINGS_NOTES
     end_listening(headset, last_ears)
 
 

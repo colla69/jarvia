@@ -60,11 +60,13 @@ again when the pause ends the utterance.
   that holds the microphone is not in your ear. After 10 seconds in which every sample is
   exactly 0, Jarvia says once, in the window and aloud: "Your microphone sends only silence. If
   it is a headset, check that the earbud with the microphone is in your ear and not muted."
-  When sound arrives again, it says once: "I hear your microphone again." A quiet room is not
+  When sound arrives again, it says once: "I hear your microphone again.", or another wording
+  of it. A quiet room is not
   silence, because a working microphone always sends some noise.
 - **The microphone is not there:** a headset that is off, not connected or out of reach. In
   `jarvia run` the window says once that Jarvia cannot hear you and names the microphone. Jarvia
-  then looks for it every 5 seconds. When it is there, the window says "I hear you again." You
+  then looks for it every 5 seconds. When it is there, the window says "I hear you again." or
+  another wording of it. You
   do not restart anything and you do not change a setting.
 - **The microphone disappears while Jarvia runs:** after 5 seconds without any sound data,
   Jarvia treats it as not there, as above.

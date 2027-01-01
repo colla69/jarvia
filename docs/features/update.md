@@ -26,8 +26,9 @@ copy, run `jarvia service uninstall` first and then delete `install/`.
 While the installed copy runs as the service, it builds the newest version every
 `check_every_minutes`. When one is ready, it waits until you have said or typed nothing for a
 minute and no answer is under way, but no longer than 30 minutes. Then it says "Updating myself.
-Back in a moment.", restarts, and the new version tells you what changed. After the restart it
-first says "I am back.", and the line `Updated: ...` follows it. If the new version
+Back in a moment." or another wording of it, restarts, and the new version tells you what
+changed. After the restart it first says "I am back." or another wording of it, and the line
+`Updated: ...` follows it. If the new version
 cannot be installed or fails its self-check, Jarvia tells you once and stays on the old one.
 Without a network, it stays quiet and tries again in the next round.
 
@@ -52,7 +53,8 @@ again only after a crash.
 4. Run `jarvia update now`. With no new commit on `dev`, it prints `Already up to date.`
 5. With the installed copy running as the service, wait for a new commit on `dev`. Then leave
    Jarvia alone. Within `check_every_minutes`, 15 by default, and a quiet minute, it says
-   "Updating myself. Back in a moment.", and after the restart it names the changes.
+   "Updating myself. Back in a moment." or another wording of it, and after the restart it names
+   the changes.
 6. Say "update yourself". The helper asks for a yes before it runs `jarvia update now`.
 
 ## What it cannot do

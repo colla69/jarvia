@@ -11,8 +11,11 @@ from jarvia.claude_router import RouterUnavailable
 from jarvia.cli import main
 from jarvia.commands import _conversation
 from jarvia.commands._conversation import ROUTER_UNAVAILABLE_NOTE
+from jarvia.conversation import FAILED_ANSWERS
+from jarvia.phrases import ACKNOWLEDGEMENTS
 from jarvia.router import Route
 from jarvia.session_board import CardState, set_card
+from jarvia.start_line import BACK_LINES
 from jarvia.update.watcher import OwnerActivity
 
 
@@ -53,6 +56,7 @@ def test_chat_and_run_hold_the_same_conversation(config_path, tmp_path, monkeypa
     def recording_run_conversation(listener, brain, speaker, **settings):
         settings["record_utterance"] = settings["record_utterance"] is not None
         settings["speaking"] = settings["speaking"] is not None
+        settings["acknowledgement"] = settings["acknowledgement"]()
         conversations.append(settings)
 
     monkeypatch.setattr(
@@ -64,8 +68,12 @@ def test_chat_and_run_hold_the_same_conversation(config_path, tmp_path, monkeypa
     assert main(["run"], lambda config: FakeBrain([])) == 0
 
     chat_conversation, run_conversation = conversations
+    chat_acknowledgement = chat_conversation.pop("acknowledgement")
+    run_acknowledgement = run_conversation.pop("acknowledgement")
     assert run_conversation == chat_conversation
-    assert run_conversation["acknowledgement"] == "One moment, boss."
+    boss_acknowledgements = [wording.format(address="boss") for wording in ACKNOWLEDGEMENTS]
+    assert chat_acknowledgement in boss_acknowledgements
+    assert run_acknowledgement in boss_acknowledgements
     assert desk.names_and_folders == [("Friday", tmp_path)]
 
 
@@ -75,7 +83,9 @@ def test_run_answers_in_the_window_and_closes_the_brain(config_path, tmp_path, d
 
     assert main(["run"], lambda config: brain) == 0
 
-    assert desk.windows[0].spoken == ["I am back.", "It is done.", "Tests pass."]
+    back_line, *answer = desk.windows[0].spoken
+    assert back_line in BACK_LINES
+    assert answer == ["It is done.", "Tests pass."]
     assert brain.questions == ["How is the build?"]
     assert brain.is_closed
     last_utterance = json.loads((tmp_path / ".jarvia" / "last-utterance.json").read_text())
@@ -175,7 +185,9 @@ def test_run_reports_a_failing_brain_to_the_window(config_path, desk):
 
     window = desk.windows[0]
     assert window.brain_failures == 1
-    assert window.spoken == ["I am back.", "Something went wrong. I could not get an answer."]
+    back_line, failure_line = window.spoken
+    assert back_line in BACK_LINES
+    assert failure_line in FAILED_ANSWERS
 
 
 def test_run_with_a_wrong_config_shows_the_error_and_fails(config_path, desk):
@@ -271,10 +283,11 @@ def test_with_the_voice_on_run_hears_through_the_headset(config_path, desk, monk
 
     assert headset_windows == desk.windows
     assert watched_paths == [config_path]
-    assert start_lines == ["I am back."]
+    [start_line] = start_lines
+    assert start_line in BACK_LINES
     assert "It is done." in desk.windows[0].spoken
     # The headset says the start line itself, so the window does not get it from `run`.
-    assert "I am back." not in desk.windows[0].spoken
+    assert not set(BACK_LINES) & set(desk.windows[0].spoken)
 
 
 def test_with_the_voice_off_run_says_once_that_it_is_back(config_path, desk):
@@ -282,4 +295,5 @@ def test_with_the_voice_off_run_says_once_that_it_is_back(config_path, desk):
 
     assert main(["run"], lambda config: FakeBrain([])) == 0
 
-    assert desk.windows[0].spoken.count("I am back.") == 1
+    back_lines_spoken = [line for line in desk.windows[0].spoken if line in BACK_LINES]
+    assert len(back_lines_spoken) == 1

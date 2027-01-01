@@ -4,6 +4,7 @@ import threading
 from collections.abc import Callable, Iterator
 from typing import Protocol
 
+from jarvia.phrases import varied
 from jarvia.voice.audio_source import AudioSourceError, Sound
 
 RETRY_SECONDS = 5.0
@@ -11,7 +12,11 @@ HEARING_LOST_NOTE = (
     "I cannot hear you, so type to me. I keep trying, and I hear you again "
     "when the microphone is there: {problem}"
 )
-HEARING_BACK_NOTE = "I hear you again."
+HEARING_BACK_NOTES = (
+    "I hear you again.",
+    "I can hear you again.",
+    "Your microphone is there again.",
+)
 
 
 class ClosableSource(Protocol):
@@ -56,7 +61,7 @@ class PatientSource:
                 for frame in self._source.frames():
                     if is_lost:
                         is_lost = False
-                        self._report(HEARING_BACK_NOTE)
+                        self._report(varied(HEARING_BACK_NOTES))
                     yield frame
                 # The source ended without an error: it was closed, or it has no more sound.
                 return

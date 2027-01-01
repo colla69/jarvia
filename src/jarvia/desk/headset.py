@@ -14,6 +14,7 @@ from typing import Protocol
 
 from jarvia.config import Config
 from jarvia.desk.settings_watch import SettingsWatcher
+from jarvia.phrases import varied
 from jarvia.ports import Listener, Speaker
 from jarvia.settings.ears import EarsConfig
 from jarvia.settings.hearing import HearingConfig
@@ -26,7 +27,11 @@ STOP_WORDS = frozenset({"stop", "quiet"})
 VOICE_FAILED_NOTE = "The voice does not work, so I go on with text only: {problem}"
 HEARING_FAILED_NOTE = "I cannot hear you, so type to me. I still speak: {problem}"
 SPEAKING_FAILED_NOTE = "I cannot speak, so read my answers. I still hear you: {problem}"
-NEW_SOUND_SETTINGS_NOTE = "I use the new sound settings."
+NEW_SOUND_SETTINGS_NOTES = (
+    "I use the new sound settings.",
+    "The new sound settings are on.",
+    "New sound settings, now in use.",
+)
 SETTINGS_PROBLEM_NOTE = "The settings file has a problem, so I keep the old settings: {problem}"
 # Only these sections of the settings reach a running headset. The others need a restart.
 SOUND_SECTIONS = (EarsConfig, HearingConfig, MouthConfig)
@@ -332,7 +337,7 @@ class Headset:
             self._window.report_note("")
         self._mouth = parts.mouth
         if is_a_change:
-            self._window.report_note(NEW_SOUND_SETTINGS_NOTE)
+            self._window.report_note(varied(NEW_SOUND_SETTINGS_NOTES))
         if parts.mouth is None:
             self._window.report_note(SPEAKING_FAILED_NOTE.format(problem=parts.mouth_problem))
         listener = parts.listener

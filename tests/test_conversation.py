@@ -5,9 +5,14 @@ import pytest
 
 from fakes import FakeBrain, FakeClock, FakeListener, FakeSpeaker
 from jarvia.attention import Attention
-from jarvia.conversation import run_conversation
+from jarvia.conversation import FAILED_ANSWERS, run_conversation
 
-APOLOGY = "Something went wrong. I could not get an answer."
+# Stands for any wording of the apology, which varies.
+APOLOGY = "<apology>"
+
+
+def with_apologies_named(spoken):
+    return [APOLOGY if line in FAILED_ANSWERS else line for line in spoken]
 
 
 def test_with_attention_only_addressed_utterances_reach_the_brain_without_the_name():
@@ -103,7 +108,7 @@ def test_apologises_logs_and_goes_on_when_the_brain_fails(caplog):
 
     run_conversation(FakeListener(["Tell me", "And now?"]), brain, speaker)
 
-    assert speaker.spoken == ["First one.", APOLOGY, "Back again."]
+    assert with_apologies_named(speaker.spoken) == ["First one.", APOLOGY, "Back again."]
     [record] = caplog.records
     assert record.levelno == logging.ERROR
     assert record.exc_info[1] is failure
@@ -118,7 +123,7 @@ def test_apologises_when_the_brain_fails_before_it_returns_an_iterator():
 
     run_conversation(FakeListener(["Tell me"]), BrainThatCannotStart(), speaker)
 
-    assert speaker.spoken == [APOLOGY]
+    assert with_apologies_named(speaker.spoken) == [APOLOGY]
 
 
 def test_a_broken_speaker_is_not_reported_as_a_failed_answer():
@@ -163,10 +168,42 @@ def test_a_slow_answer_is_acknowledged_once_before_its_first_sentence():
         brain,
         speaker,
         acknowledge_after=0.02,
-        acknowledgement="Hold on.",
+        acknowledgement=lambda: "Hold on.",
     )
 
     assert speaker.spoken == ["Hold on.", "It is done.", "Tests pass."]
+
+
+def test_the_acknowledgement_is_asked_for_a_wording_each_time_it_is_spoken():
+    wordings = iter(["Hold on.", "Wait."])
+
+    class BrainThatWaitsEachTime:
+        def __init__(self):
+            self.may_answer = threading.Event()
+
+        def ask(self, text):
+            assert self.may_answer.wait(5)
+            self.may_answer.clear()
+            yield "Done."
+
+    class SpeakerThatReleasesOnAcknowledgement(FakeSpeaker):
+        def say(self, text):
+            super().say(text)
+            if text != "Done.":
+                brain.may_answer.set()
+
+    brain = BrainThatWaitsEachTime()
+    speaker = SpeakerThatReleasesOnAcknowledgement()
+
+    run_conversation(
+        FakeListener(["First", "Second"]),
+        brain,
+        speaker,
+        acknowledge_after=0.02,
+        acknowledgement=lambda: next(wordings),
+    )
+
+    assert speaker.spoken == ["Hold on.", "Done.", "Wait.", "Done."]
 
 
 def test_the_acknowledgement_has_a_default_text():
@@ -208,7 +245,7 @@ def test_apologises_when_the_brain_fails_after_the_acknowledgement(caplog):
 
     run_conversation(FakeListener(["Tell me"]), brain, speaker, acknowledge_after=0.02)
 
-    assert speaker.spoken == ["One moment.", APOLOGY]
+    assert with_apologies_named(speaker.spoken) == ["One moment.", APOLOGY]
     [record] = caplog.records
     assert record.exc_info[1] is failure
 
@@ -287,7 +324,7 @@ def test_the_lock_is_held_from_the_acknowledgement_to_the_failure_message():
         speaking=speaking,
     )
 
-    assert speaker.spoken == ["One moment.", APOLOGY]
+    assert with_apologies_named(speaker.spoken) == ["One moment.", APOLOGY]
     assert speaker.lock_was_held == [True, True]
     assert held_before_the_failure == [True]
     assert not speaking.locked()
@@ -385,7 +422,7 @@ def test_the_conversation_goes_on_after_a_failed_opening():
 
     run_conversation(FakeListener(["Hi"]), brain, speaker, opening="Look around.")
 
-    assert speaker.spoken == [APOLOGY, "Hello."]
+    assert with_apologies_named(speaker.spoken) == [APOLOGY, "Hello."]
 
 
 class FakeReflex:

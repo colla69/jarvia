@@ -23,11 +23,12 @@ from jarvia.config import Config
 from jarvia.connection import Connection
 from jarvia.helper import helper_folder
 from jarvia.notices import INBOX_FOLDER_NAME
+from jarvia.phrases import varied
 from jarvia.ports import Listener, Speaker
 from jarvia.settings.character import CharacterConfig
 from jarvia.settings.update import UpdateConfig
 from jarvia.settings.voice import VoiceConfig
-from jarvia.start_line import BACK_LINE
+from jarvia.start_line import BACK_LINES
 from jarvia.update.layout import installed_layout, running_version
 from jarvia.update.switch import mark_healthy, report_rollback
 from jarvia.update.watcher import ActivityListener, OwnerActivity, SystemClock, report_news
@@ -105,12 +106,12 @@ def ears_and_mouth_of(config: Config, config_path: Path, window: DeskWindow) -> 
     The voice follows changes of `config_path` while it runs.
     """
     if not config.section(VoiceConfig).enabled:
-        window.say(BACK_LINE)
+        window.say(varied(BACK_LINES))
         return window
     # Not at the top of the file: without the voice, no sound library may load.
     from jarvia.desk.headset import start_headset
 
-    return start_headset(config, config_path, window, start_line=BACK_LINE)
+    return start_headset(config, config_path, window, start_line=varied(BACK_LINES))
 
 
 def _report_healthy_start() -> None:

@@ -6,7 +6,8 @@ talk to it.
 
 ## After every start
 
-Each time `jarvia run` starts, for whatever reason, Jarvia says one line: `I am back.` It stands
+Each time `jarvia run` starts, for whatever reason, Jarvia says one line: `I am back.`, or
+another wording such as `Back again.`, picked at random. It stands
 in the window as Jarvia's line. With the voice on, Jarvia speaks it as soon as the mouth is
 ready. With the voice off, or when the mouth cannot speak, the line is only shown. New sound
 settings while Jarvia runs do not bring the line again.
@@ -125,7 +126,7 @@ users on one machine each have their own Jarvia.
 13. Choose `Quit` in the menu of the icon. The icon goes away, and `jarvia show` now prints
     `Jarvia is not running. Start it with: jarvia run`.
 14. With the voice on, restart the service, or wait for an update, and listen. Jarvia says
-    `I am back.` once, and the line stands in the window.
+    `I am back.` or another wording of it once, and the line stands in the window.
 
 ## What it cannot do
 
