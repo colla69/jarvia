@@ -142,8 +142,6 @@ class ConversationWindow(QWidget):
         self._last_answer_label = _centred_label("lastAnswer", Qt.TextFormat.PlainText)
         self._view = ChatView()
         self._view.setVisible(False)
-        self._note_label = _plain_label("note")
-        self._note_label.setVisible(False)
         self._waiting_lines = waiting_lines
         # A session name could look like HTML, and must show as it is.
         self._waiting_label = _plain_label("waiting")
@@ -191,7 +189,6 @@ class ConversationWindow(QWidget):
         layout.addWidget(self._owner_words_label)
         layout.addWidget(self._last_answer_label)
         layout.addWidget(self._view, stretch=2)
-        layout.addWidget(self._note_label)
         layout.addWidget(self._waiting_label)
         input_row = QHBoxLayout()
         input_row.addWidget(self._whole_talk_button)
@@ -251,6 +248,11 @@ class ConversationWindow(QWidget):
     @property
     def shown_last_answer(self) -> str:
         return self._last_answer_label.text()
+
+    @property
+    def shown_note(self) -> str:
+        """The note at the foot of the session list."""
+        return self._cards_column.shown_note
 
     @property
     def shows_whole_talk(self) -> bool:
@@ -575,8 +577,7 @@ class ConversationWindow(QWidget):
             _coloured_words(self._sure_owner_words, self._guessed_owner_words)
         )
         self._last_answer_label.setText(self._last_answer)
-        self._note_label.setText(self._note)
-        self._note_label.setVisible(bool(self._note))
+        self._cards_column.show_note(self._note)
         self._refresh_transcript()
         state = self._status.state
         self._orb.show_state(state)
@@ -590,8 +591,6 @@ class ConversationWindow(QWidget):
             lines.append(ChatLine(ChatSide.OWNER, "", "", f"{self._heard_so_far} …"))
         if self._status.state == DeskState.THINKING:
             lines.append(ChatLine(ChatSide.NOTE, "", "", self._thinking_text()))
-        if self._note:
-            lines.append(ChatLine(ChatSide.NOTE, "", "", self._note))
         self._view.show_lines(lines)
 
     def _text_of_what_comes_after_the_talk(self) -> list[str]:
@@ -600,8 +599,6 @@ class ConversationWindow(QWidget):
             lines += ["", f"{OWNER_NAME}: {self._heard_so_far} …"]
         if self._status.state == DeskState.THINKING:
             lines += ["", self._thinking_text()]
-        if self._note:
-            lines += ["", self._note]
         return lines
 
     def _thinking_text(self) -> str:
