@@ -45,3 +45,12 @@ def test_an_empty_name_or_address_is_refused(empty_text):
         character_prompt(name=empty_text)
     with pytest.raises(ValueError, match="address"):
         character_prompt(address=empty_text)
+
+
+def test_the_prompt_asks_for_links():
+    prompt = character_prompt()
+
+    assert "No markdown, no lists and no code, except for links." in prompt
+    assert "no links" not in prompt
+    assert "write the name as a Markdown link" in prompt
+    assert "Never say an address, and never guess one." in prompt

@@ -64,6 +64,7 @@ class _Item:
     number: int
     title: str
     labels: frozenset[str]
+    url: str
 
     @property
     def identity(self) -> tuple[str, str, int]:
@@ -73,7 +74,7 @@ class _Item:
         repository_name = self.repository.split("/")[-1]
         title = on_one_line(self.title)[:LONGEST_TITLE]
         news = "needs you" if label == NEEDS_INPUT_LABEL else f"is now {label}"
-        return f"{repository_name}: {self.kind} {self.number}, {title}, {news}."
+        return f"{repository_name}: [{self.kind} {self.number}]({self.url}), {title}, {news}."
 
 
 class GitHubWatch:
@@ -149,7 +150,9 @@ class GitHubWatch:
                 output = self._run_gh(_list_arguments(gh_command, repository, state))
                 for entry in json.loads(output):
                     labels = frozenset(label["name"].casefold() for label in entry["labels"])
-                    yield _Item(repository, kind, entry["number"], entry["title"], labels)
+                    yield _Item(
+                        repository, kind, entry["number"], entry["title"], labels, entry["url"]
+                    )
 
     def _report_failure(self, error: Exception) -> None:
         if self._is_failing:
@@ -181,7 +184,7 @@ def _list_arguments(gh_command: str, repository: str, state: str) -> list[str]:
         "--limit",
         str(_ITEMS_PER_LIST),
         "--json",
-        "number,title,labels",
+        "number,title,labels,url",
     ]
 
 

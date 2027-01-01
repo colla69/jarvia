@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 from jarvia.connection import Connection, answer_line, is_for_the_connection
 from jarvia.desk import style
 from jarvia.desk.button_icons import BUTTON_ICON_SIZE, ButtonIcon, button_icon
-from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView
+from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView, let_links_open, linked_text
 from jarvia.desk.happened_feed import HappenedFeed
 from jarvia.desk.heard_words import sure_and_guessed
 from jarvia.desk.orb import OrbWidget
@@ -139,7 +139,9 @@ class ConversationWindow(QWidget):
         self._orb = OrbWidget()
         self._state_word = _centred_label("stateWord", Qt.TextFormat.PlainText)
         self._owner_words_label = _centred_label("ownerWords", Qt.TextFormat.RichText)
-        self._last_answer_label = _centred_label("lastAnswer", Qt.TextFormat.PlainText)
+        self._last_answer_label = _centred_label("lastAnswer", Qt.TextFormat.RichText)
+        let_links_open(self._last_answer_label)
+        self._shown_last_answer = ""
         self._view = ChatView()
         self._view.setVisible(False)
         self._waiting_lines = waiting_lines
@@ -247,7 +249,7 @@ class ConversationWindow(QWidget):
 
     @property
     def shown_last_answer(self) -> str:
-        return self._last_answer_label.text()
+        return self._shown_last_answer
 
     @property
     def shown_note(self) -> str:
@@ -576,7 +578,8 @@ class ConversationWindow(QWidget):
         self._owner_words_label.setText(
             _coloured_words(self._sure_owner_words, self._guessed_owner_words)
         )
-        self._last_answer_label.setText(self._last_answer)
+        self._shown_last_answer = self._last_answer
+        self._last_answer_label.setText(linked_text(self._last_answer))
         self._cards_column.show_note(self._note)
         self._refresh_transcript()
         state = self._status.state

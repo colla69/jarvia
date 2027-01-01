@@ -12,6 +12,10 @@ from jarvia.voice.speakable_text import speakable_text
         ("See www.example.org for more.", "See a link for more."),
         ("Go to https://example.org. Then wait.", "Go to a link. Then wait."),
         ("(see https://example.org/a)", "(see a link)"),
+        (
+            "engine: [issue 42](https://github.com/ada/engine/issues/42), Add gears, is now on-dev.",
+            "engine: issue 42, Add gears, is now on-dev.",
+        ),
         ("I saved /tmp/notes/plan.txt for you.", "I saved plan.txt for you."),
         ("Open ~/notes.txt please.", "Open notes.txt please."),
         ("Open ./build/ first.", "Open build first."),

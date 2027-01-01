@@ -5,6 +5,7 @@ QtWidgets = pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 
 from PySide6.QtCore import Qt  # noqa: E402
 
+from jarvia.desk import chat_view  # noqa: E402
 from jarvia.desk.chat_view import MOST_CHAT_LINES, ChatLine, ChatSide, ChatView  # noqa: E402
 
 
@@ -137,3 +138,42 @@ def test_a_bubble_is_at_most_80_percent_as_wide_as_the_view(view):
     other_bubble = bubble(view, "chatOtherBubble")
     assert other_bubble.width() <= view.viewport().width() * 0.8
     assert other_bubble.width() > view.viewport().width() * 0.5
+
+
+def test_a_line_of_jarvia_shows_a_link(view):
+    line = other_line("See [issue 42](https://example.org/42).")
+    view.show_lines([line])
+
+    other_bubble = bubble(view, "chatOtherBubble")
+    assert other_bubble.textFormat() == Qt.TextFormat.RichText
+    assert '<a href="https://example.org/42"' in other_bubble.text()
+    assert other_bubble.textInteractionFlags() & Qt.TextInteractionFlag.LinksAccessibleByMouse
+    assert other_bubble.textInteractionFlags() & Qt.TextInteractionFlag.TextSelectableByMouse
+    assert view.shown_lines == [line]
+
+
+def test_a_line_of_the_owner_stays_plain_text(view):
+    view.show_lines([owner_line("See [issue 42](https://example.org/42).")])
+
+    owner_bubble = bubble(view, "chatOwnerBubble")
+    assert owner_bubble.textFormat() == Qt.TextFormat.PlainText
+    assert owner_bubble.text() == "See [issue 42](https://example.org/42)."
+
+
+def test_a_click_on_a_link_opens_the_browser(view, monkeypatch):
+    opened = []
+
+    class FakeDesktopServices:
+        @staticmethod
+        def openUrl(address):
+            opened.append(address.toString())
+
+    monkeypatch.setattr(chat_view, "QDesktopServices", FakeDesktopServices)
+    view.show_lines([other_line("See [issue 42](https://example.org/42).")])
+    other_bubble = bubble(view, "chatOtherBubble")
+
+    other_bubble.linkHovered.emit("https://example.org/42")
+    other_bubble.linkActivated.emit("https://example.org/42")
+
+    assert opened == ["https://example.org/42"]
+    assert other_bubble.toolTip() == "https://example.org/42"

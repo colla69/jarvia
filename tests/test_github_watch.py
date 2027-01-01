@@ -9,6 +9,9 @@ from jarvia.github_watch import GhError, GitHubWatch, run_gh
 
 EVERY_SECONDS = 60
 CANNOT_REACH = "I cannot reach GitHub."
+ENGINE_ISSUE_1 = "[issue 1](https://github.com/ada/engine/issues/1)"
+ENGINE_PULL_REQUEST_2 = "[pull request 2](https://github.com/ada/engine/pull/2)"
+LOOM_PULL_REQUEST_2 = "[pull request 2](https://github.com/ada/loom/pull/2)"
 
 
 class FakeGitHub:
@@ -26,9 +29,15 @@ class FakeGitHub:
             raise self.problem
         repository = arguments[arguments.index("--repo") + 1]
         items = {"issue": self.issues, "pr": self.pull_requests}[arguments[0]]
+        url_part = {"issue": "issues", "pr": "pull"}[arguments[0]]
         return json.dumps(
             [
-                {"number": number, "title": title, "labels": [{"name": name} for name in labels]}
+                {
+                    "number": number,
+                    "title": title,
+                    "labels": [{"name": name} for name in labels],
+                    "url": f"https://github.com/{repository}/{url_part}/{number}",
+                }
                 for number, (title, labels) in items.get(repository, {}).items()
             ]
         )
@@ -79,8 +88,18 @@ def test_a_new_label_gives_one_notice(github, next_round):
 
     github.issues["ada/engine"] = {1: ("Add gears", ["bug", "on-dev"])}
 
-    assert next_round() == ["engine: issue 1, Add gears, is now on-dev."]
+    assert next_round() == [f"engine: {ENGINE_ISSUE_1}, Add gears, is now on-dev."]
     assert next_round() == []
+
+
+def test_a_notice_links_to_the_issue(github, next_round):
+    next_round()
+
+    github.issues["ada/engine"] = {42: ("Add gears", ["on-dev"])}
+
+    assert next_round() == [
+        "engine: [issue 42](https://github.com/ada/engine/issues/42), Add gears, is now on-dev."
+    ]
 
 
 def test_a_pull_request_is_called_one(github, next_round):
@@ -88,7 +107,7 @@ def test_a_pull_request_is_called_one(github, next_round):
 
     github.pull_requests["ada/loom"] = {2: ("Weave", ["on-dev"])}
 
-    assert next_round() == ["loom: pull request 2, Weave, is now on-dev."]
+    assert next_round() == [f"loom: {LOOM_PULL_REQUEST_2}, Weave, is now on-dev."]
 
 
 def test_needs_input_asks_for_the_owner(github, next_round):
@@ -98,8 +117,8 @@ def test_needs_input_asks_for_the_owner(github, next_round):
     github.pull_requests["ada/engine"] = {2: ("Weave", ["needs-input"])}
 
     assert next_round() == [
-        "engine: issue 1, Add gears, needs you.",
-        "engine: pull request 2, Weave, needs you.",
+        f"engine: {ENGINE_ISSUE_1}, Add gears, needs you.",
+        f"engine: {ENGINE_PULL_REQUEST_2}, Weave, needs you.",
     ]
 
 
@@ -109,8 +128,8 @@ def test_upper_and_lower_case_in_a_label_make_no_difference(github, next_round):
     github.issues["ada/engine"] = {1: ("Add gears", ["Needs-Input", "On-Dev"])}
 
     assert next_round() == [
-        "engine: issue 1, Add gears, is now on-dev.",
-        "engine: issue 1, Add gears, needs you.",
+        f"engine: {ENGINE_ISSUE_1}, Add gears, is now on-dev.",
+        f"engine: {ENGINE_ISSUE_1}, Add gears, needs you.",
     ]
 
 
@@ -123,7 +142,7 @@ def test_settings_that_are_listed_twice_give_one_notice(github, clock):
     clock.now = 60
     watch.look_if_due()
 
-    assert watch.next_notice(0) == "engine: issue 1, Add gears, is now done."
+    assert watch.next_notice(0) == f"engine: {ENGINE_ISSUE_1}, Add gears, is now done."
     assert watch.next_notice(0) is None
 
 
@@ -143,7 +162,7 @@ def test_a_label_that_comes_back_gives_a_notice_again(github, next_round):
 
     github.issues["ada/engine"] = {1: ("Add gears", ["on-dev"])}
 
-    assert next_round() == ["engine: issue 1, Add gears, is now on-dev."]
+    assert next_round() == [f"engine: {ENGINE_ISSUE_1}, Add gears, is now on-dev."]
 
 
 def test_a_long_title_is_cut_and_put_on_one_line(github, next_round):
@@ -151,7 +170,7 @@ def test_a_long_title_is_cut_and_put_on_one_line(github, next_round):
 
     github.issues["ada/engine"] = {1: ("a\nb" + "x" * 100, ["on-dev"])}
 
-    assert next_round() == [f"engine: issue 1, a b{'x' * 77}, is now on-dev."]
+    assert next_round() == [f"engine: {ENGINE_ISSUE_1}, a b{'x' * 77}, is now on-dev."]
 
 
 def test_it_asks_for_all_issues_and_the_open_pull_requests(github, next_round):
@@ -163,7 +182,7 @@ def test_it_asks_for_all_issues_and_the_open_pull_requests(github, next_round):
     assert pull_request_call[:4] == ["pr", "list", "--repo", "ada/engine"]
     assert pull_request_call[pull_request_call.index("--state") + 1] == "open"
     for call in [issue_call, pull_request_call]:
-        assert call[call.index("--json") + 1] == "number,title,labels"
+        assert call[call.index("--json") + 1] == "number,title,labels,url"
         # Without a limit, `gh` leaves out all but the newest 30.
         assert "--limit" in call
 
@@ -193,7 +212,7 @@ def test_a_failing_gh_gives_one_notice_until_it_works_again(github, next_round, 
 
     github.problem = None
     github.issues["ada/engine"] = {1: ("Add gears", ["on-dev"])}
-    assert next_round() == ["engine: issue 1, Add gears, is now on-dev."]
+    assert next_round() == [f"engine: {ENGINE_ISSUE_1}, Add gears, is now on-dev."]
 
     github.problem = problem
     assert next_round() == [CANNOT_REACH]

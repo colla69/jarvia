@@ -43,7 +43,7 @@ every_seconds = 60            # 30 or more
 ```
 
 A notice sounds like `engine: issue 12, Fix the login, is now on-dev.` For `needs-input`, it
-ends with `needs you`. Jarvia asks through the `gh` command, so install it and sign in with
+ends with `needs you`. In the window, `issue 12` is a link to the issue on GitHub. Jarvia asks through the `gh` command, so install it and sign in with
 `gh auth login` first. Jarvia never reads your login. It looks at the open pull requests and at
 the newest 1000 issues of each repository.
 

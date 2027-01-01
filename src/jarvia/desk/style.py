@@ -7,6 +7,8 @@ GUESSED_WORDS = "#5d6773"
 LAST_ANSWER = "#8b949e"
 FIELD_BACKGROUND = "#161b22"
 BORDER = "#30363d"
+# The light blue of a link. It reads well on both bubbles and on the background.
+LINK = "#79c0ff"
 
 ORB_RESTING = "#2bb8c9"
 ORB_LISTENING = "#7ef0e0"
