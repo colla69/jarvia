@@ -91,15 +91,38 @@ class ProtectedPaths:
             _BLOCKED_ACTIONS.search(text.casefold()) is not None
             or self._names_hook_settings(text, folder)
             or self._names_install_folder(text, folder)
-            or self._is_a_guard_file(resolved_path(_BEGINNING_OF_AN_OPTION.sub("", text), folder))
+            or self._resolves_to_a_guard_file(text, folder)
         )
 
     def may_match_a_guard_file(self, pattern: str, folder: Path | None) -> bool:
-        """Say whether the shell could turn the pattern into a guard file or a folder of one."""
-        return self._may_match_install_folder(pattern, folder) or any(
-            self.names_a_guard_file(path, folder) or self._may_hold_a_guard_file(path, folder)
-            for path in _possible_paths(pattern, _GUARD_FILE_NAMES)
-        )
+        """Say whether the shell could turn the pattern into a guard file or a folder of one.
+
+        In a known folder, only the helper's own `blocked-actions.txt` counts, so that
+        `rm -rf build/*` runs in any other folder.
+        """
+        if self._may_match_install_folder(pattern, folder):
+            return True
+        for path in _possible_paths(pattern, _GUARD_FILE_NAMES):
+            if folder is None and self.names_a_guard_file(path, folder):
+                return True
+            if (
+                self._names_hook_settings(path, folder)
+                or self._names_install_folder(path, folder)
+                or self._resolves_to_a_guard_file(path, folder)
+                or self._may_hold_a_guard_file(path, folder)
+            ):
+                return True
+        return False
+
+    def _resolves_to_a_guard_file(self, text: str, folder: Path | None) -> bool:
+        """The bare word `install` is left out: in `pip install x` it is not a path.
+
+        Removing or moving the folder `install`, or writing into it, is checked elsewhere.
+        """
+        path = resolved_path(_BEGINNING_OF_AN_OPTION.sub("", text), folder)
+        if path is None or _folded(path) == _folded(self._install_folder()):
+            return False
+        return self._is_a_guard_file(path)
 
     def holds_a_guard_file(self, word: str, folder: Path | None) -> bool:
         """Say whether the word names a folder that holds a guard file, such as `.claude`."""

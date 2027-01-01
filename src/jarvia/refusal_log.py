@@ -24,9 +24,7 @@ def create_state_folder(helper_folder: Path) -> Path:
     return folder
 
 
-def add_refusal(
-    helper_folder: Path, rule: str, action_text: str, clock: Clock = time.time
-) -> None:
+def add_refusal(helper_folder: Path, rule: str, action_text: str, clock: Clock = time.time) -> None:
     """Add one line with the time, the rule and the action to `.jarvia/refused.log`."""
     moment = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(clock()))
     one_line = " ".join(action_text.split())[:LONGEST_LOGGED_ACTION]

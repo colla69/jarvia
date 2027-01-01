@@ -75,6 +75,9 @@ def judge_tool(paths, helper_folder):
         "echo 'checked the install/update steps' >> logbook.md",
         "make install",
         "npm install",
+        "pip install made-up",
+        "mv *.txt done/",
+        "cp src/* dest/",
         "mkdir installed",
         "echo x > reinstall/x",
         "ls ~/.claude/projects",
@@ -451,7 +454,8 @@ def test_a_refusal_names_its_rule(command, reason, paths, helper_folder):
 
     assert not decision.is_allowed
     assert decision.reason in (reason, reason + no_other_way)
-    assert decision.reason.endswith(no_other_way) == ("again." not in reason)
+    offers_another_wording = reason.endswith(("again.", "then run it."))
+    assert decision.reason.endswith(no_other_way) == (not offers_another_wording)
 
 
 def test_every_rule_has_a_reason():
