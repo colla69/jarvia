@@ -102,6 +102,10 @@ class FakeEars:
         """Shows `partial` first, runs `between`, then hears `whole` as the utterance."""
         self._items.put(SimpleNamespace(partial=partial, whole=whole, between=between))
 
+    def run_between_utterances(self, action):
+        """Runs `action` in the thread of the listener, after the utterances handed in before."""
+        self._items.put(action)
+
     def fail(self, error):
         self._items.put(error)
 
@@ -114,6 +118,9 @@ class FakeEars:
 
     def next_utterance(self):
         item = self._items.get(timeout=WAIT_SECONDS)
+        while callable(item):
+            item()
+            item = self._items.get(timeout=WAIT_SECONDS)
         if isinstance(item, Exception):
             raise item
         if isinstance(item, SimpleNamespace):
@@ -933,8 +940,32 @@ def test_unmuted_listening_passes_on_the_next_heard_line(window, ears):
     headset.mute_listening()
 
     ears.hear("Dropped.")
-    # Runs in the thread of the listener, after the line before was dropped.
-    ears.hear_in_parts("Heard", "Heard.", between=headset.unmute_listening)
+    ears.run_between_utterances(headset.unmute_listening)
+    ears.hear("Heard.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert window.heard == ["Heard."]
+
+
+def test_a_line_begun_while_listening_was_muted_is_dropped_after_the_unmute(window, ears):
+    headset = started_headset(window, ears, FakeMouth())
+    headset.mute_listening()
+
+    ears.hear_in_parts("A talk", "A talk with somebody else.", between=headset.unmute_listening)
+    ears.hear("Heard.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert window.heard == ["Heard."]
+
+
+def test_a_line_muted_while_it_is_spoken_is_dropped(window, ears):
+    headset = started_headset(window, ears, FakeMouth())
+
+    ears.hear_in_parts("A talk", "A talk with somebody else.", between=headset.mute_listening)
+    ears.run_between_utterances(headset.unmute_listening)
+    ears.hear("Heard.")
     ears.end()
     headset.join(WAIT_SECONDS)
 

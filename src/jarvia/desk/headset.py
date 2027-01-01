@@ -240,6 +240,8 @@ class Headset:
         # Set by the owner's mute buttons, from the Qt main thread.
         self._voice_is_muted = False
         self._listening_is_muted = False
+        # True when listening was muted at any time during the utterance that is heard now.
+        self._utterance_is_muted = False
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
@@ -283,6 +285,7 @@ class Headset:
     def mute_listening(self) -> None:
         """Drop all that the microphone hears until `unmute_listening`. Any thread."""
         self._listening_is_muted = True
+        self._utterance_is_muted = True
         self._window.report_heard_so_far("")
         self._window.report_listening_ended()
 
@@ -436,14 +439,15 @@ class Headset:
 
     def _utterance_started(self) -> None:
         self._utterance_started_at = self._clock()
-        if not self._listening_is_muted:
+        self._utterance_is_muted = self._listening_is_muted
+        if not self._utterance_is_muted:
             self._window.report_listening_started()
 
     def _utterance_ended(self) -> None:
         self._window.report_listening_ended()
 
     def _heard_so_far(self, text: str) -> None:
-        if not self._listening_is_muted and not self._spoke_during_the_utterance():
+        if not self._utterance_is_muted and not self._spoke_during_the_utterance():
             self._window.report_heard_so_far(text)
 
     def _sound_level(self, level: float) -> None:
@@ -451,7 +455,8 @@ class Headset:
             self._window.report_sound_level(level)
 
     def _pass_on(self, text: str) -> None:
-        if self._listening_is_muted:
+        # A line begun while muted may hold words of a talk with somebody else.
+        if self._utterance_is_muted:
             return
         if not self._spoke_during_the_utterance():
             self._window.hear(text)
