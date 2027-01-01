@@ -21,7 +21,7 @@ CARD_IDLE = "#6e7681"
 # The grey of a line with no data, such as `No sessions yet.`
 EMPTY_LINE = CARD_IDLE
 
-TRAY_IDLE ="#4a7bd0"
+TRAY_IDLE = "#4a7bd0"
 TRAY_THINKING = "#d09a2a"
 TRAY_SPEAKING = "#3aa05a"
 TRAY_LISTENING = "#2a9fb0"

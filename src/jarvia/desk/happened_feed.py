@@ -1,6 +1,6 @@
 """The right column of the window: the question of a session, and the last notices."""
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from jarvia.desk.session_cards import plain_label, remove_all_widgets
@@ -95,5 +95,7 @@ class HappenedFeed(QWidget):
 
 
 def _at_most_two_lines(label: QLabel) -> QLabel:
+    # At the top, so the height cuts off the lines after the second, not half of the first.
+    label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
     label.setMaximumHeight(label.fontMetrics().lineSpacing() * LINES_PER_NOTICE)
     return label

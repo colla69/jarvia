@@ -437,25 +437,37 @@ def test_the_orb_moves_only_while_visible_and_in_a_moving_state(window):
     assert not orb.is_moving
 
 
-def window_with_columns(board_cards):
-    return ConversationWindow(
-        "Friday", session_cards=lambda: list(board_cards), past_notices=lambda: []
-    )
+@pytest.fixture
+def window_with_columns(application):
+    """Make a window whose columns show these board cards and no notices."""
+    created = []
+
+    def create(session_cards):
+        new_window = ConversationWindow(
+            "Friday", session_cards=session_cards, past_notices=lambda: []
+        )
+        created.append(new_window)
+        return new_window
+
+    yield create
+    for old_window in created:
+        old_window.hide()
+        old_window.end_conversation()
+        old_window.deleteLater()
 
 
-def test_a_click_on_yes_answers_the_session_in_the_conversation(application):
+def test_a_click_on_yes_answers_the_session_in_the_conversation(window_with_columns):
     board_cards = [
         Card("beta", CardState.WORKING, "", time.time()),
         Card("alpha", CardState.ASKS, "Delete the old copies?", time.time()),
     ]
-    window = window_with_columns(board_cards)
+    window = window_with_columns(lambda: board_cards)
     window.show()
 
     yes_button = window.happened_column.answer_button("yes")
     QTest.mouseClick(yes_button, Qt.MouseButton.LeftButton)
 
     assert window.next_utterance() == "Answer for alpha: yes"
-    window.deleteLater()
 
 
 def test_without_providers_the_columns_are_hidden(window):
@@ -464,28 +476,26 @@ def test_without_providers_the_columns_are_hidden(window):
     assert not window.shows_columns
 
 
-def test_with_providers_the_columns_show(application):
-    window = window_with_columns([])
+def test_with_providers_the_columns_show(window_with_columns):
+    window = window_with_columns(lambda: [])
     window.show()
 
     assert window.shows_columns
     assert window.session_cards_column.shows_empty_line
-    window.deleteLater()
 
 
-def test_a_narrow_window_hides_the_columns(application):
-    window = window_with_columns([])
+def test_a_narrow_window_hides_the_columns(window_with_columns):
+    window = window_with_columns(lambda: [])
     window.show()
 
     window.resize(700, 640)
 
     wait_until(lambda: not window.shows_columns)
-    window.deleteLater()
 
 
-def test_the_columns_read_the_board_again_while_the_window_is_visible(application):
+def test_the_columns_read_the_board_again_while_the_window_is_visible(window_with_columns):
     board_cards = []
-    window = window_with_columns(board_cards)
+    window = window_with_columns(lambda: list(board_cards))
     window.show()
 
     board_cards.append(Card("alpha", CardState.IDLE, "", time.time()))
@@ -496,14 +506,16 @@ def test_the_columns_read_the_board_again_while_the_window_is_visible(applicatio
         assert time.monotonic() < deadline, "the window did not read the board again"
         QtWidgets.QApplication.processEvents()
         time.sleep(0.05)
-    window.deleteLater()
 
 
-def test_a_hidden_window_does_not_read_the_board(application):
+def test_a_hidden_window_does_not_read_the_board(window_with_columns):
     reads = []
-    window = ConversationWindow(
-        "Friday", session_cards=lambda: reads.append(1) or [], past_notices=lambda: []
-    )
+
+    def read_board():
+        reads.append("read")
+        return []
+
+    window = window_with_columns(read_board)
     window.show()
     window.hide()
     reads.clear()
@@ -514,4 +526,3 @@ def test_a_hidden_window_does_not_read_the_board(application):
         time.sleep(0.05)
 
     assert reads == []
-    window.deleteLater()

@@ -27,9 +27,9 @@ from jarvia.conversation import run_conversation
 from jarvia.github_watch import GitHubWatch
 from jarvia.guard import settings_with_guard
 from jarvia.helper import HelperError, helper_folder, needs_survey
+from jarvia.notice_history import PastNotice, recent_notices
 from jarvia.notices import INBOX_FOLDER_NAME, NOTICE_LOG_NAME, NoticeInbox, SeveralSources
 from jarvia.ports import Brain, Listener, NoticeSource, Speaker
-from jarvia.notice_history import PastNotice, recent_notices
 from jarvia.session_board import BOARD_FOLDER_NAME, Card, cards, clear_board
 from jarvia.settings._example import example_config
 from jarvia.settings.brain import BrainConfig

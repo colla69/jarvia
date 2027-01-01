@@ -23,12 +23,18 @@ def test_each_state_has_its_line(state, expected):
 
 
 def test_a_working_session_shows_its_whole_minutes():
-    assert small_line(card_in(CardState.WORKING, seconds_ago=4 * 60 + 59), NOW) == "working, 4 min"
+    working = card_in(CardState.WORKING, seconds_ago=4 * 60 + 59)
+
+    assert small_line(working, NOW) == "working, 4 min"
 
 
 def test_a_working_session_below_one_minute_says_less_than_one():
-    assert small_line(card_in(CardState.WORKING, seconds_ago=59), NOW) == "working, less than 1 min"
+    working = card_in(CardState.WORKING, seconds_ago=59)
+
+    assert small_line(working, NOW) == "working, less than 1 min"
 
 
 def test_a_change_in_the_future_counts_as_now():
-    assert small_line(card_in(CardState.WORKING, seconds_ago=-30), NOW) == "working, less than 1 min"
+    working = card_in(CardState.WORKING, seconds_ago=-30)
+
+    assert small_line(working, NOW) == "working, less than 1 min"
