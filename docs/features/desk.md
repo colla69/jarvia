@@ -210,7 +210,7 @@ tray icon and no window.
     `I am back.` or another wording of it once, and the line stands in the window.
 21. In a terminal, run `jarvia chat` and type "what's up?". The answer follows your line. Press
     Ctrl+D to stop.
-21. With the voice on, switch the headset off and ask something in the window. The line
+22. With the voice on, switch the headset off and ask something in the window. The line
     `I cannot speak, so read my answers. …` stands at the foot of `SESSIONS` on the left,
     wrapped to the column, and not above the input line. Press `Whole talk`: the note is not in
     the talk. Switch the headset on again and ask something: the foot says that the voice is
