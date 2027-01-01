@@ -35,16 +35,20 @@ session can try, so that the owner tries only what needs a person.
 
 1. Run `git status --short`. If it prints a change, stop and tell the owner: a trial must not run
    on changed files.
-2. Run `git fetch origin`, then `git switch --detach origin/dev`.
-3. Run `scripts/setup.sh`.
+2. Run `git branch --show-current` and note the branch that it prints. If it prints nothing, the
+   checkout is on no branch: run `git rev-parse HEAD` and note the commit instead. Section 7
+   switches back to what you noted.
+3. Run `git fetch origin`, then `git switch --detach origin/dev`.
+4. Run `scripts/setup.sh`.
 
 ## 3. Make the trial folder
 
-1. Choose a new, empty folder outside the repository, in the scratchpad of the session if it has
-   one. This is the trial folder.
+1. Choose a path for the trial folder that does not exist yet, outside the repository, in the
+   scratchpad of the session if it has one. Do not create the folder: Jarvia creates it in
+   step 3, and Jarvia writes nothing into a folder that exists already.
 2. Start every `jarvia` command as `JARVIA_HOME=<trial folder> .venv/bin/jarvia ...`.
 3. Run `JARVIA_HOME=<trial folder> .venv/bin/jarvia chat </dev/null` once. It prints
-   "Created the helper folder" and ends.
+   "Created the helper folder" and ends. If it does not print that, stop and tell the owner.
 4. In `CLAUDE.md` of the trial folder, replace the line `Not surveyed yet.` with
    `A trial folder for one test. No survey is needed.` Without this, Jarvia looks around the
    machine and asks its first-start questions at every start, and your lines get lost in them.
@@ -106,7 +110,10 @@ other page.
 ## 7. After the report
 
 1. Remove the trial folder and stop every program that you started.
-2. If a step failed, offer one issue for each failure. After the owner's yes, write it with the
+2. Switch back to what you noted in section 2: run `git switch <branch>` for a branch, or
+   `git switch --detach <commit>` for a commit. If that is not the branch `dev`, run
+   `scripts/setup.sh` again, so that `.venv` fits its code.
+3. If a step failed, offer one issue for each failure. After the owner's yes, write it with the
    label `agent-ready`, as the skill `craft-shipping:agent-issues` says.
-3. If a step of the page is wrong, although the feature works, say so. The page gets an issue
+4. If a step of the page is wrong, although the feature works, say so. The page gets an issue
    too.
