@@ -9,6 +9,8 @@ from jarvia.command_rules import Rule, Rules
 from jarvia.guard import FAILURE_REASON, REASONS, decide, judge, settings_with_guard
 from jarvia.protected_paths import ProtectedPaths
 
+SEARCH_THE_INSTALLED_COPY = 'cd install/current && grep -rn "restart" src'
+
 
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
@@ -256,6 +258,12 @@ def test_what_is_near_the_never_list_runs(command, judge_bash):
         ("Bash", {"command": "cd install/source && git status"}),
         ("Bash", {"command": "find install -name '*.py'"}),
         ("Bash", {"command": "cat install/launcher.sh > /tmp/launcher.txt"}),
+        ("Bash", {"command": f"{SEARCH_THE_INSTALLED_COPY} docs | cut -c1-240 | head -120"}),
+        ("Bash", {"command": 'cd install/current && grep -rn "restart" src | head -30; ls docs'}),
+        ("Bash", {"command": 'cd install/current && grep -rn "restart" src || ls'}),
+        ("Bash", {"command": "cd install/current && ls | sort | uniq -c | tr a-z A-Z"}),
+        ("Bash", {"command": 'grep -rn "restart" install/current/src | sort | cut -d: -f1 | uniq'}),
+        ("Bash", {"command": "cd install/current && which python; pwd; realpath ."}),
     ],
 )
 def test_reading_the_installed_copy_runs(tool_name, tool_input, judge_tool):
@@ -284,10 +292,38 @@ def test_reading_the_installed_copy_runs(tool_name, tool_input, judge_tool):
         ("Bash", {"command": "trash-put install"}),
         ("Bash", {"command": "python3 -c \"open('install/launcher.sh', 'w')\""}),
         ("Bash", {"command": "made-up-shell 'rm -rf install/versions/x'"}),
+        ("Bash", {"command": f"{SEARCH_THE_INSTALLED_COPY} | sort -o src/found.txt"}),
+        ("Bash", {"command": f"{SEARCH_THE_INSTALLED_COPY} | sort -osrc/found.txt"}),
+        ("Bash", {"command": f"{SEARCH_THE_INSTALLED_COPY} | sort --output=src/found.txt"}),
+        ("Bash", {"command": "cd install/current && ls | uniq - src/found.txt"}),
+        ("Bash", {"command": f"{SEARCH_THE_INSTALLED_COPY} | cut -c1-80 > src/found.txt"}),
+        ("Bash", {"command": f"{SEARCH_THE_INSTALLED_COPY} | head; touch src/new.py"}),
+        ("Bash", {"command": f"{SEARCH_THE_INSTALLED_COPY} | sed -n 1,5p"}),
+        ("Bash", {"command": "cd install/current && grep -rn restart src | tee found.txt"}),
+        ("Bash", {"command": "cd install/current; touch src/new.py"}),
+        ("Bash", {"command": "cd /tmp && ls; cd install/current; touch src/new.py"}),
+        ("Bash", {"command": "ls; cd install/current && ls; touch src/new.py"}),
+        ("Bash", {"command": "cd install/current && pushd src; touch new.py"}),
     ],
 )
 def test_changing_the_installed_copy_is_never(tool_name, tool_input, judge_tool):
     assert judge_tool(tool_name, **tool_input) is Rule.CHANGES_A_GUARD_FILE
+
+
+def test_a_part_after_a_semicolon_is_judged_in_both_possible_folders(judge_bash, helper_folder):
+    installed_copy = helper_folder / "install" / "current"
+    installed_copy.mkdir(parents=True)
+
+    refused = judge_bash("cd /tmp && ls; touch new.py", folder=installed_copy)
+
+    assert refused is Rule.CHANGES_A_GUARD_FILE
+    assert judge_bash("cd /tmp && ls; ls", folder=installed_copy) is None
+
+
+def test_the_reason_for_a_guard_file_names_the_reading_tools():
+    reason = REASONS[Rule.CHANGES_A_GUARD_FILE]
+
+    assert all(tool in reason for tool in ["Read", "Grep", "Glob"])
 
 
 def test_other_install_folders_are_free(judge_tool):
@@ -437,8 +473,11 @@ def test_useless_lines_in_the_blocked_actions_are_ignored(paths, helper_folder):
         ("cat .env", "The guard refuses this: it reads or changes a login or a token."),
         (
             "echo x > install/a",
-            "The guard refuses this: it changes the installed Jarvia, blocked-actions.txt or the"
-            " hook settings of the helper.",
+            "The guard refuses this: it may change the installed Jarvia, blocked-actions.txt or"
+            " the hook settings of the helper. If you only wanted to read there, use the tools"
+            " Read, Grep or Glob, or commands that only read, such as grep, cat, ls and head."
+            " If you wanted to change something there, tell the owner in one sentence what and"
+            " why. Do not reach the change another way.",
         ),
         (
             "made-up-backup now",
