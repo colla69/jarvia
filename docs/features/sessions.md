@@ -81,7 +81,8 @@ Two sources fill it, without a question from you:
 
 - **This machine.** Every 5 seconds, Jarvia runs `claude agents --json`. It reads the sessions
   and their state. It adds each session that it lists, as `idle`, and removes each one that it
-  no longer lists. It leaves out its own helper and router sessions.
+  no longer lists. It leaves out its own helper and router sessions, and a background session
+  that does not work. The helper's list does not bring those back.
 - **The helper's list.** Right after the start, and then every 5 minutes while the window of
   `jarvia run` is open, Jarvia asks the helper to call `ListAgents` and run `jarvia board seen`.
   The list holds the sessions that the helper can see, which today are those of this machine.
@@ -92,9 +93,7 @@ Two sources fill it, without a question from you:
 The look at this machine also sets the state of each card:
 
 - A session that works gets `working`.
-- A session that waits for you gets `asks`, with no text.
-- A session that works no more turns from `working` to `idle`. An `asks` card without a text
-  turns to `idle` too, once the session no longer waits.
+- A session that works no more turns from `working` to `idle`.
 - A question or a result that the helper wrote stays until the session works again. A `done`
   card stays `done`.
 
@@ -163,6 +162,8 @@ nothing of the old one.
 - The question and the result on a card are only as fresh as the helper's last look at the
   sessions. Only the helper writes them.
 - It does not show a session that runs on another machine. The helper cannot list those.
+- It does not show a background session that waits for you or is done. `claude` lists such a
+  session for months, and says nothing that tells an old one from a new one.
 - Each refresh by the helper costs a short turn of the helper session.
 - The board does not say on which machine a session runs.
 - Jarvia cannot check that you typed the line. Every session on the machine can send such a

@@ -41,7 +41,6 @@ class LocalActivity(Enum):
     """What a session of this machine does, as `claude agents --json` says."""
 
     BUSY = "busy"
-    WAITS = "waits"
     QUIET = "quiet"
 
 
@@ -50,6 +49,8 @@ class LocalSession:
     name: str
     folder: str | None
     activity: LocalActivity
+    # False for a background session that does not work: it gets no card.
+    is_shown: bool = True
 
 
 @dataclass(frozen=True)
@@ -167,13 +168,12 @@ def _follow_activities(folder: Path, sessions: list[LocalSession]) -> None:
 def _state_for_activity(activity: LocalActivity, card: Card) -> CardState | None:
     """The new state of a card, with no text, or None when the card stays as it is.
 
-    A question or a result that the helper wrote stays until the session works again. An ASKS
-    card without a text, which Jarvia itself made, ends when the session no longer waits.
+    A question or a result that the helper wrote stays until the session works again. Jarvia
+    itself never sets ASKS. An ASKS card without a text, which an older Jarvia or
+    `jarvia board set NAME asks` made, turns IDLE when the session is quiet.
     """
     if activity is LocalActivity.BUSY and card.state is not CardState.WORKING:
         return CardState.WORKING
-    if activity is LocalActivity.WAITS and card.state is not CardState.ASKS:
-        return CardState.ASKS
     if activity is LocalActivity.QUIET and card.state is CardState.WORKING:
         return CardState.IDLE
     if activity is LocalActivity.QUIET and card.state is CardState.ASKS and card.text == "":

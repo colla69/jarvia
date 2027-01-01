@@ -32,10 +32,18 @@ def _output_with(entries):
     return json.dumps([*json.loads(AGENTS_OUTPUT), *entries])
 
 
-def _activity_of(entry):
+def _session_of(entry):
     entry = {"name": "gamma", "cwd": "/work/gamma", **entry}
     [session] = read_local_sessions("claude", run=FakeRun(json.dumps([entry])))
-    return session.activity
+    return session
+
+
+def _activity_of(entry):
+    return _session_of(entry).activity
+
+
+def _is_shown(entry):
+    return _session_of(entry).is_shown
 
 
 def _quiet(name):
@@ -49,7 +57,7 @@ def test_read_local_sessions_reads_interactive_and_background_entries():
 
     assert sessions == [
         LocalSession("alpha", "/work/alpha", LocalActivity.BUSY),
-        LocalSession("beta", "/work/beta", LocalActivity.WAITS),
+        LocalSession("beta", "/work/beta", LocalActivity.QUIET, is_shown=False),
     ]
     assert run.command_lines == [["my-claude", "agents", "--json"]]
     assert run.options["timeout"] == 5
@@ -68,12 +76,33 @@ def test_a_busy_interactive_session_is_busy():
     assert _activity_of({"kind": "interactive", "status": "busy"}) is LocalActivity.BUSY
 
 
-def test_a_working_background_session_is_busy():
-    assert _activity_of({"kind": "background", "state": "working"}) is LocalActivity.BUSY
+def test_a_working_background_session_is_shown_and_busy():
+    entry = {"kind": "background", "state": "working"}
+
+    assert _is_shown(entry)
+    assert _activity_of(entry) is LocalActivity.BUSY
 
 
-def test_a_blocked_background_session_waits():
-    assert _activity_of({"kind": "background", "state": "blocked"}) is LocalActivity.WAITS
+def test_a_blocked_background_session_is_not_shown():
+    assert not _is_shown({"kind": "background", "state": "blocked"})
+
+
+def test_a_done_background_session_is_not_shown():
+    assert not _is_shown({"kind": "background", "state": "done"})
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"kind": "interactive", "status": "busy"},
+        {"kind": "interactive", "status": "idle"},
+        {"kind": "interactive", "status": "blocked"},
+        {"kind": "interactive"},
+        {"status": "idle"},
+    ],
+)
+def test_an_interactive_session_is_shown_in_every_status(entry):
+    assert _is_shown(entry)
 
 
 @pytest.mark.parametrize(
@@ -139,6 +168,33 @@ def test_the_watch_passes_sessions_of_own_folders_as_own_names(tmp_path):
 
     assert [card.session_name for card in cards(board)] == ["alpha"]
     assert (board / "own-sessions.list").read_text() == "router\n"
+
+
+def test_the_watch_gives_no_card_to_a_session_that_is_not_shown(tmp_path):
+    old_background = LocalSession("beta", "/work/beta", LocalActivity.QUIET, is_shown=False)
+    watch = LocalSessionWatch(
+        lambda: [_quiet("alpha"), old_background], tmp_path, 60, own_folders=()
+    )
+
+    watch.look_once()
+
+    assert [card.session_name for card in cards(tmp_path)] == ["alpha"]
+
+
+def test_the_watch_removes_the_card_of_a_background_session_that_stops_working(tmp_path):
+    working = LocalSession("beta", "/work/beta", LocalActivity.BUSY)
+    stopped = LocalSession("beta", "/work/beta", LocalActivity.QUIET, is_shown=False)
+    seen = [[working]]
+    watch = LocalSessionWatch(lambda: seen[-1], tmp_path, 60, own_folders=())
+    watch.look_once()
+    assert [(card.session_name, card.state) for card in cards(tmp_path)] == [
+        ("beta", CardState.WORKING)
+    ]
+
+    seen.append([stopped])
+    watch.look_once()
+
+    assert cards(tmp_path) == []
 
 
 def test_the_watch_changes_nothing_when_the_list_is_unknown(tmp_path):
