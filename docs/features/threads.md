@@ -139,7 +139,8 @@ jarvia thread delete "session alpha"
 - The model can pick the wrong thread. The tidy pass can take a wrong decision too; move the
   line back by asking Jarvia.
 - The tidy pass does not touch `mail` or take lines out of a session thread.
-- The tidy pass never deletes a line.
+- The tidy pass never deletes a line. A thread that gets more than 400 lines from a move or a
+  merge is still cut to its last 200, as after any new line.
 - The tidy pass reads only the last 40 lines of a thread, so an old line stays where it is.
 - The tidy pass cannot move a line to a session thread that has no line yet.
 - There is no button or command that starts a pass by hand, and a pass cannot be undone.

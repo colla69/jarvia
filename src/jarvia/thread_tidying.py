@@ -257,7 +257,7 @@ class ThreadTidying:
         self._ask_model = ask_model
         self._every_seconds = every_seconds
         self._now = now
-        self._files_after_last_pass: tuple | None = None
+        self._files_before_last_pass: tuple | None = None
         self._waits_for_quiet = False
         self._must_stop = threading.Event()
         self._thread = threading.Thread(target=self._tidy, name="thread-tidying", daemon=True)
@@ -272,24 +272,26 @@ class ThreadTidying:
     def tidy_once(self) -> int:
         """Run one pass when it is due, and return how many lines and threads changed."""
         self._waits_for_quiet = False
-        if self._thread_files() == self._files_after_last_pass:
+        files_before_pass = self._thread_files()
+        if files_before_pass == self._files_before_last_pass:
             return 0
         if self._someone_talks_now():
             self._waits_for_quiet = True
             return 0
         question, numbered_lines = tidy_question(self._folder)
         if not numbered_lines:
-            self._files_after_last_pass = self._thread_files()
+            self._files_before_last_pass = files_before_pass
             return 0
         titles = listed_titles(self._folder)
         answer = self._ask_model(question)
         if answer is None:
             # The next pass asks again.
             return 0
-        changed_count = apply_tidy_plan(
-            self._folder, parse_tidy_plan(answer, numbered_lines, titles)
-        )
-        self._files_after_last_pass = self._thread_files()
+        plan = parse_tidy_plan(answer, numbered_lines, titles)
+        changed_count = apply_tidy_plan(self._folder, plan)
+        # The state before the model's answer, so that a line filed while the model thinks starts
+        # the next pass. After a change, that next pass also runs, and finds little to do.
+        self._files_before_last_pass = files_before_pass
         return changed_count
 
     def _tidy(self) -> None:

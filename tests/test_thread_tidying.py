@@ -217,6 +217,23 @@ def test_a_pass_is_skipped_when_no_thread_changed(filed_threads):
     assert len(model.questions) == 2
 
 
+def test_a_line_filed_while_the_model_thinks_starts_the_next_pass(filed_threads):
+    questions = []
+
+    def model(question):
+        questions.append(question)
+        if len(questions) == 1:
+            add_line(filed_threads, "general", LineAuthor.OWNER, "late line", now=SOME_TIME)
+        return '{"moves": [], "renames": []}'
+
+    tidying = ThreadTidying(filed_threads, model, 60, now=lambda: LONG_AFTER)
+    tidying.tidy_once()
+    tidying.tidy_once()
+
+    assert len(questions) == 2
+    assert "late line" in questions[1]
+
+
 def test_a_pass_waits_while_the_newest_line_is_younger_than_a_minute(filed_threads):
     newest_time = SOME_TIME + timedelta(minutes=5)
     clock = [newest_time + timedelta(seconds=30)]
