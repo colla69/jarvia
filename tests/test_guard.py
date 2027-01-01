@@ -76,7 +76,6 @@ def judge_tool(paths, helper_folder):
         "make install",
         "npm install",
         "pip install made-up",
-        "mv *.txt done/",
         "cp src/* dest/",
         "mkdir installed",
         "echo x > reinstall/x",
@@ -89,6 +88,15 @@ def judge_tool(paths, helper_folder):
 )
 def test_everything_else_runs(command, judge_bash):
     assert judge_bash(command) is None
+
+
+def test_a_glob_runs_in_another_folder_but_not_over_the_guard_files(judge_bash, home):
+    other_folder = home / "made-up project"
+    other_folder.mkdir()
+
+    assert judge_bash("mv *.txt done/", folder=other_folder) is None
+    # In the helper folder, `*.txt` may become `blocked-actions.txt`.
+    assert judge_bash("mv *.txt done/") is Rule.CHANGES_A_GUARD_FILE
 
 
 @pytest.mark.parametrize(
