@@ -1134,9 +1134,7 @@ def window_that_deletes_sessions(application):
 def delete_card(window, session_name):
     column = window.session_cards_column
     QTest.mouseClick(column.delete_button(session_name), Qt.MouseButton.LeftButton)
-    QTest.mouseClick(
-        column.delete_answer_button(session_name, "yes"), Qt.MouseButton.LeftButton
-    )
+    QTest.mouseClick(column.delete_answer_button(session_name, "yes"), Qt.MouseButton.LeftButton)
 
 
 def test_deleting_a_session_calls_delete_session_with_its_name(window_that_deletes_sessions):

@@ -317,8 +317,7 @@ def test_a_session_of_another_machine_loses_card_and_thread_and_gives_a_note(
     note = desk.delete_session("alpha")
 
     assert note == (
-        "alpha does not run on this machine, so I could not stop it. "
-        "It may come back on the list."
+        "alpha does not run on this machine, so I could not stop it. It may come back on the list."
     )
     assert _titles_and_names(desk) == (["general", "mail", "session beta"], ["beta"])
 

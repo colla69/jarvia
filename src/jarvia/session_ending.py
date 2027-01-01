@@ -78,9 +78,7 @@ def _send_sigterm(session: RunningSession, end_process: Callable[[int, int], Non
         # Gone already, which is what the owner wanted.
         return True
     except OSError as error:
-        logger.error(
-            "session_not_stopped: name=%s reason=%s", session.name, type(error).__name__
-        )
+        logger.error("session_not_stopped: name=%s reason=%s", session.name, type(error).__name__)
         return False
     return True
 
@@ -97,9 +95,7 @@ def _stop_in_background(
             timeout=STOP_TIMEOUT_SECONDS,
         )
     except (OSError, subprocess.SubprocessError) as error:
-        logger.error(
-            "session_not_stopped: name=%s reason=%s", session.name, type(error).__name__
-        )
+        logger.error("session_not_stopped: name=%s reason=%s", session.name, type(error).__name__)
         return False
     if finished.returncode != 0:
         logger.error(
