@@ -34,6 +34,22 @@ ask_after_seconds = 900      # 0 for never
 
 Each wait is a file in `waits/` in the helper folder.
 
+## Typing from a session
+
+A session on the same machine can pass a line that you type there to Jarvia. The message to the
+helper session has these two lines, with the name of the sending session in place of NAME and
+your line in place of LINE:
+
+```text
+The owner types to you from the session NAME instead of speaking.
+The owner's line is: "LINE"
+```
+
+Jarvia does what the line asks, sends the answer to that session and says nothing aloud.
+
+An action that needs a yes does not run. The answer says what it was, and you ask Jarvia for it
+by voice.
+
 ## Opening and stopping
 
 Say "open a session in alpha". Jarvia looks for a folder called `alpha` directly inside one of
@@ -105,6 +121,9 @@ nothing of the old one.
    closest ones.
 7. Say "stop the session in alpha". Jarvia asks for a yes. Say "yes". Jarvia says
    `Stopped the session in alpha.`
+8. In another Claude Code session on the same machine, let it send the two lines of
+   [Typing from a session](#typing-from-a-session) to the helper session, with the line
+   `what time is it`. The answer arrives in that session, and Jarvia says nothing.
 
 ## What it cannot do
 
@@ -117,3 +136,8 @@ nothing of the old one.
 - The board is only as fresh as the helper's last look at the sessions. A session that
   finished or asked something since then still shows its old state.
 - A session that Jarvia never heard of is not on the board.
+- Jarvia cannot check that you typed the line. Every session on the machine can send such a
+  message, so a typed line never counts as a yes.
+- A reply that another session sends later is spoken. It is not written to the session where you
+  typed.
+- A typed line and its answer do not appear in Jarvia's window.

@@ -24,6 +24,8 @@ from jarvia.voice.system_devices import VARIABLES_FOR_JARVIA_ONLY
 
 CLOSE_TIMEOUT_SECONDS = 5
 STDERR_LINES_TO_REPORT = 10
+# A turn that Claude Code started by itself and that ends with this mark is not spoken.
+NOT_FOR_SPEECH = "[not for speech]"
 
 # With one of these set, `claude -p` uses it and ignores the owner's Claude plan login.
 _CREDENTIAL_VARIABLES = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
@@ -286,9 +288,14 @@ class _OutputReader:
         unasked_pieces, self._unasked_pieces = self._unasked_pieces, []
         self._turn_question_ids = None
         self._text_block_is_open = False
-        for sentence in split_into_sentences(unasked_pieces):
-            self._notices.put(sentence)
+        if not _is_marked_not_for_speech(unasked_pieces):
+            for sentence in split_into_sentences(unasked_pieces):
+                self._notices.put(sentence)
         self._arrivals.put(_TurnEnd(result_message))
+
+
+def _is_marked_not_for_speech(pieces: list[str]) -> bool:
+    return "".join(pieces).strip().endswith(NOT_FOR_SPEECH)
 
 
 def environment_for_child_programs() -> dict[str, str]:

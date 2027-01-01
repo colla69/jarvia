@@ -92,6 +92,13 @@ def answer_before_a_silent_background_turn(user_message: dict) -> None:
     write_result({"origin": {"kind": "task-notification"}})
 
 
+def answer_before_a_background_turn_not_for_speech(user_message: dict) -> None:
+    answer(user_message)
+    start_turn({})
+    write_text("I sent the answer to the other session.\n[not for speech]\n")
+    write_result({"origin": {"kind": "task-notification"}})
+
+
 def write_a_broken_line_between_questions(user_message: dict) -> None:
     answer(user_message)
     print("this is not JSON", flush=True)
@@ -140,6 +147,9 @@ def write_an_unknown_shape(user_message: dict) -> None:
 SCENARIOS = {
     "answer_before_a_background_turn": answer_before_a_background_turn,
     "answer_before_a_silent_background_turn": answer_before_a_silent_background_turn,
+    "answer_before_a_background_turn_not_for_speech": (
+        answer_before_a_background_turn_not_for_speech
+    ),
     "write_a_broken_line_between_questions": write_a_broken_line_between_questions,
     "write_an_unknown_shape": write_an_unknown_shape,
     "answer": answer,
