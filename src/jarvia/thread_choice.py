@@ -80,16 +80,24 @@ def parse_thread_choice(answer: str, titles: Sequence[str]) -> str:
     return matches[0] if matches else GENERAL_THREAD
 
 
+def is_new_title(title: str) -> bool:
+    """Whether a model may give a new thread this title.
+
+    Example:
+        is_new_title("holiday plan")  # True
+        is_new_title("session alpha")  # False
+    """
+    return (
+        _NEW_TITLE_PATTERN.fullmatch(title) is not None
+        and len(title.split(" ")) <= LONGEST_NEW_TITLE_WORDS
+        and title not in _RESERVED_TITLES
+        and not title.startswith(_SESSION_TITLE_START)
+        and title != _SESSION_TITLE_START.strip()
+    )
+
+
 def _new_title(title: object) -> str:
     if not isinstance(title, str):
         return GENERAL_THREAD
     title = title.strip()
-    words = title.split(" ")
-    breaks_the_rule = (
-        not _NEW_TITLE_PATTERN.fullmatch(title)
-        or len(words) > LONGEST_NEW_TITLE_WORDS
-        or title in _RESERVED_TITLES
-        or title.startswith(_SESSION_TITLE_START)
-        or title == _SESSION_TITLE_START.strip()
-    )
-    return GENERAL_THREAD if breaks_the_rule else title
+    return title if is_new_title(title) else GENERAL_THREAD

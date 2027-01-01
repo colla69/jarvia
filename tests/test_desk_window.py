@@ -979,6 +979,29 @@ def test_the_window_closes_a_thread_that_is_gone(application):
     window.deleteLater()
 
 
+def test_an_open_thread_that_was_renamed_stays_open_under_its_new_title(application):
+    holiday_line = ThreadLine(datetime(2030, 5, 1, 9, 0), LineAuthor.OWNER, "Book the flight.")
+    titles_by_lines = {"holiday plan": [holiday_line]}
+    window = ConversationWindow(
+        "Friday",
+        session_cards=lambda: [],
+        thread_list=lambda: [
+            Thread(title, lines[-1], len(lines)) for title, lines in titles_by_lines.items()
+        ],
+        thread_lines=lambda title: list(titles_by_lines.get(title, [])),
+        renamed_thread=lambda title: "june holiday" if title == "holiday plan" else None,
+    )
+    window.happened_column.thread_chosen.emit("holiday plan")
+
+    titles_by_lines = {"june holiday": [holiday_line]}
+    window.refresh_columns()
+
+    assert window.happened_column.open_thread_title == "june holiday"
+    assert window.happened_column.shown_open_lines == ["09:00 Book the flight."]
+    window.end_conversation()
+    window.deleteLater()
+
+
 def test_the_last_answer_shows_a_link(window):
     window.show()
     type_and_press_enter(window, "Which issue?")

@@ -52,8 +52,10 @@ from jarvia.settings.conversation import ConversationConfig
 from jarvia.settings.library import LibraryConfig
 from jarvia.settings.router import RouterConfig
 from jarvia.settings.sessions import SessionsConfig
+from jarvia.settings.tidy import TidyConfig
 from jarvia.settings.waiting import WaitingConfig
 from jarvia.settings.watch import WatchConfig
+from jarvia.thread_tidying import ThreadTidying, ask_tidy_model
 from jarvia.threaded_brain import ThreadedBrain, always_general
 from jarvia.threads import (
     GENERAL_THREAD,
@@ -66,6 +68,7 @@ from jarvia.threads import (
     delete_thread,
     lines_of,
     remove_old_threads,
+    renamed_title,
     thread_for_text,
     threads,
 )
@@ -181,6 +184,7 @@ def converse(
         reading_books(library_folder, folder, speaker, speaking) as reading,
         _announcing_notices(config, created_brain, reading.speaker, speaking),
         _watching_local_sessions(config, folder / BOARD_FOLDER_NAME),
+        _tidying_threads(config, folder / THREADS_FOLDER_NAME),
         _following_connection(config, connection, folder),
         _running_router(config, connection, on_note) as router,
         _refreshing_session_list(
@@ -232,6 +236,26 @@ def _watching_local_sessions(config: Config, board_folder: Path) -> Iterator[Non
         yield
     finally:
         watch.stop()
+
+
+@contextlib.contextmanager
+def _tidying_threads(config: Config, threads_folder: Path) -> Iterator[None]:
+    """Let a model tidy the threads now and then, in the `with` block, when `[tidy]` is on."""
+    tidy = config.section(TidyConfig)
+    if not tidy.enabled:
+        yield
+        return
+    command = config.section(BrainConfig).command
+    tidying = ThreadTidying(
+        threads_folder,
+        lambda question: ask_tidy_model(command, tidy.model, tidy.timeout_seconds, question),
+        tidy.every_minutes * 60,
+    )
+    tidying.start()
+    try:
+        yield
+    finally:
+        tidying.stop()
 
 
 @contextlib.contextmanager
@@ -547,6 +571,15 @@ def current_thread_lines(title: str) -> list[ThreadLine]:
     except OSError:
         logger.exception("threads_not_readable")
         return []
+
+
+def current_renamed_thread(title: str) -> str | None:
+    """The title that a thread has now after the tidy pass renamed it, or None."""
+    try:
+        return renamed_title(helper_folder() / THREADS_FOLDER_NAME, title)
+    except OSError:
+        logger.exception("threads_not_readable")
+        return None
 
 
 def delete_helper_thread(title: str) -> None:

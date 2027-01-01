@@ -11,6 +11,7 @@ from jarvia.commands import EXIT_OK
 from jarvia.commands._conversation import (
     StartFailed,
     converse,
+    current_renamed_thread,
     current_session_cards,
     current_thread_lines,
     current_thread_list,
@@ -118,6 +119,7 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         thread_list=current_thread_list,
         thread_lines=current_thread_lines,
         delete_thread=delete_helper_thread,
+        renamed_thread=current_renamed_thread,
         connection=connection,
         screenshots_folder=screenshots_folder,
     )
