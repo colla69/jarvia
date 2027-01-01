@@ -26,7 +26,8 @@ copy, run `jarvia service uninstall` first and then delete `install/`.
 While the installed copy runs as the service, it builds the newest version every
 `check_every_minutes`. When one is ready, it waits until you have said or typed nothing for a
 minute and no answer is under way, but no longer than 30 minutes. Then it says "Updating myself.
-Back in a moment.", restarts, and the new version tells you what changed. If the new version
+Back in a moment.", restarts, and the new version tells you what changed. After the restart it
+first says "I am back.", and the line `Updated: ...` follows it. If the new version
 cannot be installed or fails its self-check, Jarvia tells you once and stays on the old one.
 Without a network, it stays quiet and tries again in the next round.
 
