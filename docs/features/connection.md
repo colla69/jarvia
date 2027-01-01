@@ -46,8 +46,9 @@ to the session. A `connect` to a name that fits no card, or several, also goes t
 
 While you talk to Jarvia itself, no extra model is asked.
 
-The model runs in one `claude` command that Jarvia starts once, with no tools, no MCP servers and
-no skills. When it cannot start, the window says
+The model runs in one `claude` command that Jarvia starts once, with no tools, no MCP servers, no
+skills, and none of your own settings, plugins or `CLAUDE.md`. When it cannot start, the window
+says
 `I cannot sort your words while you are connected, so every line goes to the session. Click the
 orb to come back.`, and everything else works as before.
 

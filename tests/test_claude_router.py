@@ -85,8 +85,12 @@ class FakeStarter:
     def __init__(self, answers: list[str | None]) -> None:
         self._answers = answers
         self.processes: list[FakeProcess] = []
+        # With True, each further start fails as when `claude` is missing.
+        self.fails = False
 
     def __call__(self, command_line: list[str]) -> FakeProcess:
+        if self.fails:
+            raise FileNotFoundError("no such command: claude")
         process = FakeProcess(command_line, self._answers)
         self.processes.append(process)
         return process
@@ -128,6 +132,7 @@ def test_the_process_runs_the_small_model_without_tools():
     assert command_line[:4] == ["claude", "-p", "--model", "haiku"]
     assert command_line[command_line.index("--tools") + 1] == ""
     assert "--strict-mcp-config" in command_line
+    assert command_line[command_line.index("--setting-sources") + 1] == "project"
     assert "--plugin-dir" not in command_line
 
 
@@ -136,6 +141,8 @@ def test_no_answer_in_time_gives_the_session_and_a_new_process_for_the_next_line
 
     assert router.route("hm", "alpha", SESSION_NAMES) == Route("session")
     assert starter.processes[0].is_terminated
+    # Already running, so the next line does not wait for the start.
+    assert len(starter.processes) == 2
 
     assert router.route("go back", "alpha", SESSION_NAMES) == Route("back")
     assert len(starter.processes) == 2
@@ -154,6 +161,14 @@ def test_a_process_that_ended_gives_the_session_and_a_new_process_next_time():
     assert router.route("go back", "alpha", SESSION_NAMES) == Route("session")
     assert router.route("go back", "alpha", SESSION_NAMES) == Route("back")
     assert len(starter.processes) == 2
+
+
+def test_a_process_that_cannot_start_again_gives_the_session():
+    router, starter = router_with([None])
+    starter.fails = True
+
+    assert router.route("hm", "alpha", SESSION_NAMES) == Route("session")
+    assert router.route("go back", "alpha", SESSION_NAMES) == Route("session")
 
 
 def test_close_ends_the_process():

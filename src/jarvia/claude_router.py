@@ -44,7 +44,7 @@ def start_claude_process(command_line: list[str]) -> RouterProcess:
         env=environment_for_child_programs(),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
+        # Jarvia's own error output, so the reason of a failing start reaches the log.
         encoding="utf-8",
         errors="replace",
     )
@@ -99,16 +99,25 @@ class ClaudeRouter:
             answer = self._answers.get(timeout=self._timeout_seconds)
         except (RouterUnavailable, OSError, queue.Empty):
             logger.warning("router_gave_no_answer", exc_info=True)
-            self._end_process()
+            self._start_anew()
             return FALLBACK_ROUTE
         if answer is None:
             logger.warning("router_process_ended")
-            self._end_process()
+            self._start_anew()
             return FALLBACK_ROUTE
         return parse_route(answer, session_names)
 
     def close(self) -> None:
         self._end_process()
+
+    def _start_anew(self) -> None:
+        """Replace the process now, so the next line does not also wait for `claude` to start."""
+        self._end_process()
+        try:
+            self.start()
+        except RouterUnavailable:
+            # The next line tries again.
+            logger.warning("router_not_started_again", exc_info=True)
 
     def _command_line(self) -> list[str]:
         return [
@@ -129,6 +138,10 @@ class ClaudeRouter:
             "--strict-mcp-config",
             "--disable-slash-commands",
             "--no-session-persistence",
+            # Only the settings of the empty folder it runs in: none of the owner's plugins,
+            # hooks or CLAUDE.md, which could ask for more than one line of JSON.
+            "--setting-sources",
+            "project",
         ]
 
     def _send(self, text: str) -> None:
