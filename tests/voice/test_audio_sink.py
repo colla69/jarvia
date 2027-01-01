@@ -1,10 +1,11 @@
 import os
 import sys
+import time
 
 import numpy
 import pytest
 
-from jarvia.voice import named_device
+from jarvia.voice import audio_sink, named_device
 from jarvia.voice.audio_sink import SoundDeviceSink
 from jarvia.voice.sound_library import PortAudioMissing
 from jarvia.voice.speech_engine import SpokenSound
@@ -18,22 +19,24 @@ class FakeStream:
     def __init__(self, library, **settings):
         self.settings = settings
         self.written_blocks = []
+        self.started = False
         self.aborted = False
         self.closed = False
         self._library = library
 
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exception):
-        self.closed = True
+    def start(self):
+        self.started = True
 
     def write(self, block):
+        assert self.started and not self.closed
         self.written_blocks.append(block)
         self._library.after_each_write()
 
     def abort(self):
         self.aborted = True
+
+    def close(self):
+        self.closed = True
 
 
 class FakePortAudioError(Exception):
@@ -88,7 +91,6 @@ def test_plays_the_whole_sound_in_short_blocks_on_the_default_output(library):
     assert stream.settings["samplerate"] == SAMPLE_RATE
     assert [len(block) for block in stream.written_blocks] == [BLOCK_SAMPLES, BLOCK_SAMPLES, 20]
     assert numpy.array_equal(numpy.concatenate(stream.written_blocks).ravel(), sound.samples)
-    assert stream.closed
 
 
 def test_plays_on_the_named_output(library):
@@ -191,3 +193,183 @@ def test_a_missing_sound_library_is_an_error_that_names_the_package(monkeypatch)
 
     with pytest.raises(PortAudioMissing, match="libportaudio2"):
         SoundDeviceSink()
+
+
+def test_two_sounds_in_a_row_use_one_stream(library):
+    sink = SoundDeviceSink(device="Headset")
+
+    sink.play(a_sound(120))
+    sink.play(a_sound(70))
+
+    assert len(library.streams) == 1
+    stream = library.streams[0]
+    assert [len(block) for block in stream.written_blocks] == [50, 50, 20, 50, 20]
+    assert not stream.closed
+
+
+def test_a_kept_stream_at_the_rate_of_the_device_converts_each_later_sound(library):
+    library.only_rate = 2 * SAMPLE_RATE
+    sink = SoundDeviceSink(device="Headset")
+
+    sink.play(a_sound(120))
+    sink.play(a_sound(50))
+
+    assert len(library.streams) == 1
+    assert [len(block) for block in library.streams[0].written_blocks] == [100, 100, 40, 100]
+
+
+def test_the_idle_stream_closes(library):
+    sink = SoundDeviceSink()
+    sink.play(a_sound(10))
+
+    sink.close_idle_stream()
+
+    assert library.streams[0].closed
+
+
+def test_the_idle_stream_closes_by_itself_after_the_keep_open_time(library):
+    sink = SoundDeviceSink(keep_open_seconds=0.01)
+    sink.play(a_sound(10))
+
+    for _ in range(100):
+        if library.streams[0].closed:
+            break
+        time.sleep(0.02)
+
+    assert library.streams[0].closed
+
+
+def test_a_sound_after_the_close_opens_a_new_stream(library):
+    sink = SoundDeviceSink()
+    sink.play(a_sound(10))
+    sink.close_idle_stream()
+
+    sink.play(a_sound(10))
+
+    assert len(library.streams) == 2
+    assert library.streams[0].closed
+    assert library.streams[1].written_blocks
+
+
+def test_a_missing_output_closes_the_kept_stream_and_raises(library, monkeypatch):
+    monkeypatch.setenv("PULSE_SINK", "made-up-other-sink")
+    library.known_names = ["pulse"]
+    monkeypatch.setattr(
+        named_device, "system_outputs_named", lambda wanted: ["bluez_output.00_00_00_00_00_01.1"]
+    )
+    sink = SoundDeviceSink(device="Example Buds")
+    sink.play(a_sound(10))
+
+    monkeypatch.setattr(named_device, "system_outputs_named", lambda wanted: [])
+    with pytest.raises(ValueError, match="Is it connected"):
+        sink.play(a_sound(10))
+
+    assert len(library.streams) == 1
+    assert library.streams[0].closed
+    assert len(library.streams[0].written_blocks) == 1
+
+
+def test_another_output_name_opens_a_new_stream(library, monkeypatch):
+    monkeypatch.setenv("PULSE_SINK", "made-up-other-sink")
+    library.known_names = ["pulse"]
+    monkeypatch.setattr(
+        named_device, "system_outputs_named", lambda wanted: ["bluez_output.00_00_00_00_00_01.1"]
+    )
+    sink = SoundDeviceSink(device="Example Buds")
+    sink.play(a_sound(10))
+
+    monkeypatch.setattr(
+        named_device, "system_outputs_named", lambda wanted: ["bluez_output.00_00_00_00_00_02.1"]
+    )
+    sink.play(a_sound(10))
+
+    assert len(library.streams) == 2
+    assert library.streams[0].closed
+    assert os.environ["PULSE_SINK"] == "bluez_output.00_00_00_00_00_02.1"
+
+
+def test_a_stop_closes_the_stream(library):
+    sink = SoundDeviceSink()
+    library.after_each_write = sink.stop
+    sink.play(a_sound(500))
+    library.after_each_write = lambda: None
+
+    sink.play(a_sound(10))
+
+    assert library.streams[0].aborted
+    assert library.streams[0].closed
+    assert len(library.streams) == 2
+
+
+def test_a_write_error_closes_the_stream_and_raises(library):
+    def broken_write():
+        raise FakePortAudioError("the device went away")
+
+    sink = SoundDeviceSink()
+    library.after_each_write = broken_write
+
+    with pytest.raises(FakePortAudioError):
+        sink.play(a_sound(120))
+    library.after_each_write = lambda: None
+    sink.play(a_sound(10))
+
+    assert library.streams[0].closed
+    assert len(library.streams) == 2
+
+
+def test_a_slow_start_of_the_output_is_logged(library, caplog):
+    # The start of `play`, then the end of the first block 1.5 seconds later.
+    clock_readings = iter([10.0, 11.5])
+    sink = SoundDeviceSink(clock=lambda: next(clock_readings))
+
+    with caplog.at_level("WARNING", logger="jarvia.voice.audio_sink"):
+        sink.play(a_sound(120))
+
+    assert caplog.messages == ["output_slow seconds=1.5"]
+
+
+def test_a_quick_start_of_the_output_logs_nothing(library, caplog):
+    clock_readings = iter([10.0, 10.2])
+    sink = SoundDeviceSink(clock=lambda: next(clock_readings))
+
+    with caplog.at_level("WARNING", logger="jarvia.voice.audio_sink"):
+        sink.play(a_sound(120))
+
+    assert caplog.messages == []
+
+
+class FakeTimer:
+    """Notes what the timer would call, and fires only when the test says so."""
+
+    made = []
+
+    def __init__(self, seconds, function, args=()):
+        self.function = function
+        self.args = args
+        self.daemon = False
+        FakeTimer.made.append(self)
+
+    def start(self):
+        pass
+
+    def cancel(self):
+        # Like a real timer whose function already runs: too late to cancel.
+        pass
+
+    def fire(self):
+        self.function(*self.args)
+
+
+def test_a_timer_that_fires_late_leaves_the_stream_of_a_newer_sound_open(library, monkeypatch):
+    FakeTimer.made = []
+    monkeypatch.setattr(audio_sink.threading, "Timer", FakeTimer)
+    sink = SoundDeviceSink()
+    sink.play(a_sound(10))
+    sink.play(a_sound(10))
+    first_timer, second_timer = FakeTimer.made
+
+    first_timer.fire()
+    assert not library.streams[0].closed
+
+    second_timer.fire()
+    assert library.streams[0].closed

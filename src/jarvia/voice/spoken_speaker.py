@@ -1,35 +1,52 @@
 """The mouth: speaks text aloud, one sentence after the other, and can be cut off."""
 
+import logging
 import queue
 import threading
+import time
+from collections.abc import Callable
 
 from jarvia.sentences import split_into_sentences
 from jarvia.voice.audio_sink import AudioSink
+from jarvia.voice.clauses import split_into_clauses
 from jarvia.voice.speakable_text import speakable_text
 from jarvia.voice.speech_engine import SpeechEngine, SpokenSound
 
 # How often `say` looks whether `stop` was called while it waits for the next sound.
 STOP_CHECK_SECONDS = 0.05
 
+# A first sound that comes later than this after the start of `say` leaves a line in the log.
+SLOW_SECONDS = 1.0
+
 # Marks the end of the sounds of one text in the queue between synthesis and playback.
 _NO_MORE_SOUND = None
+
+logger = logging.getLogger(__name__)
 
 
 class SpokenSpeaker:
     """A `Speaker` that speaks through a speech engine and an audio sink.
 
     A second thread synthesizes the sentences while the first one is played, so the first
-    sentence starts before the last one is ready.
+    sentence starts before the last one is ready. A long sentence goes to the engine clause by
+    clause, so its first sound comes sooner.
     """
 
-    def __init__(self, engine: SpeechEngine, sink: AudioSink) -> None:
+    def __init__(
+        self,
+        engine: SpeechEngine,
+        sink: AudioSink,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self._engine = engine
         self._sink = sink
+        self._clock = clock
         # One text at a time uses the engine. A cut-off text may still finish its sentence.
         self._engine_lock = threading.Lock()
         self._current_stop_request = threading.Event()
 
     def say(self, text: str) -> None:
+        started = self._clock()
         stop_request = threading.Event()
         self._current_stop_request = stop_request
         sentences = list(split_into_sentences([speakable_text(text)]))
@@ -42,7 +59,7 @@ class SpokenSpeaker:
             daemon=True,
         ).start()
         try:
-            self._play_sounds(sounds, stop_request)
+            self._play_sounds(sounds, stop_request, started, len(text))
         finally:
             # When the sink fails, `say` ends early. This frees the engine for the next text.
             stop_request.set()
@@ -58,17 +75,25 @@ class SpokenSpeaker:
         try:
             with self._engine_lock:
                 for sentence in sentences:
-                    for sound in self._engine.synthesize(sentence):
-                        if stop_request.is_set():
-                            return
-                        sounds.put(sound)
+                    for clause in split_into_clauses(sentence):
+                        for sound in self._engine.synthesize(clause):
+                            if stop_request.is_set():
+                                return
+                            sounds.put(sound)
         except Exception as error:
             # The error belongs to `say`, which waits on the other thread.
             sounds.put(error)
         finally:
             sounds.put(_NO_MORE_SOUND)
 
-    def _play_sounds(self, sounds: queue.Queue, stop_request: threading.Event) -> None:
+    def _play_sounds(
+        self,
+        sounds: queue.Queue,
+        stop_request: threading.Event,
+        started: float,
+        text_length: int,
+    ) -> None:
+        waiting_for_the_first_sound = True
         while not stop_request.is_set():
             try:
                 sound = sounds.get(timeout=STOP_CHECK_SECONDS)
@@ -78,7 +103,15 @@ class SpokenSpeaker:
                 raise sound
             if sound is _NO_MORE_SOUND or stop_request.is_set():
                 return
+            if waiting_for_the_first_sound:
+                waiting_for_the_first_sound = False
+                self._log_a_slow_first_sound(self._clock() - started, text_length)
             self._play_until_done_or_stopped(sound, stop_request)
+
+    def _log_a_slow_first_sound(self, seconds: float, text_length: int) -> None:
+        # Only the length: the text itself never goes into the log.
+        if seconds > SLOW_SECONDS:
+            logger.warning("synthesis_slow seconds=%.1f characters=%d", seconds, text_length)
 
     def _play_until_done_or_stopped(
         self, sound: SpokenSound, stop_request: threading.Event

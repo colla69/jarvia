@@ -10,6 +10,18 @@ this machine: no text and no sound leaves it.
 - Jarvia cleans the text first. It drops Markdown marks and emoji. A URL becomes "a link", and a
   file path becomes its last part. Code in backticks is spoken as its words.
 - Jarvia cuts the text into sentences. It plays the first sentence while it makes the next.
+- Jarvia cuts a sentence of more than 60 characters into clauses, after a comma, a semicolon or
+  a colon, and makes the sound of one clause at a time. Piper gives the sound only when the
+  whole text is ready, so a shorter piece is heard sooner. A clause of fewer than 25 characters
+  stays with its neighbour, and a comma in a number such as `1,000` cuts nothing.
+- Jarvia keeps the sound output open for 20 seconds after it spoke. The sentences of one answer
+  then follow each other, and a Bluetooth headset stays awake that long instead of waking up for
+  each sentence. Jarvia still looks up the output before each sentence; when the output is gone,
+  Jarvia closes the open one at once.
+- When the first sound of a text comes more than one second after Jarvia got the text, the log
+  gets a line `synthesis_slow`, with the seconds and the number of characters, never the text.
+  When the sound output takes more than one second to play the start of a sound, the log gets a
+  line `output_slow`, with the seconds.
 - Jarvia can be cut off in the middle. The sound then stops at once.
 
 ## The voice
@@ -85,7 +97,12 @@ The package `sounddevice` needs the PortAudio library. On Debian and Ubuntu it c
    fetches that voice, and speaks nothing.
 6. Run `jarvia voice devices`, put an output name into `device` under `[mouth]`, and ask
    something. The answer comes out of that output.
-7. With `device` set to your headset, switch the headset off and ask something. The window shows
+7. With a Bluetooth headset as the output, ask for an answer of three sentences. The sentences
+   follow each other without a pause for the headset to wake up. Ask a second question within
+   20 seconds: its answer starts without that pause too.
+8. Ask for an answer with one long sentence full of commas. The first words come sooner than
+   before. Look in the log for `synthesis_slow` or `output_slow` lines.
+9. With `device` set to your headset, switch the headset off and ask something. The window shows
    the answer and the note that Jarvia cannot speak. Switch the headset on and ask again. Jarvia
    speaks the answer, and the window says "I can speak again." or another wording of it.
 
@@ -95,3 +112,7 @@ The package `sounddevice` needs the PortAudio library. On Debian and Ubuntu it c
 - It takes no path as a voice, only a Piper voice name.
 - A sentence that it speaks when the settings change ends in the old voice.
 - `jarvia chat` does not speak. Only `jarvia run` with the voice on does.
+- A long sentence without a comma, a semicolon or a colon is still made in one piece, so its
+  first word waits until Piper has made all of it.
+- The 20 seconds and the clause lengths have no setting.
+- A headset that falls asleep after the 20 seconds wakes up again for the next answer.

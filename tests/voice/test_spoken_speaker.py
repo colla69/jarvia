@@ -152,3 +152,44 @@ def test_a_sink_error_reaches_say_and_ends_the_synthesis():
     time.sleep(STOP_LIMIT_SECONDS)
 
     assert "Three." not in engine.synthesized_texts
+
+
+def test_a_long_sentence_reaches_the_engine_clause_by_clause():
+    engine = FakeEngine()
+    sink = FakeSink(engine)
+    clauses = [
+        "First we look at the whole plan,",
+        "then we pick the parts we need,",
+        "and after that we build the first one.",
+    ]
+
+    SpokenSpeaker(engine, sink).say(" ".join(clauses))
+
+    assert engine.synthesized_texts == clauses
+    assert sink.played_lengths() == [len(clause) for clause in clauses]
+
+
+def test_a_slow_first_sound_is_logged_without_the_text(caplog):
+    engine = FakeEngine()
+    sink = FakeSink(engine)
+    # The start of `say`, then the first sound two seconds later.
+    clock_readings = iter([100.0, 102.0])
+    speaker = SpokenSpeaker(engine, sink, clock=lambda: next(clock_readings))
+    text = "The made-up secret plan."
+
+    with caplog.at_level("WARNING", logger="jarvia.voice.spoken_speaker"):
+        speaker.say(text)
+
+    assert caplog.messages == [f"synthesis_slow seconds=2.0 characters={len(text)}"]
+    assert "secret" not in caplog.text
+
+
+def test_a_quick_first_sound_logs_nothing(caplog):
+    engine = FakeEngine()
+    clock_readings = iter([100.0, 100.5])
+    speaker = SpokenSpeaker(engine, FakeSink(engine), clock=lambda: next(clock_readings))
+
+    with caplog.at_level("WARNING", logger="jarvia.voice.spoken_speaker"):
+        speaker.say("Quick.")
+
+    assert caplog.messages == []
