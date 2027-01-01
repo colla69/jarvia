@@ -24,7 +24,7 @@ class ButtonIcon(Enum):
     VOICE_MUTED = "voice muted"
     MICROPHONE = "microphone"
     MICROPHONE_MUTED = "microphone muted"
-    DELETE_THREAD = "delete thread"
+    DELETE = "delete"
 
 
 # Painted once per icon, so that a button shows the same icon again after a second press.
@@ -43,7 +43,7 @@ def button_icon(icon: ButtonIcon) -> QIcon:
 
 
 def _colour_of(icon: ButtonIcon) -> str:
-    if icon == ButtonIcon.DELETE_THREAD:
+    if icon == ButtonIcon.DELETE:
         return style.DELETE_ICON
     if icon in (ButtonIcon.VOICE_MUTED, ButtonIcon.MICROPHONE_MUTED):
         return style.BUTTON_ICON_MUTED
@@ -87,7 +87,7 @@ def _paint_microphone_muted(painter: QPainter) -> None:
     _paint_strike(painter)
 
 
-def _paint_delete_thread(painter: QPainter) -> None:
+def _paint_delete(painter: QPainter) -> None:
     # The lid with a small handle on top.
     painter.drawLine(QPointF(3, 5), QPointF(15, 5))
     painter.drawLine(QPointF(7.5, 5), QPointF(7.5, 3))
@@ -127,5 +127,5 @@ _PAINTERS = {
     ButtonIcon.VOICE_MUTED: _paint_voice_muted,
     ButtonIcon.MICROPHONE: _paint_microphone,
     ButtonIcon.MICROPHONE_MUTED: _paint_microphone_muted,
-    ButtonIcon.DELETE_THREAD: _paint_delete_thread,
+    ButtonIcon.DELETE: _paint_delete,
 }

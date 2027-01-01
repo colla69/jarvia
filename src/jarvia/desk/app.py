@@ -38,6 +38,7 @@ def run_desk(
     thread_lines: Callable[[str], list[ThreadLine]] | None = None,
     delete_thread: Callable[[str], None] = lambda title: None,
     renamed_thread: Callable[[str], str | None] = lambda title: None,
+    delete_session: Callable[[str], str] = lambda session_name: "",
     connection: Connection | None = None,
     screenshots_folder: Path | None = None,
 ) -> int:
@@ -46,9 +47,10 @@ def run_desk(
     The window shows `start_note` from the beginning, and the lines of `waiting_lines` above
     the input line. It shows the cards of `session_cards` on the left, and the threads of
     `thread_list` and `thread_lines` on the right, and `delete_thread` removes a thread that the
-    owner deletes, and `renamed_thread` gives the title that a renamed thread has now. It
-    connects the owner to a session through `connection`. It keeps pasted
-    screenshots in `screenshots_folder`. `on_ready` is called once, when the tray icon or the
+    owner deletes, and `renamed_thread` gives the title that a renamed thread has now.
+    `delete_session` stops a session whose card the owner deletes, giving a note or an empty
+    text. It connects the owner to a session through `connection`. It keeps pasted screenshots
+    in `screenshots_folder`. `on_ready` is called once, when the tray icon or the
     window is up. Return when the owner chooses Quit, after the conversation has ended.
     """
     application = _application()
@@ -63,6 +65,7 @@ def run_desk(
         thread_lines=thread_lines,
         delete_thread=delete_thread,
         renamed_thread=renamed_thread,
+        delete_session=delete_session,
         connection=connection,
         screenshots_folder=screenshots_folder,
     )

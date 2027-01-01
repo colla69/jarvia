@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 from typing import Protocol
 
+from jarvia.claude_router import router_folder
 from jarvia.commands import EXIT_OK
 from jarvia.commands._conversation import (
     StartFailed,
@@ -29,15 +30,23 @@ from jarvia.notices import INBOX_FOLDER_NAME
 from jarvia.phrases import varied
 from jarvia.ports import Listener, Speaker
 from jarvia.refusal_log import STATE_FOLDER_NAME
+from jarvia.session_board import BOARD_FOLDER_NAME, remove_card
+from jarvia.session_ending import EndResult, end_session
+from jarvia.settings.brain import BrainConfig
 from jarvia.settings.character import CharacterConfig
 from jarvia.settings.update import UpdateConfig
 from jarvia.settings.voice import VoiceConfig
 from jarvia.start_line import BACK_LINES
+from jarvia.threads import THREADS_FOLDER_NAME, delete_thread, session_thread_title
 from jarvia.update.layout import installed_layout, running_version
 from jarvia.update.switch import mark_healthy, report_rollback
 from jarvia.update.watcher import ActivityListener, OwnerActivity, SystemClock, report_news
 
 ALREADY_RUNNING_LINE = "Jarvia is already running."
+COULD_NOT_STOP_NOTE = "I could not stop {name}, so I left it on the list."
+NOT_ON_THIS_MACHINE_NOTE = (
+    "{name} does not run on this machine, so I could not stop it. It may come back on the list."
+)
 HELPER_SESSION_FILE_NAME = "helper-session"
 
 logger = logging.getLogger(__name__)
@@ -120,9 +129,33 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         thread_lines=current_thread_lines,
         delete_thread=delete_helper_thread,
         renamed_thread=current_renamed_thread,
+        delete_session=lambda session_name: delete_owner_session(
+            session_name, config.section(BrainConfig).command
+        ),
         connection=connection,
         screenshots_folder=screenshots_folder,
     )
+
+
+def delete_owner_session(session_name: str, command: str) -> str:
+    """Stop a session of this machine, then take its card and its thread away.
+
+    Give the note for the window, or an empty text. A session that could not be stopped keeps
+    its card and its thread. `command` is the `claude` command of the `[brain]` settings.
+    """
+    # Jarvia's own `claude` processes run there, and the owner must not stop them.
+    result = end_session(session_name, command, own_folders=(helper_folder(), router_folder()))
+    if result == EndResult.COULD_NOT_STOP:
+        return COULD_NOT_STOP_NOTE.format(name=session_name)
+    try:
+        remove_card(helper_folder() / BOARD_FOLDER_NAME, session_name)
+        delete_thread(helper_folder() / THREADS_FOLDER_NAME, session_thread_title(session_name))
+    except OSError:
+        # The session is stopped. The card goes when the board next changes.
+        logger.exception("session_card_not_removed")
+    if result == EndResult.NOT_ON_THIS_MACHINE:
+        return NOT_ON_THIS_MACHINE_NOTE.format(name=session_name)
+    return ""
 
 
 def ears_and_mouth_of(config: Config, config_path: Path, window: DeskWindow) -> DeskWindow:

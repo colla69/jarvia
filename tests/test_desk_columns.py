@@ -15,7 +15,13 @@ from jarvia.desk.happened_feed import (  # noqa: E402
     DELETE_QUESTION,
     HappenedFeed,
 )
-from jarvia.desk.session_cards import COLUMN_WIDTH, NO_SESSIONS_LINE, SessionCards  # noqa: E402
+from jarvia.desk.session_cards import (  # noqa: E402
+    COLUMN_WIDTH,
+    DELETE_SESSION_QUESTION,
+    DELETE_SESSION_TIP,
+    NO_SESSIONS_LINE,
+    SessionCards,
+)
 from jarvia.session_board import Card, CardState  # noqa: E402
 from jarvia.threads import LineAuthor, Thread, ThreadLine  # noqa: E402
 
@@ -395,3 +401,114 @@ def test_the_question_goes_when_another_thread_opens(application):
 
     assert feed.title_to_delete is None
     assert not asks_to_delete(feed, "session alpha")
+
+
+def shown_cards(cards: list[Card]) -> SessionCards:
+    column = SessionCards()
+    column.show_cards(cards)
+    column.show()
+    return column
+
+
+def card_asks_to_delete(column: SessionCards, name: str) -> bool:
+    questions = [
+        label
+        for label in column.findChildren(QtWidgets.QLabel, "deleteQuestion")
+        if label.isVisibleTo(column) and label.text() == DELETE_SESSION_QUESTION
+    ]
+    return (
+        column.name_to_delete == name
+        and len(questions) == 1
+        and column.delete_answer_button(name, "yes").isVisibleTo(column)
+        and column.delete_answer_button(name, "no").isVisibleTo(column)
+    )
+
+
+def shown_card_lines(column: SessionCards) -> list[str]:
+    return [
+        label.text()
+        for label in column.findChildren(QtWidgets.QLabel, "cardLine")
+        if label.isVisibleTo(column)
+    ]
+
+
+def test_the_delete_button_of_a_card_has_an_icon_and_a_tooltip(application):
+    column = shown_cards([card("alpha", CardState.IDLE)])
+
+    button = column.delete_button("alpha")
+
+    assert button.text() == ""
+    assert not button.icon().isNull()
+    assert button.toolTip() == DELETE_SESSION_TIP == "Stop and delete this session"
+    assert button.accessibleName() == DELETE_SESSION_TIP
+    assert button.focusPolicy() == Qt.FocusPolicy.NoFocus
+    assert button.objectName() == "deleteThread"
+    assert button.isVisibleTo(column)
+
+
+def test_a_click_on_the_delete_button_of_a_card_asks_and_sends_nothing(application):
+    column = shown_cards([card("alpha", CardState.IDLE), card("beta", CardState.IDLE)])
+    deleted = []
+    column.session_deleted.connect(deleted.append)
+
+    QTest.mouseClick(column.delete_button("beta"), Qt.MouseButton.LeftButton)
+
+    assert deleted == []
+    assert DELETE_SESSION_QUESTION == "Stop and delete?"
+    assert card_asks_to_delete(column, "beta")
+    assert not card_asks_to_delete(column, "alpha")
+
+
+def test_yes_sends_session_deleted_with_the_name(application):
+    column = shown_cards([card("alpha", CardState.IDLE), card("beta", CardState.IDLE)])
+    deleted = []
+    column.session_deleted.connect(deleted.append)
+    QTest.mouseClick(column.delete_button("beta"), Qt.MouseButton.LeftButton)
+
+    QTest.mouseClick(column.delete_answer_button("beta", "yes"), Qt.MouseButton.LeftButton)
+
+    assert deleted == ["beta"]
+    assert column.name_to_delete is None
+
+
+def test_no_shows_the_card_as_before(application):
+    column = shown_cards([card("alpha", CardState.ASKS, "Delete the old copies?")])
+    lines_before = shown_card_lines(column)
+    deleted = []
+    column.session_deleted.connect(deleted.append)
+    QTest.mouseClick(column.delete_button("alpha"), Qt.MouseButton.LeftButton)
+    assert shown_card_lines(column) == []
+
+    QTest.mouseClick(column.delete_answer_button("alpha", "no"), Qt.MouseButton.LeftButton)
+
+    assert deleted == []
+    assert column.name_to_delete is None
+    assert lines_before != []
+    assert shown_card_lines(column) == lines_before
+
+
+def test_the_question_stays_when_the_same_cards_show_again(application):
+    cards = [card("alpha", CardState.IDLE), card("beta", CardState.IDLE)]
+    column = shown_cards(cards)
+    QTest.mouseClick(column.delete_button("alpha"), Qt.MouseButton.LeftButton)
+
+    column.show_cards(cards)
+    assert card_asks_to_delete(column, "alpha")
+
+    column.show_cards([card("beta", CardState.IDLE)])
+    assert column.name_to_delete is None
+
+
+def test_a_click_on_the_delete_button_does_not_connect(application):
+    column = shown_cards([card("alpha", CardState.IDLE)])
+    chosen = []
+    column.session_chosen.connect(chosen.append)
+
+    QTest.mouseClick(column.delete_button("alpha"), Qt.MouseButton.LeftButton)
+    question = column.findChild(QtWidgets.QLabel, "deleteQuestion")
+    QTest.mouseClick(question, Qt.MouseButton.LeftButton)
+    QTest.mouseClick(column.delete_answer_button("alpha", "no"), Qt.MouseButton.LeftButton)
+    QTest.mouseClick(column.delete_button("alpha"), Qt.MouseButton.LeftButton)
+    QTest.mouseClick(column.delete_answer_button("alpha", "yes"), Qt.MouseButton.LeftButton)
+
+    assert chosen == []

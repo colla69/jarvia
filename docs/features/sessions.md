@@ -60,7 +60,9 @@ usual way. Its output goes to `sessions/alpha.log` in the helper folder.
 If no project fits, Jarvia names up to five with the closest names. If several fit, it asks which
 one. If the session ends within 5 seconds, Jarvia says the last line of its log.
 
-Say "stop the session in alpha" to stop one. The guard lets all three commands run.
+Say "stop the session in alpha" to stop one. The guard lets all three commands run. The window
+can also stop any session of this machine, with the bin on its card; see
+[the desk](desk.md#sessions-and-what-happened).
 
 | Command | What it does |
 |---|---|
@@ -153,7 +155,9 @@ nothing of the old one.
 
 ## What it cannot do
 
-- It stops only sessions that Jarvia opened. Other sessions are only named and messaged.
+- By voice or command, it stops only sessions that Jarvia opened. Other sessions are only named
+  and messaged. The bin on a card in [the window](desk.md#sessions-and-what-happened) stops any
+  session of this machine.
 - It finds only a project that is a folder directly inside a folder of `projects.txt`.
 - It cannot answer the first questions of Remote Control for you.
 - It knows only what Claude Code reports about another session. It does not look into it.

@@ -519,6 +519,52 @@ def test_a_new_owner_line_clears_the_last_answer(window):
     assert window.shown_last_answer == ""
 
 
+def last_answer_label(window):
+    return window.findChild(QtWidgets.QLabel, "lastAnswer")
+
+
+def test_each_sentence_of_the_last_answer_is_a_paragraph(window):
+    window.show()
+    type_and_press_enter(window, "How is the build?")
+    window.next_utterance()
+
+    window.say("It is done.")
+    window.say("Tests pass.")
+    wait_until(lambda: window.shown_last_answer == "It is done. Tests pass.")
+
+    assert last_answer_label(window).text().count("<p") == 2
+
+
+def test_the_last_answer_is_aligned_to_the_left(window):
+    alignment = last_answer_label(window).alignment()
+
+    assert alignment & Qt.AlignmentFlag.AlignLeft
+    assert alignment & Qt.AlignmentFlag.AlignTop
+
+
+def test_a_sentence_that_looks_like_html_shows_as_it_is(window):
+    window.show()
+    type_and_press_enter(window, "How is the build?")
+    window.next_utterance()
+
+    window.say("Use <b> for bold.")
+    wait_until(lambda: window.shown_last_answer == "Use <b> for bold.")
+
+    assert "&lt;b&gt;" in last_answer_label(window).text()
+
+
+def test_a_new_owner_line_leaves_no_paragraph(window):
+    window.show()
+    type_and_press_enter(window, "How is the build?")
+    window.next_utterance()
+    window.say("It is done.")
+    wait_until(lambda: window.shown_last_answer == "It is done.")
+
+    type_and_press_enter(window, "Thanks")
+
+    assert last_answer_label(window).text() == ""
+
+
 def test_a_notice_after_the_answer_replaces_the_last_answer(window):
     window.show()
     type_and_press_enter(window, "How is the build?")
@@ -1241,3 +1287,80 @@ def test_deleting_the_open_thread_goes_back_to_the_rows(window_with_threads):
     assert deleted == ["mail"]
     assert feed.open_thread_title is None
     assert feed.shown_thread_titles == ["session alpha"]
+
+
+@pytest.fixture
+def window_that_deletes_sessions(application):
+    """A window with cards for alpha and beta. Deleting a session takes its card away.
+
+    Yields the window, its connection, the deleted names and, for each name, whether the
+    owner was still connected to it when it was deleted.
+    """
+    board_cards = [
+        Card("alpha", CardState.IDLE, "", time.time()),
+        Card("beta", CardState.WORKING, "", time.time()),
+    ]
+    connection = Connection()
+    deleted = []
+    connected_while_deleting = []
+    notes = {"beta": "beta does not run on this machine."}
+
+    def delete_session(session_name):
+        connected_while_deleting.append(connection.connected_to == session_name)
+        board_cards[:] = [card for card in board_cards if card.session_name != session_name]
+        deleted.append(session_name)
+        return notes.get(session_name, "")
+
+    created = ConversationWindow(
+        "Friday",
+        session_cards=lambda: list(board_cards),
+        thread_list=lambda: [],
+        thread_lines=lambda title: [],
+        delete_session=delete_session,
+        connection=connection,
+    )
+    created.show()
+    yield created, connection, deleted, connected_while_deleting
+    created.hide()
+    created.end_conversation()
+    created.deleteLater()
+
+
+def delete_card(window, session_name):
+    column = window.session_cards_column
+    QTest.mouseClick(column.delete_button(session_name), Qt.MouseButton.LeftButton)
+    QTest.mouseClick(column.delete_answer_button(session_name, "yes"), Qt.MouseButton.LeftButton)
+
+
+def test_deleting_a_session_calls_delete_session_with_its_name(window_that_deletes_sessions):
+    window, connection, deleted, _ = window_that_deletes_sessions
+
+    delete_card(window, "alpha")
+
+    wait_until(lambda: window.session_cards_column.shown_card_names == ["beta"])
+    assert deleted == ["alpha"]
+    assert window.shown_note == ""
+
+
+def test_deleting_the_connected_session_leaves_the_connection_first(
+    window_that_deletes_sessions,
+):
+    window, connection, deleted, connected_while_deleting = window_that_deletes_sessions
+    click_card(window, "alpha")
+    assert connection.connected_to == "alpha"
+
+    delete_card(window, "alpha")
+
+    wait_until(lambda: deleted == ["alpha"])
+    assert connected_while_deleting == [False]
+    assert connection.connected_to is None
+    assert window.shown_connection_text == ""
+
+
+def test_the_note_of_delete_session_shows(window_that_deletes_sessions):
+    window, _, deleted, _ = window_that_deletes_sessions
+
+    delete_card(window, "beta")
+
+    wait_until(lambda: window.shown_note == "beta does not run on this machine.")
+    assert deleted == ["beta"]

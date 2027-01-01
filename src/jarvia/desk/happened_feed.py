@@ -16,17 +16,20 @@ from PySide6.QtWidgets import (
 from jarvia.desk.button_icons import ButtonIcon, button_icon
 from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView
 from jarvia.desk.link_text import text_without_links
-from jarvia.desk.session_cards import plain_label, remove_all_widgets
+from jarvia.desk.session_cards import (
+    ANSWERS,
+    DELETE_ICON_SIZE,
+    YES_ANSWER,
+    plain_label,
+    remove_all_widgets,
+)
 from jarvia.session_board import Card
 from jarvia.threads import LineAuthor, Thread, ThreadLine
 
 COLUMN_WIDTH = 260
 COLUMN_TITLE = "WHAT HAPPENED"
-ANSWERS = ("yes", "no")
-YES_ANSWER = ANSWERS[0]
 DELETE_BUTTON_TIP = "Delete this thread"
 DELETE_QUESTION = "Delete?"
-DELETE_ICON_SIZE = 14
 LINES_PER_NOTICE = 2
 MOST_THREAD_ROWS = 8
 BACK_BUTTON_TEXT = "back"
@@ -244,7 +247,7 @@ class _DeleteControl(QWidget):
         self.title = ""
         self.delete_button = QPushButton()
         self.delete_button.setObjectName("deleteThread")
-        self.delete_button.setIcon(button_icon(ButtonIcon.DELETE_THREAD))
+        self.delete_button.setIcon(button_icon(ButtonIcon.DELETE))
         self.delete_button.setIconSize(QSize(DELETE_ICON_SIZE, DELETE_ICON_SIZE))
         self.delete_button.setToolTip(DELETE_BUTTON_TIP)
         self.delete_button.setAccessibleName(DELETE_BUTTON_TIP)

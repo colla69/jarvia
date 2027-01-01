@@ -151,6 +151,7 @@ class FakeDesk:
         thread_lines,
         delete_thread,
         renamed_thread,
+        delete_session,
         connection,
         screenshots_folder,
     ):
@@ -165,6 +166,7 @@ class FakeDesk:
         self.thread_lines = thread_lines
         self.delete_thread = delete_thread
         self.renamed_thread = renamed_thread
+        self.delete_session = delete_session
         self.start_notes.append(start_note)
         window = FakeDeskWindow(self.utterances)
         self.windows.append(window)
