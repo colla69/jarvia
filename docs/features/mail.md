@@ -3,9 +3,9 @@
 Jarvia reads the mail of one or more accounts over IMAP. It lists the unread mails, finds
 mails by their words and reads one mail aloud in short. Reading never marks a mail as read.
 
-Jarvia also answers and writes mail, and files it. It reads each mail aloud before it sends
-it, and it sends only after your yes. It archives a mail or moves it to the trash only after
-your yes too. It never deletes a mail for good: the provider empties the trash.
+Jarvia also answers, writes and sends mail, and files it, when you ask for it. After it sends a
+mail, it says in one sentence who got it and what it says. It never deletes a mail for good: the
+provider empties the trash.
 
 Each account has a name, such as `private` or `work`. That is the word you say for it.
 
@@ -52,12 +52,11 @@ It can send through Gmail only. For another provider, remove the account and add
 
 ## Answer a mail
 
-Say "answer the first mail and say I will call tomorrow". Jarvia makes a draft, reads you the
-recipient, the subject and the whole text, and asks for a yes. After the yes it sends exactly
-that draft. If you want a change, it makes a new draft and reads it again.
+Say "answer the first mail and say I will call tomorrow". Jarvia makes a draft, sends exactly
+that draft, and says in one sentence who got it and what it says. It reads the draft aloud
+before it sends only if you ask for that.
 
-A draft is a file in `mail-drafts/` of the helper folder. Its id comes from its content, so a
-draft that changes after you heard it gets a new id, and the yes no longer fits it. A sent
+A draft is a file in `mail-drafts/` of the helper folder. Its id comes from its content. A sent
 draft is removed, so it cannot go out twice.
 
 Gmail keeps a copy of each sent mail in its sent folder by itself. For another provider,
@@ -80,9 +79,9 @@ Jarvia puts the copy there.
 | `jarvia mail trash <id>` | Moves one mail to the trash. |
 | `jarvia mail mark-read <id>`, `jarvia mail mark-unread <id>` | Marks one mail. |
 
-Each command changes one mail at most. The helper session may run every command but `add` and
-`remove`. The guard refuses those two for it. For `send`, `archive` and `trash`, the guard waits
-for your yes, and one yes allows one unchanged call.
+Each command changes one mail at most. The helper session may run every command. It runs
+`remove` only when you ask for it. `add` asks for the password in a terminal, so only you can run
+it.
 
 ## Try it
 
@@ -92,16 +91,16 @@ for your yes, and one yes allows one unchanged call.
 3. Start Jarvia and ask "any unread mail?". The helper names the unread mails, and they stay
    unread.
 4. Say "read me the first one". Jarvia says the mail in short.
-5. Say "answer it and say I will call tomorrow". Jarvia reads the recipient, the subject and the
-   text, and asks for a yes. Say "no". Nothing is sent.
-6. Ask again and say "yes". The mail goes out, and the draft is gone from `mail-drafts/`.
-7. Say "archive that mail". Jarvia asks for a yes, and after it, the mail leaves the inbox.
+5. Say "answer it and say I will call tomorrow". The mail goes out without a question. Jarvia
+   says who got it and what it says, and the draft is gone from `mail-drafts/`.
+6. Say "archive that mail". The mail leaves the inbox, and Jarvia names it.
 
 ## What it cannot do
 
 - It never deletes a mail for good; trashing only moves it.
 - It cannot send an attachment.
 - It lists at most 20 unread mails for each account, and it searches only the inbox.
-- It cannot add or remove an account by voice. Only you can, in a terminal.
+- It cannot add an account by voice. Only you can, in a terminal.
+- It does not read a mail aloud before it sends it, unless you ask for that.
 - It sends only over SMTP with TLS on port 465.
 - It signs in only with an app password, not with your normal password.

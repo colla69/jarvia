@@ -37,7 +37,6 @@ def run_conversation(
     # Quoted, because `threading.Lock` is a function in Python 3.12 and does not support `|`.
     speaking: "threading.Lock | None" = None,
     opening: str | None = None,
-    record_utterance: Callable[[str], None] | None = None,
     reflexes: Sequence[Reflex] = (),
 ) -> None:
     """Answer each utterance. With `attention`, answer only those meant for Jarvia.
@@ -47,11 +46,8 @@ def run_conversation(
     With `acknowledge_after`, speak what `acknowledgement` returns when no answer has started
     after that many seconds. It is called each time, so it can give a new wording.
 
-    `record_utterance` gets each request of the owner before the brain does, so the guard can
-    look for a yes in it. The owner did not say the opening, so it is not recorded.
-
     Each request is first offered to the `reflexes`, in order. The first that handles it ends
-    its way: it is not recorded either, so a "yes" to a reflex is no yes for the guard.
+    its way, and the brain does not get it.
 
     `speaking` is held from the first spoken sentence of an answer to the last one, so another
     thread that takes the same lock never speaks in the middle of an answer.
@@ -90,8 +86,6 @@ def run_conversation(
             if attention is not None:
                 attention.answered()
             continue
-        if record_utterance is not None:
-            record_utterance(request)
         answer(request)
 
 

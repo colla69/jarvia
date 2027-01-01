@@ -7,14 +7,16 @@ from importlib import resources
 from importlib.resources.abc import Traversable
 from pathlib import Path
 
-from jarvia.confirmation import create_state_folder
+from jarvia.refusal_log import create_state_folder
 from jarvia.settings._example import commented_example_config
 
 HELPER_FOLDER_VARIABLE = "JARVIA_HOME"
 DEFAULT_HELPER_FOLDER = "~/jarvia-helper"
 CONFIG_NAME = "config.toml"
-ALLOWED_ACTIONS_NAME = "allowed-actions.txt"
 BLOCKED_ACTIONS_NAME = "blocked-actions.txt"
+# An older helper has this file. It stays where it is, and nothing reads it any more.
+_OLDER_ALLOWED_ACTIONS_NAME = "allowed-actions.txt"
+_FILES_OF_THE_OLDER_YES = ("pending.json", "last-utterance.json")
 # The installed copy of Jarvia, which `jarvia.update` looks after.
 INSTALL_FOLDER_NAME = "install"
 
@@ -77,11 +79,16 @@ def needs_survey(folder: Path) -> bool:
 
 
 def _add_what_an_older_helper_lacks(folder: Path) -> None:
-    # Only a folder that Jarvia created has this file.
-    if not os.path.isfile(folder / ALLOWED_ACTIONS_NAME):
+    # Only a folder that Jarvia created has one of these files.
+    files_of_jarvia = (_OLDER_ALLOWED_ACTIONS_NAME, BLOCKED_ACTIONS_NAME)
+    made_by_jarvia = any(os.path.isfile(folder / name) for name in files_of_jarvia)
+    if not made_by_jarvia:
         return
     try:
-        create_state_folder(folder)
+        state_folder = create_state_folder(folder)
+        # The guard asks for no yes any more. The second file holds the owner's last words.
+        for name in _FILES_OF_THE_OLDER_YES:
+            (state_folder / name).unlink(missing_ok=True)
         blocked_actions = folder / BLOCKED_ACTIONS_NAME
         if not blocked_actions.exists():
             template = resources.files("jarvia") / "helper_template" / BLOCKED_ACTIONS_NAME

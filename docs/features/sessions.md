@@ -47,9 +47,6 @@ The owner's line is: "LINE"
 
 Jarvia does what the line asks, sends the answer to that session and says nothing aloud.
 
-An action that needs a yes does not run. The answer says what it was, and you ask Jarvia for it
-by voice.
-
 ## Opening and stopping
 
 Say "open a session in alpha". Jarvia looks for a folder called `alpha` directly inside one of
@@ -61,13 +58,13 @@ usual way. Its output goes to `sessions/alpha.log` in the helper folder.
 If no project fits, Jarvia names up to five with the closest names. If several fit, it asks which
 one. If the session ends within 5 seconds, Jarvia says the last line of its log.
 
-Say "stop the session in alpha" to stop one. The guard asks for your yes first.
+Say "stop the session in alpha" to stop one. The guard lets all three commands run.
 
-| Command | What it does | The guard |
-|---|---|---|
-| `jarvia session open NAME` | Opens a session in the project NAME | lets it run |
-| `jarvia session list` | Names the sessions that Jarvia opened and that still run | lets it run |
-| `jarvia session stop NAME` | Stops one of them | asks for your yes |
+| Command | What it does |
+|---|---|
+| `jarvia session open NAME` | Opens a session in the project NAME |
+| `jarvia session list` | Names the sessions that Jarvia opened and that still run |
+| `jarvia session stop NAME` | Stops one of them |
 
 Remote Control asks once whether to turn it on, and whether you trust a folder. Answer both by
 running `claude remote-control` once in the project folder yourself.
@@ -119,8 +116,8 @@ nothing of the old one.
    the line goes away, Jarvia says the reply, and the board shows `alpha: done` with the result.
 6. Say "open a session in alhpa". Jarvia says that no project is called that and names the
    closest ones.
-7. Say "stop the session in alpha". Jarvia asks for a yes. Say "yes". Jarvia says
-   `Stopped the session in alpha.`
+7. Say "stop the session in alpha". Jarvia says `Stopped the session in alpha.` without a
+   question.
 8. In another Claude Code session on the same machine, let it send the two lines of
    [Typing from a session](#typing-from-a-session) to the helper session, with the line
    `what time is it`. The answer arrives in that session, and Jarvia says nothing.
@@ -137,7 +134,8 @@ nothing of the old one.
   finished or asked something since then still shows its old state.
 - A session that Jarvia never heard of is not on the board.
 - Jarvia cannot check that you typed the line. Every session on the machine can send such a
-  message, so a typed line never counts as a yes.
+  message, and the helper does what it asks, as for a spoken line. Only the guard's never-list
+  stops it.
 - A reply that another session sends later is spoken. It is not written to the session where you
   typed.
 - A typed line and its answer do not appear in Jarvia's window.

@@ -33,23 +33,26 @@ def test_the_separators_and_texts():
 
 
 @pytest.mark.parametrize(
-    ("command", "emptied_files"),
+    ("command", "written_files"),
     [
         ("echo a > b", ["b"]),
         ("echo a >b 2>&1", ["b"]),
         ("echo a >| b", ["b"]),
         ("echo a &> b", ["b"]),
         ("echo a 2> 'b c'", ["b c"]),
-        ("echo a >> b", []),
+        ("echo a >> b", ["b"]),
+        ("echo a &>> b", ["b"]),
+        ("cat <> b", ["b"]),
         ("cat < b", []),
+        ("cat <<< b", []),
         ("echo 'a > b'", []),
         ("echo a >&2", []),
     ],
 )
-def test_the_files_that_a_part_empties(command, emptied_files):
+def test_the_files_that_a_part_writes_into(command, written_files):
     [part] = split_command(command)
 
-    assert part.emptied_files() == emptied_files
+    assert part.written_files() == written_files
 
 
 def test_a_number_before_a_redirection_is_no_word():

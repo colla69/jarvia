@@ -23,7 +23,6 @@ from jarvia.config import (
     default_config_path,
     old_settings_note,
 )
-from jarvia.confirmation import record_utterance
 from jarvia.connection import ConnectedBrain, Connection
 from jarvia.connection_reflex import ConnectionReflex
 from jarvia.connection_wish import ConnectionWishes, has_card
@@ -172,7 +171,6 @@ def converse(
             ),
             speaking=speaking,
             opening=SURVEY_REQUEST if needs_survey(folder) else None,
-            record_utterance=_utterance_recorder(folder),
             # The book commands come first.
             reflexes=(*reading.reflexes, *connection_reflexes),
         )
@@ -275,17 +273,6 @@ class ConnectionAnnouncer:
         if left_session is not None and not has_card(board_folder, left_session):
             return f"{left_session} is gone. Back with me, {self._address}."
         return f"Back with me, {self._address}."
-
-
-def _utterance_recorder(folder: Path) -> Callable[[str], None]:
-    def record(utterance: str) -> None:
-        try:
-            record_utterance(folder, utterance)
-        except OSError:
-            # The conversation goes on. Without the record, the guard finds no yes and refuses.
-            logger.exception("utterance_not_recorded")
-
-    return record
 
 
 @contextlib.contextmanager

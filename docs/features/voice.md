@@ -9,7 +9,7 @@ The voice joins three parts: [the ears](ears.md) cut the sound into utterances,
 
 ## Turning it on
 
-The voice is off at first. Tell Jarvia "turn the voice on", and say yes when it asks. Or run:
+The voice is off at first. Tell Jarvia "turn the voice on". Or run:
 
 ```sh
 jarvia settings set voice.enabled true
@@ -80,8 +80,8 @@ another device keeps the headset in its good mode.
 
 1. Run `jarvia voice test`. Jarvia speaks one sentence, and prints what you say after it and how
    long hearing took.
-2. Type "turn the voice on" in the window of `jarvia run`, and "yes" when Jarvia asks. Restart
-   `jarvia run`.
+2. Type "turn the voice on" in the window of `jarvia run`. Jarvia changes the setting without a
+   question. Restart `jarvia run`.
 3. Say "what's up?". The tray shows "listening" while you speak. The window shows your line, and
    Jarvia speaks the answer.
 4. Ask a question with a long answer. While Jarvia speaks, say "stop". The speech stops, and the
@@ -89,7 +89,7 @@ another device keeps the headset in its good mode.
 5. Type a line in the window. Jarvia answers it as well, and speaks the answer.
 6. Set `device` under `[ears]` to a made-up name, such as `"no such microphone"`. Within a few
    seconds, the window names the problem with the microphone, and typing still works. Set it back.
-7. Say "turn the voice off", say yes, and restart. Jarvia is silent again.
+7. Say "turn the voice off", and restart. Jarvia is silent again.
 
 ## What it cannot do
 

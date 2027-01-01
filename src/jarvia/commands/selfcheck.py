@@ -14,12 +14,7 @@ from jarvia.abilities import plugin_folder
 from jarvia.commands import EXIT_OK
 from jarvia.commands._dependencies import Dependencies
 from jarvia.discovery import public_modules
-from jarvia.helper import (
-    ALLOWED_ACTIONS_NAME,
-    BLOCKED_ACTIONS_NAME,
-    CONFIG_NAME,
-    GITIGNORE_TEMPLATE_NAME,
-)
+from jarvia.helper import BLOCKED_ACTIONS_NAME, CONFIG_NAME, GITIGNORE_TEMPLATE_NAME
 from jarvia.settings._example import example_config, settings_modules
 from jarvia.update.switch import LAUNCHER_TEMPLATE_NAME
 
@@ -27,7 +22,6 @@ EXIT_BROKEN = 1
 
 _TEMPLATE_NAMES = (
     "CLAUDE.md",
-    ALLOWED_ACTIONS_NAME,
     BLOCKED_ACTIONS_NAME,
     CONFIG_NAME,
     GITIGNORE_TEMPLATE_NAME,

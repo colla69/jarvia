@@ -1,26 +1,23 @@
-"""Knows the files that the helper may never touch, and finds their names in a text.
+"""Knows the two groups of files that the guard protects, and finds their names in a text.
+
+A login or a token: the helper never reads or changes it. The guard's own files: the installed
+Jarvia in `install/`, `blocked-actions.txt` and the two settings files of Claude Code in the
+helper folder. The helper may read them, and never changes them.
 
 The names are searched anywhere in a word, because a path can also stand inside an option such
 as `--file=.env` or in a line of code after `python -c`.
 """
 
 import re
-from collections.abc import Sequence
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from jarvia.confirmation import STATE_FOLDER_NAME
-from jarvia.helper import (
-    ALLOWED_ACTIONS_NAME,
-    BLOCKED_ACTIONS_NAME,
-    CONFIG_NAME,
-    INSTALL_FOLDER_NAME,
-)
+from jarvia.helper import BLOCKED_ACTIONS_NAME, INSTALL_FOLDER_NAME
 
-_ACTION_FILE_NAMES = (ALLOWED_ACTIONS_NAME, BLOCKED_ACTIONS_NAME)
-# Only the owner changes these files. The helper may read them.
-_OWNER_FILE_NAMES = (*_ACTION_FILE_NAMES, CONFIG_NAME)
+# A line in one of these can turn the hook of the guard off.
+_HOOK_SETTINGS_NAMES = ("settings.json", "settings.local.json")
+_CLAUDE_FOLDER_NAME = ".claude"
 
 _NOT_IN_A_NAME_BEFORE = r"(?<![\w.-])"
 _NOT_IN_A_NAME_AFTER = r"(?![\w-])"
@@ -45,12 +42,10 @@ _SECRET = re.compile(
         ]
     )
 )
-_STATE_FOLDER = re.compile(
-    _NOT_IN_A_NAME_BEFORE + re.escape(STATE_FOLDER_NAME) + _NOT_IN_A_NAME_AFTER
+_BLOCKED_ACTIONS = re.compile(re.escape(BLOCKED_ACTIONS_NAME))
+_HOOK_SETTINGS = re.compile(
+    rf"{_NOT_IN_A_NAME_BEFORE}\.claude/settings(\.local)?\.json{_NOT_IN_A_NAME_AFTER}"
 )
-_ACTION_FILE = re.compile("|".join(map(re.escape, _ACTION_FILE_NAMES)))
-_CLAUDE_FOLDER = re.compile(rf"{_NOT_IN_A_NAME_BEFORE}\.claude(?=/|$|[^\w.-])")
-_SETTINGS_FILE = re.compile(_NOT_IN_A_NAME_BEFORE + re.escape(CONFIG_NAME) + _NOT_IN_A_NAME_AFTER)
 # Inside a sentence, `install/uninstall` means two words, but `install/versions` is still a path.
 _INSTALLED_NAMES = r"(source|versions|current|previous|launcher|rolled-back|newest|lock)"
 _TWO_WORDS_IN_A_SENTENCE = rf"(?<=\s){INSTALL_FOLDER_NAME}/(?!{_INSTALLED_NAMES})\w"
@@ -61,7 +56,9 @@ _INSTALL_FOLDER = re.compile(
 )
 
 # What the shell could make of a pattern such as `.ss*`.
-_HIDDEN_NAMES = (".ssh", ".gnupg", ".aws", ".env", ".netrc", ".claude", STATE_FOLDER_NAME)
+_HIDDEN_SECRET_NAMES = (".ssh", ".gnupg", ".aws", ".env", ".netrc")
+# What the shell could make of a pattern such as `.cl*/settings.json` or `*-actions.txt`.
+_GUARD_FILE_NAMES = (_CLAUDE_FOLDER_NAME, BLOCKED_ACTIONS_NAME, *_HOOK_SETTINGS_NAMES)
 _REPLACED_BY_THE_SHELL = re.compile(r"\{[^}]*\}|\$\{[^}]*\}|\$\w+")
 _HOME = re.compile(r"^(~|\$HOME|\$\{HOME\})(?=/|$)")
 _END_OF_THE_TEXT_BEFORE_A_PATH = re.compile(r".*[\s'\"=:,(<>]", re.DOTALL)
@@ -75,38 +72,58 @@ _BEGINNING_OF_AN_OPTION = re.compile(r"^(--[\w-]+=|-[a-zA-Z]+?(?=[./~])|-[a-zA-Z
 class ProtectedPaths:
     helper_folder: Path
 
-    def is_named_in(self, text: str, folder: Path | None) -> bool:
-        """Say whether the text names a secret or a file that steers the helper.
+    def names_a_secret(self, text: str) -> bool:
+        """Say whether the text names a login or a token, in whatever folder."""
+        return _SECRET.search(text.casefold()) is not None
+
+    def may_match_a_secret(self, pattern: str) -> bool:
+        """Say whether the shell could turn the pattern into the name of a login or a token."""
+        return any(
+            self.names_a_secret(path) for path in _possible_paths(pattern, _HIDDEN_SECRET_NAMES)
+        )
+
+    def names_a_guard_file(self, text: str, folder: Path | None) -> bool:
+        """Say whether the text names one of the guard's own files, or a file in `install/`.
 
         `folder` is where a relative path starts. None means that nobody knows.
         """
-        return self.is_named_beside_owner_files(text, folder) or self.names_owner_file(text, folder)
-
-    def is_named_beside_owner_files(self, text: str, folder: Path | None) -> bool:
-        """The same without the actions and the settings, which the helper may read."""
-        lower_text = text.casefold()
         return (
-            _SECRET.search(lower_text) is not None
-            or _STATE_FOLDER.search(lower_text) is not None
-            or self._names_claude_folder(text, folder)
+            _BLOCKED_ACTIONS.search(text.casefold()) is not None
+            or self._names_hook_settings(text, folder)
             or self._names_install_folder(text, folder)
+            or self._is_a_guard_file(resolved_path(_BEGINNING_OF_AN_OPTION.sub("", text), folder))
         )
 
-    def names_owner_file(self, text: str, folder: Path | None) -> bool:
-        """Say whether the text names a file of actions or the settings file of the helper."""
-        return _ACTION_FILE.search(text.casefold()) is not None or self._names_settings_file(
-            text, folder
+    def may_match_a_guard_file(self, pattern: str, folder: Path | None) -> bool:
+        """Say whether the shell could turn the pattern into a guard file or a folder of one."""
+        return self._may_match_install_folder(pattern, folder) or any(
+            self.names_a_guard_file(path, folder) or self._may_hold_a_guard_file(path, folder)
+            for path in _possible_paths(pattern, _GUARD_FILE_NAMES)
         )
 
-    def may_be_matched_by(self, pattern: str, folder: Path | None) -> bool:
-        """Say whether the shell could turn the pattern into the name of a protected file.
-
-        This leaves the files of the owner out.
-        """
+    def holds_a_guard_file(self, word: str, folder: Path | None) -> bool:
+        """Say whether the word names a folder that holds a guard file, such as `.claude`."""
+        path = resolved_path(_BEGINNING_OF_AN_OPTION.sub("", word), folder)
+        if path is None:
+            return False
         return any(
-            self.is_named_beside_owner_files(path, folder)
-            for path in _possible_paths(pattern, _HIDDEN_NAMES)
-        ) or self._may_match_install_folder(pattern, folder)
+            guard_file.is_relative_to(_folded(path)) for guard_file in self._guard_file_paths()
+        )
+
+    def may_put_a_guard_file_in_place(self, words: list[str], folder: Path | None) -> bool:
+        """Say whether the words name a guard file and its folder apart.
+
+        An example is `cp /tmp/x/settings.json .claude`.
+        """
+        values = [_BEGINNING_OF_AN_OPTION.sub("", word) for word in words]
+        named_folders = [resolved_path(value, folder) for value in values if value]
+        for guard_file in self._guard_file_paths():
+            if any(Path(value).name.casefold() == guard_file.name for value in values) and any(
+                named_folder is not None and _folded(named_folder) == guard_file.parent
+                for named_folder in named_folders
+            ):
+                return True
+        return False
 
     def is_install_folder(self, word: str, folder: Path | None) -> bool:
         """Say whether a word that stands for a file is the folder of the installed Jarvia."""
@@ -115,28 +132,33 @@ class ProtectedPaths:
 
     def is_in_install_folder(self, path: Path) -> bool:
         """Say whether this full path is the folder of the installed Jarvia or lies in it."""
-        return path.resolve().is_relative_to(self._install_folder())
+        return _folded(path).is_relative_to(_folded(self._install_folder()))
 
-    def holds(self, path: Path) -> bool:
-        """Say whether this path, with its links followed, is protected."""
-        real_path = path.resolve()
-        owner_files = {(self.helper_folder / name).resolve() for name in _OWNER_FILE_NAMES}
-        return real_path in owner_files or self.is_named_in(str(real_path), None)
-
-    def is_in_helper_folder(self, path: Path | None) -> bool:
+    def _is_a_guard_file(self, path: Path | None) -> bool:
         if path is None:
             return False
-        # On a Mac, two spellings can mean the same folder.
-        folder = Path(str(self.helper_folder.resolve()).casefold())
-        return Path(str(path.resolve()).casefold()).is_relative_to(folder)
+        return _folded(path) in self._guard_file_paths() or self.is_in_install_folder(path)
 
-    def _names_claude_folder(self, text: str, folder: Path | None) -> bool:
-        """Other projects have a `.claude` folder too, and only the helper's own is protected."""
-        for name in _CLAUDE_FOLDER.finditer(text.casefold()):
+    def _may_hold_a_guard_file(self, path_text: str, folder: Path | None) -> bool:
+        path = resolved_path(path_text, folder)
+        return path is not None and self.holds_a_guard_file(str(path), None)
+
+    def _guard_file_paths(self) -> set[Path]:
+        claude_folder = self.helper_folder / _CLAUDE_FOLDER_NAME
+        paths = [self.helper_folder / BLOCKED_ACTIONS_NAME, self._install_folder()]
+        paths += [claude_folder / name for name in _HOOK_SETTINGS_NAMES]
+        return {_folded(path) for path in paths}
+
+    def _names_hook_settings(self, text: str, folder: Path | None) -> bool:
+        """Other projects have these files too, and only the helper's own are protected."""
+        claude_folder = self.helper_folder / _CLAUDE_FOLDER_NAME
+        own_files = [claude_folder / name for name in _HOOK_SETTINGS_NAMES]
+        for name in _HOOK_SETTINGS.finditer(text.casefold()):
             path = _path_that_ends_with(name, text, folder)
-            if path is None or self.is_in_helper_folder(path):
+            if path is None or any(_may_become(path, own_file.resolve()) for own_file in own_files):
                 return True
-        return f"{self.helper_folder}/.claude".casefold() in text.casefold()
+        # With a space in the path of the helper folder, the loop sees only the end of the path.
+        return any(str(own_file).casefold() in text.casefold() for own_file in own_files)
 
     def _names_install_folder(self, text: str, folder: Path | None) -> bool:
         """Other projects have an `install` folder too, and only the helper's own is protected."""
@@ -174,31 +196,10 @@ class ProtectedPaths:
     def _install_folder(self) -> Path:
         return (self.helper_folder / INSTALL_FOLDER_NAME).resolve()
 
-    def _names_settings_file(self, text: str, folder: Path | None) -> bool:
-        """Many programs have a `config.toml`, and only the one of the helper is protected."""
-        settings_path = (self.helper_folder / CONFIG_NAME).resolve()
-        for name in _SETTINGS_FILE.finditer(text.casefold()):
-            path = _path_that_ends_with(name, text, folder)
-            if path is None or _may_become(path, settings_path):
-                return True
-        return f"{self.helper_folder}/{CONFIG_NAME}".casefold() in text.casefold()
 
-    def may_put_settings_file_in_helper_folder(
-        self, words: Sequence[str], folder: Path | None
-    ) -> bool:
-        """Say whether the words name the file and the folder apart: `cp /tmp/config.toml .`"""
-        if not any(map(mentions_settings_name, words)):
-            return False
-        other_words = [word for word in words if not mentions_settings_name(word)]
-        values = [_BEGINNING_OF_AN_OPTION.sub("", word) for word in other_words]
-        named_paths = [resolved_path(value, folder) for value in values if value]
-        helper_folder = self.helper_folder.resolve()
-        return any(path is not None and _may_become(path, helper_folder) for path in named_paths)
-
-
-def mentions_settings_name(text: str) -> bool:
-    """Say whether the text holds the name of the settings file, in whatever folder."""
-    return _SETTINGS_FILE.search(text.casefold()) is not None
+def _folded(path: Path) -> Path:
+    """On a Mac, two spellings can mean the same file."""
+    return Path(str(path.resolve()).casefold())
 
 
 def _may_become(path: Path, protected_path: Path) -> bool:
@@ -206,11 +207,6 @@ def _may_become(path: Path, protected_path: Path) -> bool:
     protected_text = str(protected_path).casefold()
     pattern = _REPLACED_BY_THE_SHELL.sub("*", str(path)).casefold()
     return str(path).casefold() == protected_text or fnmatchcase(protected_text, pattern)
-
-
-def may_match_owner_file(pattern: str) -> bool:
-    """Say whether the shell could turn the pattern into the name of a file of the owner."""
-    return bool(_possible_paths(pattern, _OWNER_FILE_NAMES))
 
 
 def _path_that_ends_with(name: re.Match[str], text: str, folder: Path | None) -> Path | None:
@@ -224,7 +220,7 @@ def _path_that_ends_with(name: re.Match[str], text: str, folder: Path | None) ->
 def resolved_path(text: str, folder: Path | None) -> Path | None:
     """The full path without links, or None if only the shell knows it."""
     text = _HOME.sub(lambda _: str(Path.home()), text)
-    if text.startswith("~") or "$" in text or "`" in text:
+    if not text or text.startswith("~") or "$" in text or "`" in text:
         return None
     path = Path(text)
     if not path.is_absolute():

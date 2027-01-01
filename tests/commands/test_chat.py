@@ -38,28 +38,6 @@ def test_chat_starts_with_an_empty_board(config_path, tmp_path, monkeypatch):
     assert cards(tmp_path / BOARD_FOLDER_NAME) == []
 
 
-def test_chat_records_what_the_owner_says_for_the_guard(config_path, tmp_path, monkeypatch):
-    monkeypatch.setattr("sys.stdin", io.StringIO("remove it\nyes\n"))
-
-    assert main(["chat"], lambda config: FakeBrain([["Shall I?"], ["Done."]])) == 0
-
-    last_utterance = json.loads((tmp_path / ".jarvia" / "last-utterance.json").read_text())
-    assert last_utterance["text"] == "yes"
-
-
-def test_chat_goes_on_when_it_cannot_record_what_the_owner_says(
-    config_path, tmp_path, monkeypatch, capsys, caplog
-):
-    (tmp_path / ".jarvia").write_text("a file in the place of the folder")
-    monkeypatch.setattr("sys.stdin", io.StringIO("a private sentence\n"))
-
-    assert main(["chat"], lambda config: FakeBrain([["Done."]])) == 0
-
-    assert capsys.readouterr().out == "Done.\n"
-    assert [record.message for record in caplog.records] == ["utterance_not_recorded"]
-    assert "a private sentence" not in caplog.text
-
-
 class TerminalStream(io.StringIO):
     def isatty(self) -> bool:
         return True
