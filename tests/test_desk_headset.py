@@ -532,9 +532,7 @@ def test_a_spoken_sentence_without_a_failure_before_shows_no_note(window, ears):
     assert window.notes == []
 
 
-def test_a_later_failure_is_logged_without_a_traceback_and_without_the_text(
-    window, ears, caplog
-):
+def test_a_later_failure_is_logged_without_a_traceback_and_without_the_text(window, ears, caplog):
     mouth = SwitchableMouth()
     mouth.output_is_there = False
     headset = started_headset(window, ears, mouth, FakeClock())
