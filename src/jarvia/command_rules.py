@@ -360,8 +360,8 @@ def _sort_may_write_or_start(words: Words) -> bool:
     for option in _options(words):
         if option.startswith("--"):
             name = option.split("=", 1)[0]
-            writing_names = [full for full in _SORT_LONG_OPTIONS_THAT_WRITE if full.startswith(name)]
-            if len(name) > 2 and writing_names:
+            matches = [full for full in _SORT_LONG_OPTIONS_THAT_WRITE if full.startswith(name)]
+            if len(name) > 2 and matches:
                 return True
         elif not set(_SORT_SHORT_OPTIONS_THAT_WRITE).isdisjoint(option):
             return True

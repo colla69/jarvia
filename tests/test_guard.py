@@ -299,7 +299,7 @@ def test_reading_the_installed_copy_runs(tool_name, tool_input, judge_tool):
         ("Bash", {"command": "uniq install/current/{README.md,src/x.py}"}),
         ("Bash", {"command": "cd install/current && uniq src/gu*.py"}),
         ("Bash", {"command": "sort {-o,install/current/src/x.py} /tmp/x"}),
-        ("Bash", {"command": "cd install/current && cat /tmp/c | sort -S 1K --compress-program=sh"}),
+        ("Bash", {"command": "cd install/current && cat /tmp/c | sort -S 1 --compress-program=sh"}),
         ("Bash", {"command": "cd install/current && ls | sort -T src"}),
         ("Bash", {"command": "cd install/current && ls | sort --temporary-directory=src"}),
         ("Bash", {"command": f"{SEARCH_THE_INSTALLED_COPY} | cut -c1-80 > src/found.txt"}),
