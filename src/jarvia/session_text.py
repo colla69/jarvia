@@ -25,7 +25,6 @@ STEP_DETAIL_LENGTH = 80
 # The first of these that the input of a tool call has tells what the call does.
 STEP_DETAIL_KEYS = ("description", "file_path", "pattern", "command")
 _SESSION_ID = re.compile(r"[0-9a-fA-F-]+")
-_STOP_TIMEOUT_SECONDS = 2
 
 logger = logging.getLogger(__name__)
 
@@ -130,10 +129,11 @@ class _Follow:
         self._thread.start()
 
     def stop(self) -> None:
+        # No join: the window calls this on its own thread, and the watch thread can sit
+        # in `claude agents --json` for seconds. The lock alone keeps `on_lines` silent
+        # after this returns; the daemon thread ends at its next check.
         with self._handing_over:
             self._must_stop.set()
-        if self._thread is not threading.current_thread():
-            self._thread.join(_STOP_TIMEOUT_SECONDS)
 
     def _watch(self) -> None:
         has_said_there_is_no_file = False

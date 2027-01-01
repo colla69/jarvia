@@ -154,9 +154,11 @@ class FakeDesk:
         delete_session,
         connection,
         screenshots_folder,
+        session_text,
     ):
         self.names_and_folders.append((name, helper_folder))
         self.screenshots_folder = screenshots_folder
+        self.session_text = session_text
         self.connection = connection
         if self.connected_before_the_conversation is not None:
             connection.connect(self.connected_before_the_conversation)
