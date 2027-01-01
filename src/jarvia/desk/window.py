@@ -1,15 +1,24 @@
 """The window: the orb in the middle, the words under it, one input line below."""
 
 import html
+import logging
 import queue
 from collections.abc import Callable
+from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QCloseEvent, QHideEvent, QKeyEvent, QResizeEvent, QShowEvent
+from PySide6.QtGui import (
+    QCloseEvent,
+    QHideEvent,
+    QImage,
+    QKeyEvent,
+    QPixmap,
+    QResizeEvent,
+    QShowEvent,
+)
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -23,6 +32,8 @@ from jarvia.desk.happened_feed import HappenedFeed
 from jarvia.desk.heard_words import sure_and_guessed
 from jarvia.desk.orb import OrbWidget
 from jarvia.desk.orb_motion import orb_look
+from jarvia.desk.picture_input import PictureInput
+from jarvia.desk.screenshots import save_screenshot, with_screenshots
 from jarvia.desk.session_cards import SessionCards
 from jarvia.desk.state import (
     OWNER_NAME,
@@ -48,6 +59,11 @@ VOICE_MUTED_BUTTON_TIP = "Voice off"
 MUTE_MIC_BUTTON_TIP = "Mute mic"
 MIC_MUTED_BUTTON_TIP = "Mic off"
 BACK_BUTTON_TEXT = "Back to Jarvia"
+REMOVE_SCREENSHOT_BUTTON_TIP = "Remove screenshot"
+REMOVE_SCREENSHOT_BUTTON_TEXT = "×"
+SCREENSHOT_NOT_SAVED_NOTE = "I could not save the screenshot."
+# Small enough that a few previews fit in one row above the input line.
+SCREENSHOT_PREVIEW_HEIGHT = 64
 # While the owner is connected to a session, the orb shrinks to this share of its size.
 CONNECTED_ORB_SIZE_SHARE = 0.5
 # The word under the orb. A state that is not here shows no word.
@@ -56,6 +72,8 @@ STATE_WORDS = {
     DeskState.THINKING: "THINKING",
     DeskState.SPEAKING: "SPEAKING",
 }
+
+logger = logging.getLogger(__name__)
 
 
 class ConversationWindow(QWidget):
@@ -108,6 +126,7 @@ class ConversationWindow(QWidget):
         thread_lines: Callable[[str], list[ThreadLine]] | None = None,
         delete_thread: Callable[[str], None] = lambda title: None,
         connection: Connection | None = None,
+        screenshots_folder: Path | None = None,
     ) -> None:
         """`waiting_lines` gives the lines above the input line, such as `Waiting for alpha`.
 
@@ -118,6 +137,10 @@ class ConversationWindow(QWidget):
 
         With a `connection`, a click on a card connects the owner to that session, and the
         button `Back to Jarvia` or a click on the orb goes back.
+
+        With a `screenshots_folder`, a picture pasted into the input line is saved there and
+        waits above the input line until the next line is sent. Without it, a pasted picture
+        does nothing.
         """
         super().__init__()
         self._name = name
@@ -148,8 +171,15 @@ class ConversationWindow(QWidget):
         # A session name could look like HTML, and must show as it is.
         self._waiting_label = _plain_label("waiting")
         self._waiting_label.setVisible(False)
-        self._input = QLineEdit()
+        self._screenshots_folder = screenshots_folder
+        self._waiting_screenshots: list[Path] = []
+        self._screenshot_row = QWidget()
+        self._screenshot_row_layout = QHBoxLayout(self._screenshot_row)
+        self._screenshot_row_layout.setContentsMargins(0, 0, 0, 0)
+        self._screenshot_row.setVisible(False)
+        self._input = PictureInput()
         self._input.returnPressed.connect(self._send_typed_line)
+        self._input.picture_pasted.connect(self._keep_screenshot)
         self._whole_talk_button = _icon_toggle_button(ButtonIcon.WHOLE_TALK, WHOLE_TALK_BUTTON_TIP)
         self._whole_talk_button.toggled.connect(self._view.setVisible)
         self._mute_voice = _do_nothing
@@ -194,6 +224,7 @@ class ConversationWindow(QWidget):
         layout.addWidget(self._last_answer_label)
         layout.addWidget(self._view, stretch=2)
         layout.addWidget(self._waiting_label)
+        layout.addWidget(self._screenshot_row)
         input_row = QHBoxLayout()
         input_row.addWidget(self._whole_talk_button)
         input_row.addWidget(self._input, stretch=1)
@@ -281,8 +312,17 @@ class ConversationWindow(QWidget):
         return self._whole_talk_button
 
     @property
-    def input_line(self) -> QLineEdit:
+    def input_line(self) -> PictureInput:
         return self._input
+
+    @property
+    def waiting_screenshots(self) -> list[Path]:
+        """The files of the pasted pictures that go with the next line."""
+        return list(self._waiting_screenshots)
+
+    @property
+    def shows_screenshot_row(self) -> bool:
+        return self._screenshot_row.isVisibleTo(self)
 
     @property
     def voice_mute_button(self) -> QPushButton:
@@ -391,15 +431,7 @@ class ConversationWindow(QWidget):
         A line sent during an answer waits, so the state changes only once the conversation
         takes the line.
         """
-        if not self._takes_lines:
-            return
-        self._heard_so_far = ""
-        self._sure_owner_words, self._guessed_owner_words = text, ""
-        self._last_answer = ""
-        session_name = self._connected_to if is_for_the_connection(text) else None
-        self._transcript.add_owner_line(text, session_name)
-        self._refresh()
-        self._sent_lines.put(text)
+        self._send_line(text, shown_text=text)
 
     def end_conversation(self) -> None:
         self._sent_lines.put(None)
@@ -507,8 +539,79 @@ class ConversationWindow(QWidget):
     def _send_typed_line(self) -> None:
         text = self._input.text()
         self._input.clear()
-        if text.strip():
-            self.send(text)
+        screenshots = self._waiting_screenshots
+        if not screenshots:
+            if text.strip():
+                self.send(text)
+            return
+        if not self._takes_lines:
+            return
+        self._waiting_screenshots = []
+        self._show_waiting_screenshots()
+        count_text = _screenshot_count(screenshots)
+        shown_text = f"{text.strip()} {count_text}" if text.strip() else count_text
+        self._send_line(with_screenshots(text, screenshots), shown_text=shown_text)
+
+    def _send_line(self, line: str, *, shown_text: str) -> None:
+        """Send `line` to the conversation, and show `shown_text` in its place."""
+        if not self._takes_lines:
+            return
+        self._heard_so_far = ""
+        self._sure_owner_words, self._guessed_owner_words = shown_text, ""
+        self._last_answer = ""
+        session_name = self._connected_to if is_for_the_connection(line) else None
+        self._transcript.add_owner_line(shown_text, session_name)
+        self._refresh()
+        self._sent_lines.put(line)
+
+    def _keep_screenshot(self, image: QImage) -> None:
+        if self._screenshots_folder is None:
+            return
+        try:
+            path = save_screenshot(self._screenshots_folder, image)
+        except OSError:
+            logger.exception("screenshot_not_saved")
+            self.show_note(SCREENSHOT_NOT_SAVED_NOTE)
+            return
+        self._waiting_screenshots.append(path)
+        self._show_waiting_screenshots()
+
+    def _remove_screenshot(self, path: Path) -> None:
+        self._waiting_screenshots.remove(path)
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            logger.exception("screenshot_not_deleted")
+        self._show_waiting_screenshots()
+
+    def _show_waiting_screenshots(self) -> None:
+        while (item := self._screenshot_row_layout.takeAt(0)) is not None:
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        for path in self._waiting_screenshots:
+            self._screenshot_row_layout.addWidget(self._screenshot_preview(path))
+        self._screenshot_row_layout.addStretch(1)
+        self._screenshot_row.setVisible(bool(self._waiting_screenshots))
+
+    def _screenshot_preview(self, path: Path) -> QWidget:
+        preview = QWidget()
+        preview_layout = QHBoxLayout(preview)
+        preview_layout.setContentsMargins(0, 0, 0, 0)
+        picture = QLabel()
+        picture.setPixmap(
+            QPixmap(str(path)).scaledToHeight(
+                SCREENSHOT_PREVIEW_HEIGHT, Qt.TransformationMode.SmoothTransformation
+            )
+        )
+        remove_button = QPushButton(REMOVE_SCREENSHOT_BUTTON_TEXT)
+        remove_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        remove_button.setToolTip(REMOVE_SCREENSHOT_BUTTON_TIP)
+        remove_button.setAccessibleName(REMOVE_SCREENSHOT_BUTTON_TIP)
+        remove_button.clicked.connect(lambda: self._remove_screenshot(path))
+        preview_layout.addWidget(picture)
+        preview_layout.addWidget(remove_button, alignment=Qt.AlignmentFlag.AlignTop)
+        return preview
 
     def _show_jarvia_line(self, text: str) -> None:
         self._transcript.add_jarvia_line(text)
@@ -621,6 +724,11 @@ def _chat_line_of(talk_line: TalkLine) -> ChatLine:
         return ChatLine(side, "", "", talk_line.text)
     time_text = talk_line.said_at.strftime("%H:%M")
     return ChatLine(side, talk_line.speaker, time_text, talk_line.text)
+
+
+def _screenshot_count(screenshots: list[Path]) -> str:
+    count = len(screenshots)
+    return "(1 screenshot)" if count == 1 else f"({count} screenshots)"
 
 
 def _do_nothing() -> None:

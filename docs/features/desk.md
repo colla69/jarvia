@@ -41,7 +41,14 @@ From top to bottom:
    shows the whole text until Jarvia answers.
 4. **Jarvia's last answer**, smaller and grey. Your next line clears it.
 5. **The waiting lines**, such as `Waiting for alpha, 3 min`.
-6. **The input line**, with small icon buttons beside it. Each button shows an icon and no
+6. **The waiting screenshots.** Paste a picture into the input line with the paste key of
+   your system, and Jarvia saves it and shows a small preview here, with a `×` button
+   (tooltip `Remove screenshot`) that removes it. Press Enter to send your line with all
+   waiting pictures; with a picture, Enter also sends an empty line. The helper reads each
+   picture from its file. Your words and the whole talk show your line followed by
+   `(1 screenshot)` or `(2 screenshots)`. If a picture cannot be saved, the note says
+   `I could not save the screenshot.`
+7. **The input line**, with small icon buttons beside it. Each button shows an icon and no
    text; its name is in the tooltip. Left of the input line stands the button with three lines
    (tooltip `Whole talk`). It shows and hides the whole conversation as a chat: your lines
    stand in bubbles on the right, Jarvia's on the left, and above the first bubble of each
@@ -215,6 +222,9 @@ tray icon and no window.
     wrapped to the column, and not above the input line. Press `Whole talk`: the note is not in
     the talk. Switch the headset on again and ask something: the foot says that the voice is
     back.
+23. Take a screenshot to the clipboard, paste it into the input line, type "what do you see?"
+    and press Enter. A small preview stands above the input line until Enter, your line reads
+    `what do you see? (1 screenshot)`, and Jarvia answers about what the picture shows.
 
 ## What it cannot do
 
@@ -246,3 +256,8 @@ tray icon and no window.
 - `I am back.` does not say why Jarvia restarted. Jarvia says nothing when it stops.
 - The loudness comes from the microphone frames as they are read. While the hearing model works on
   a long utterance, the ring can stand still for a moment and then catch up.
+- `jarvia chat` takes no pictures. The window takes no dropped files, only a pasted picture.
+- Jarvia deletes a saved screenshot after 7 days, at the next start.
+- The picture goes to Claude as part of the request.
+- A connected session on another machine cannot open the file of a picture.
+- An open thread shows the path of a picture, not the picture.
