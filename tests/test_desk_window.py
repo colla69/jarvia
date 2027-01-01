@@ -259,7 +259,7 @@ def test_a_brain_failure_shows_the_failed_state(window):
 def test_after_a_failed_conversation_the_window_takes_no_more_lines(window):
     window.show()
     window.report_conversation_failure("The brain could not be started.")
-    wait_until(lambda: "could not be started" in window.shown_text)
+    wait_until(lambda: "could not be started" in window.shown_note)
 
     window.send("Hello?")
     window.end_conversation()
@@ -287,10 +287,33 @@ def test_a_heard_line_from_another_thread_reaches_the_conversation(window):
     wait_until(lambda: "You: Is the build green?" in window.shown_text)
 
 
-def test_a_note_from_another_thread_is_shown(window):
+def test_a_reported_note_from_another_thread_reaches_the_foot(window):
     threading.Thread(target=window.report_note, args=("The voice does not work.",)).start()
 
-    wait_until(lambda: "The voice does not work." in window.shown_text)
+    wait_until(lambda: window.shown_note == "The voice does not work.")
+
+
+def test_a_note_shows_at_the_foot_of_the_session_list(application):
+    window = ConversationWindow("Friday", session_cards=lambda: [])
+
+    window.show_note("No sound output has a made-up name.")
+
+    assert window.session_cards_column.shown_note == "No sound output has a made-up name."
+    assert window.shown_note == "No sound output has a made-up name."
+    window.show_note("")
+    assert window.shown_note == ""
+    window.end_conversation()
+    window.deleteLater()
+
+
+def test_a_note_is_not_part_of_the_whole_talk(window):
+    window.say("The deploy has finished.")
+    wait_until(lambda: "deploy" in window.shown_text)
+
+    window.show_note("A made-up note.")
+
+    assert "A made-up note." not in window.shown_text
+    assert all("A made-up note." not in line.text for line in window.shown_chat_lines)
 
 
 def test_the_window_shows_listening_while_an_utterance_is_recorded(window):

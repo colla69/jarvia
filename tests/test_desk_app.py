@@ -16,7 +16,7 @@ class FakeTray:
 
 @pytest.fixture
 def window_at_the_start(monkeypatch, tmp_path):
-    """Run the desk with a tray icon, and return the text of the window and if it is open."""
+    """Run the desk with a tray icon, and return the note of the window and if it is open."""
     monkeypatch.setattr(app, "instance_name", lambda: f"jarvia-test-{uuid.uuid4().hex[:12]}")
     monkeypatch.setattr(app.QSystemTrayIcon, "isSystemTrayAvailable", lambda: True)
     monkeypatch.setattr(app, "_tray", lambda *_: FakeTray())
@@ -25,7 +25,7 @@ def window_at_the_start(monkeypatch, tmp_path):
         seen = []
 
         def converse(window):
-            seen.append((window.shown_text, window.isVisible()))
+            seen.append((window.shown_note, window.isVisible()))
             window.quit_requested.emit()
 
         app.run_desk("Friday", tmp_path, converse, start_note=start_note)

@@ -40,8 +40,7 @@ From top to bottom:
    agree on are white; the words that are still a guess are grey. After you finish, the line
    shows the whole text until Jarvia answers.
 4. **Jarvia's last answer**, smaller and grey. Your next line clears it.
-5. **A note**, such as a problem with the voice, and the waiting lines, such as
-   `Waiting for alpha, 3 min`.
+5. **The waiting lines**, such as `Waiting for alpha, 3 min`.
 6. **The input line**, with small icon buttons beside it. Each button shows an icon and no
    text; its name is in the tooltip. Left of the input line stands the button with three lines
    (tooltip `Whole talk`). It shows and hides the whole conversation as a chat: your lines
@@ -91,6 +90,11 @@ shows a dot, the session name and one small line:
 Without a session, the column says `No sessions yet.` A click on a card connects you to that
 session; [the connection](connection.md) says what happens then.
 
+At the foot of the column, under a thin line, stands a note about trouble that is not part of the
+talk: a problem with the sound devices or the voice, a conversation that failed, or a desktop
+without a tray. The note is never in the middle and never in the whole talk. The foot holds one
+note at a time: a newer one, such as `My voice is back.`, takes the place of the one before.
+
 **Right: `WHAT HAPPENED`.** One row for each [thread](threads.md): the mail, the updates and
 service notices, each session, each topic and the general one. The thread with the newest line
 stands on top. A row shows the title of the thread in bold, and under it the newest line with its
@@ -119,7 +123,7 @@ is hidden, you get a desktop notification. A longer text is cut to 199 character
 icon turns purple.
 
 On a desktop without a system tray, the window stays open, and closing it or pressing Escape ends
-Jarvia. The window says so.
+Jarvia. The note at the foot of `SESSIONS` says so.
 
 ## One Jarvia per user
 
@@ -206,6 +210,11 @@ tray icon and no window.
     `I am back.` or another wording of it once, and the line stands in the window.
 21. In a terminal, run `jarvia chat` and type "what's up?". The answer follows your line. Press
     Ctrl+D to stop.
+21. With the voice on, switch the headset off and ask something in the window. The line
+    `I cannot speak, so read my answers. …` stands at the foot of `SESSIONS` on the left,
+    wrapped to the column, and not above the input line. Press `Whole talk`: the note is not in
+    the talk. Switch the headset on again and ask something: the foot says that the voice is
+    back.
 
 ## What it cannot do
 

@@ -15,7 +15,7 @@ from jarvia.desk.happened_feed import (  # noqa: E402
     DELETE_QUESTION,
     HappenedFeed,
 )
-from jarvia.desk.session_cards import NO_SESSIONS_LINE, SessionCards  # noqa: E402
+from jarvia.desk.session_cards import COLUMN_WIDTH, NO_SESSIONS_LINE, SessionCards  # noqa: E402
 from jarvia.session_board import Card, CardState  # noqa: E402
 from jarvia.threads import LineAuthor, Thread, ThreadLine  # noqa: E402
 
@@ -60,6 +60,47 @@ def test_without_cards_the_column_says_so(application):
     assert column.shown_card_names == []
     assert column.shows_empty_line
     assert NO_SESSIONS_LINE == "No sessions yet."
+
+
+def test_the_session_column_shows_a_note_below_the_cards(application):
+    column = SessionCards()
+    column.show_cards([card("alpha", CardState.IDLE), card("beta", CardState.DONE)])
+    column.resize(COLUMN_WIDTH, 600)
+    column.show()
+
+    column.show_note("No sound output has a made-up name.")
+    column.layout().activate()
+
+    note = column.findChild(QtWidgets.QLabel, "note")
+    last_card = column.findChildren(QtWidgets.QFrame, "sessionCard")[-1]
+    assert column.shown_note == "No sound output has a made-up name."
+    assert note.isVisibleTo(column)
+    assert note.y() >= last_card.y() + last_card.height()
+    column.close()
+
+
+def test_an_empty_note_hides_the_note(application):
+    column = SessionCards()
+    column.show_note("A made-up note.")
+
+    column.show_note("")
+
+    assert column.shown_note == ""
+    assert not column.findChild(QtWidgets.QLabel, "note").isVisibleTo(column)
+
+
+def test_a_long_note_wraps_inside_the_column(application):
+    column = SessionCards()
+    column.resize(COLUMN_WIDTH, 600)
+    column.show()
+
+    column.show_note("I cannot speak, so read my answers. " * 6)
+    column.layout().activate()
+
+    note = column.findChild(QtWidgets.QLabel, "note")
+    assert note.wordWrap()
+    assert note.width() <= COLUMN_WIDTH
+    column.close()
 
 
 def test_a_session_name_shows_as_plain_text(application):
