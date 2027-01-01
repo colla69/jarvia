@@ -288,9 +288,7 @@ def test_chat_speaks_the_notices_of_all_sources_and_logs_them(
     threads_folder = tmp_path / "threads"
     updates = [line.text for line in lines_of(threads_folder, "updates", 10)]
     assert sorted(updates) == sorted(["hello", "engine: issue 1, Add gears, needs you."])
-    assert [line.text for line in lines_of(threads_folder, "general", 10)] == [
-        "The build is done."
-    ]
+    assert [line.text for line in lines_of(threads_folder, "general", 10)] == ["The build is done."]
 
 
 def test_chat_without_repositories_does_not_watch_github(config_path, monkeypatch, created_watches):

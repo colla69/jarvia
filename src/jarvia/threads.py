@@ -100,9 +100,7 @@ def lines_of(folder: Path, title: str, count: int) -> list[ThreadLine]:
     return own_lines[-count:] if count > 0 else []
 
 
-def remove_old_threads(
-    folder: Path, older_than_days: int = 7, now: datetime | None = None
-) -> None:
+def remove_old_threads(folder: Path, older_than_days: int = 7, now: datetime | None = None) -> None:
     """Delete each thread whose newest line is older than this many days."""
     oldest_kept = (now or datetime.now()) - timedelta(days=older_than_days)
     for path in _thread_paths(folder):
