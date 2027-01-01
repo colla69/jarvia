@@ -30,6 +30,7 @@ def test_the_plugin_folder_holds_the_skills():
         "desktop-linux",
         "desktop-macos",
         "books",
+        "own-development",
     }
     assert expected_names <= set(map(skill_name, SKILL_FILES))
 
@@ -120,7 +121,46 @@ def test_a_new_helper_may_run_every_command_of_a_skill(skill_file, tmp_path):
         "jarvia session stop NAME",
         "jarvia settings set SECTION.KEY 'VALUE'",
         "jarvia settings set voice.enabled true",
+        # Until #107 drops the yes, the guard asks before the helper writes an issue.
+        'gh issue create --repo OWNER/NAME --title "TITLE" --body-file new-issue.md'
+        " --label agent-ready --label enhancement",
+        'gh issue create --repo OWNER/NAME --title "TITLE" --body-file new-issue.md',
+        "jarvia settings set watch.repositories '[\"OWNER/NAME\"]'",
+        "jarvia settings set watch.labels '[\"LABEL\", \"on-dev\", \"needs-input\"]'",
     }
+
+
+def own_development_skill_file():
+    return plugin_folder() / "skills" / "own-development" / "SKILL.md"
+
+
+def test_the_own_development_skill_holds_the_form_of_an_issue():
+    skill_text = own_development_skill_file().read_text()
+
+    for heading in [
+        "## What happens today",
+        "## What changes",
+        "## Tests",
+        "## Done when",
+        "## Not part of this issue",
+    ]:
+        assert heading in skill_text
+    assert "agent-ready" in skill_text
+
+
+def test_the_own_development_skill_keeps_private_things_out():
+    skill_text = own_development_skill_file().read_text()
+    private_section = skill_text.split("## What never goes into an issue\n")[1].split("\n## ")[0]
+
+    for private_thing in ["machine", "home folder", "log", "token"]:
+        assert private_thing in private_section
+
+
+def test_the_own_development_skill_never_changes_the_installed_copy():
+    commands = commands_in_skill(own_development_skill_file())
+
+    assert commands
+    assert not [command for command in commands if "install/" in command]
 
 
 def test_the_setup_skill_asks_only_before_it_changes_a_setting(tmp_path):
