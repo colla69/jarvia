@@ -1,7 +1,8 @@
 """`jarvia mail`: sets up mail accounts, reads their inboxes, drafts and sends mail, and files it.
 
-`add` asks the owner for the password at a terminal, or else in a small window of Jarvia. Reading never marks a mail as read. Each
-change touches one mail, and `send` sends only a stored draft, unchanged.
+`add` asks the owner for the password at a terminal, or else in a small window of Jarvia.
+Reading never marks a mail as read. Each change touches one mail, and `send` sends only a stored
+draft, unchanged.
 """
 
 import argparse
@@ -35,8 +36,8 @@ from jarvia.mail.drafts import (
 )
 from jarvia.mail.mailbox import Mailbox, MailboxError, MailSummary, sender_name, sent_at, sign_in
 from jarvia.mail.message_text import age_in_words, mail_text
-from jarvia.mail.password_box import NoDesktopError, ask_for_password
 from jarvia.mail.outbox import Outbox, OutboxError, sign_in_to_send
+from jarvia.mail.password_box import NoDesktopError, ask_for_password
 from jarvia.settings.mail import (
     DEFAULT_IMAP_HOST,
     DEFAULT_SMTP_HOST,
