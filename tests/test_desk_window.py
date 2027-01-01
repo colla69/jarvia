@@ -329,8 +329,8 @@ def test_the_words_heard_twice_are_white_and_the_new_ones_grey(window):
         if label.objectName() == "ownerWords"
     )
 
-    assert "#ffffff;\">Is the</span>" in label.text()
-    assert "#5d6773;\">build</span>" in label.text()
+    assert '#ffffff;">Is the</span>' in label.text()
+    assert '#5d6773;">build</span>' in label.text()
 
 
 def test_the_finished_line_stays_in_the_owner_words_until_jarvia_answers(window):

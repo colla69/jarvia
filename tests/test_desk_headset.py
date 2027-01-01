@@ -404,8 +404,8 @@ def test_without_a_listener_the_mouth_speaks_and_the_window_says_why(window):
 
 def test_without_a_mouth_heard_lines_reach_the_window_and_the_window_says_why(window, ears):
     def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_sound_level):
-        ears.on_started = on_utterance_started
-        ears.on_ended = on_utterance_ended
+        ears.on_started = on_started
+        ears.on_ended = on_ended
         return voice_parts(ears, None, mouth_problem="The voice is missing.")
 
     headset = Headset(DEFAULT_CONFIG, window, build_parts)
@@ -425,8 +425,8 @@ def test_without_a_mouth_heard_lines_reach_the_window_and_the_window_says_why(wi
 def test_the_lines_about_a_fetched_model_go_away_when_the_voice_is_ready(window, ears):
     def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_sound_level):
         announce("Fetching the speech model small, 488 MB.")
-        ears.on_started = on_utterance_started
-        ears.on_ended = on_utterance_ended
+        ears.on_started = on_started
+        ears.on_ended = on_ended
         return voice_parts(listener=ears, mouth=FakeMouth())
 
     headset = Headset(DEFAULT_CONFIG, window, build_parts)

@@ -58,8 +58,8 @@ def build_voice_parts(
     `announce` gets a line before each model that is fetched. `on_heard_so_far` gets the
     text of an utterance while the owner still speaks, each time it was renewed.
     `on_sound_level` gets the loudness of the microphone from 0.0 to 1.0, a few times a
-    second. The microphone opens only at the first `next_utterance`, which raises `AudioSourceError` if
-    it cannot.
+    second. The microphone opens only at the first `next_utterance`, which raises
+    `AudioSourceError` if it cannot.
 
         parts = build_voice_parts(config, print)
         if parts.mouth is not None:

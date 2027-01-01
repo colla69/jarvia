@@ -161,7 +161,8 @@ class ConversationWindow(QWidget):
     @property
     def shown_owner_words(self) -> str:
         """The owner's words under the orb, without their colours."""
-        return " ".join(part for part in (self._sure_owner_words, self._guessed_owner_words) if part)
+        words = (self._sure_owner_words, self._guessed_owner_words)
+        return " ".join(part for part in words if part)
 
     @property
     def shown_last_answer(self) -> str:
