@@ -12,6 +12,11 @@ To move the folder, set the environment variable `JARVIA_HOME` to a full path or
 starts with `~/`. If it names a folder that exists, Jarvia uses it and does not write its template
 there. If the folder does not exist, Jarvia creates it.
 
+Jarvia owns the rules at the top of `CLAUDE.md`, everything above the line `## This machine`.
+When a new version of Jarvia changes these rules, Jarvia replaces them at the next start and
+commits the change. What stands under `## This machine` stays as it is. A rule of your own for the
+helper goes there, or into a skill.
+
 ## `config.toml`
 
 Your settings are in `config.toml` in the helper folder. A new helper folder gets this file with
@@ -44,6 +49,9 @@ says more, with the commands `jarvia settings list`, `get` and `set`.
 5. Start Jarvia and say "call me boss from now on". Jarvia asks for a yes. After "yes",
    `jarvia settings get character.address` prints `boss`.
 6. Run `JARVIA_HOME=/tmp/other-helper jarvia chat`. Jarvia creates that folder and uses it.
+7. Change a word in the rules of `~/jarvia-helper/CLAUDE.md`, above `## This machine`, and start
+   Jarvia. The word is gone, the notes under `## This machine` are still there, and
+   `git -C ~/jarvia-helper log -1` shows `Refresh the rules from the template`.
 
 ## What it cannot do
 
@@ -53,3 +61,5 @@ says more, with the commands `jarvia settings list`, `get` and `set`.
 - A change by voice goes to the helper folder, never to a file that you named with `--config`.
 - It does not move an old settings file for you.
 - The helper cannot edit `config.toml`, `allowed-actions.txt` or `blocked-actions.txt` itself.
+- It does not keep a change that you make above `## This machine` in `CLAUDE.md`. The next start
+  replaces it with the rules of the template.

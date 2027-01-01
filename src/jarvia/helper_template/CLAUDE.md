@@ -11,6 +11,7 @@ You are the brain behind Jarvia, a voice assistant, on this one machine. The own
 - Write one line in `logbook.md` for each change you make to this machine or to this folder: the date, what changed, and why.
 - Keep what you learn about this machine in this file, under "This machine". Keep it short.
 - A skill that only this machine needs goes in `.claude/skills/` of this folder, and the owner adds it.
+- Jarvia rewrites everything above "This machine" when a new version changes it. Keep your own notes and the owner's own rules under "This machine".
 
 ## This machine
 
