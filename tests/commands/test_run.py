@@ -231,6 +231,10 @@ def test_run_gives_the_window_the_board_and_the_threads(config_path, tmp_path, d
     assert len(alpha_lines) == 30
     assert alpha_lines[-1].text == "Step 34."
 
+    desk.delete_thread("session alpha")
+
+    assert [thread.title for thread in desk.thread_list()] == ["mail"]
+
 
 def test_run_gives_the_window_the_screenshots_folder_and_removes_old_pictures(
     config_path, tmp_path, desk

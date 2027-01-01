@@ -55,11 +55,15 @@ line in the last 7 days. The other threads stay across starts.
 jarvia thread add "mail" notice "Two new mails from Ada."
 jarvia thread list
 jarvia thread show mail --lines 20
+jarvia thread delete "session alpha"
 ```
 
 - `add TITLE WHO TEXT` adds one line. `WHO` is `owner`, `jarvia` or `notice`.
 - `list` prints one line for each thread, the newest first: `TITLE  HH:MM  newest text`.
 - `show TITLE` prints the last 20 lines, or as many as `--lines` says: `HH:MM who: text`.
+- `delete TITLE` removes the thread and all its lines for good, and prints nothing. Without such
+  a thread, it does nothing. The helper runs it when you ask it to delete a thread, and the
+  [window](desk.md) has a bin button for it.
 
 ## Try it
 
@@ -78,6 +82,8 @@ jarvia thread show mail --lines 20
    the second line goes to `general` or a new topic.
 7. Set `enabled = false` under `[router]` and restart `jarvia chat`. Say anything.
    `jarvia thread show general` holds your line and the answer.
+8. Run `jarvia thread delete mail`. It prints nothing, and `jarvia thread list` no longer shows
+   `mail`.
 
 ## What it cannot do
 
@@ -90,3 +96,4 @@ jarvia thread show mail --lines 20
   session is on the board.
 - It does not choose a topic thread for a notice by itself.
 - A line holds at most 500 characters.
+- A deleted thread cannot be brought back. A single line cannot be deleted.

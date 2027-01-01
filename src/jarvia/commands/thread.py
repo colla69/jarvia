@@ -1,4 +1,4 @@
-"""`jarvia thread`: add a line to a thread of what happened, list the threads, or show one."""
+"""`jarvia thread`: add a line to a thread of what happened, list, show or delete threads."""
 
 import argparse
 import sys
@@ -12,6 +12,7 @@ from jarvia.threads import (
     Thread,
     ThreadLine,
     add_line,
+    delete_thread,
     lines_of,
     threads,
 )
@@ -37,10 +38,12 @@ def register(subcommands: argparse._SubParsersAction) -> None:
     showing.add_argument(
         "--lines", type=int, default=DEFAULT_LINES_SHOWN, help="how many lines to print"
     )
+    deleting = actions.add_parser("delete", help="delete the thread with this title for good")
+    deleting.add_argument("title", help="the title of the thread, in quotes if it has spaces")
 
 
 def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
-    """Run one thread action. `list` and `show` print; `add` prints nothing on success."""
+    """Run one thread action. `list` and `show` print; `add` and `delete` print nothing."""
     if arguments.action is None:
         arguments.print_jarvia_help()
         return EXIT_OK
@@ -60,6 +63,8 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         elif arguments.action == "list":
             for thread in threads(folder):
                 print(_thread_line(thread))
+        elif arguments.action == "delete":
+            delete_thread(folder, arguments.title)
         else:
             for line in lines_of(folder, arguments.title, arguments.lines):
                 print(_shown_line(line))
