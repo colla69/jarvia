@@ -54,7 +54,11 @@ From top to bottom:
    picture from its file. Your words and the whole talk show your line followed by
    `(1 screenshot)` or `(2 screenshots)`. If a picture cannot be saved, the note says
    `I could not save the screenshot.`
-7. **The input line**, with small icon buttons beside it. Each button shows an icon and no
+7. **The input line**, with small icon buttons beside it. Enter sends what you typed.
+   Shift+Enter starts a new line, and Enter then sends all lines as one request. The field is
+   one line high when it is empty, grows with the text up to five lines, and then scrolls;
+   after Enter it is one line high again. The buttons stay at its bottom edge. A pasted text
+   keeps its line breaks. Each button shows an icon and no
    text; its name is in the tooltip. Left of the input line stands the button with three lines
    (tooltip `Whole talk`). It shows and hides the whole conversation as a chat: your lines
    stand in bubbles on the right, Jarvia's on the left, and above the first bubble of each
@@ -243,9 +247,13 @@ tray icon and no window.
     light blue link under the orb. Move the mouse over it: the tooltip shows the address. Click
     it: the issue opens in your browser. With the voice on, listen: Jarvia speaks the name and no
     address.
+26. Type "first", press Shift+Enter, type "second" and press Enter. Before Enter the field is
+    two lines high; after it, one line high again. Both lines go out as one request and stand
+    under each other under the orb.
 
 ## What it cannot do
 
+- The input line of `jarvia chat` has no Shift+Enter.
 - Without a system tray, it has no icon and no notifications, and the window cannot hide.
 - A notification shows at most 200 characters.
 - `jarvia show` cannot start Jarvia. It only brings a running one to the front.

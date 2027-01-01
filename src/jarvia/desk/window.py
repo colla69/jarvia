@@ -228,10 +228,11 @@ class ConversationWindow(QWidget):
         layout.addWidget(self._waiting_label)
         layout.addWidget(self._screenshot_row)
         input_row = QHBoxLayout()
-        input_row.addWidget(self._whole_talk_button)
+        at_the_bottom = Qt.AlignmentFlag.AlignBottom
+        input_row.addWidget(self._whole_talk_button, alignment=at_the_bottom)
         input_row.addWidget(self._input, stretch=1)
-        input_row.addWidget(self._voice_mute_button)
-        input_row.addWidget(self._mic_mute_button)
+        input_row.addWidget(self._voice_mute_button, alignment=at_the_bottom)
+        input_row.addWidget(self._mic_mute_button, alignment=at_the_bottom)
         layout.addLayout(input_row)
         columns = QHBoxLayout(self)
         columns.addWidget(self._cards_column)
@@ -785,4 +786,6 @@ def _coloured_words(sure: str, guessed: str) -> str:
 
 
 def _span(words: str, colour: str) -> str:
-    return '<span style="color: ' + colour + ';">' + html.escape(words) + "</span>"
+    # Rich text joins lines, so each line break of the owner's words becomes a <br>.
+    shown_words = html.escape(words).replace("\n", "<br>")
+    return '<span style="color: ' + colour + ';">' + shown_words + "</span>"

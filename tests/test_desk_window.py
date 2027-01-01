@@ -37,8 +37,8 @@ def window(application):
 
 
 def type_and_press_enter(window, text):
-    line = window.findChild(QtWidgets.QLineEdit)
-    line.setText(text)
+    line = window.input_line
+    line.setPlainText(text)
     QTest.keyClick(line, Qt.Key.Key_Return)
 
 
@@ -74,7 +74,85 @@ def test_the_input_line_is_empty_after_enter(window):
 
     type_and_press_enter(window, "Hello")
 
-    assert window.findChild(QtWidgets.QLineEdit).text() == ""
+    assert window.input_line.text() == ""
+
+
+def test_shift_enter_starts_a_new_line_and_sends_nothing(window):
+    window.show()
+    QTest.keyClicks(window.input_line, "first")
+
+    QTest.keyClick(window.input_line, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+    window.end_conversation()
+
+    assert window.input_line.text() == "first\n"
+    assert window.next_utterance() is None
+
+
+def test_enter_sends_all_lines_as_one_request(window):
+    window.show()
+    QTest.keyClicks(window.input_line, "first")
+    QTest.keyClick(window.input_line, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+    QTest.keyClicks(window.input_line, "second")
+
+    QTest.keyClick(window.input_line, Qt.Key.Key_Return)
+
+    assert window.next_utterance() == "first\nsecond"
+    assert window.input_line.text() == ""
+
+
+def test_the_enter_key_of_the_number_pad_sends_too(window):
+    window.show()
+    QTest.keyClicks(window.input_line, "Hello")
+
+    QTest.keyClick(window.input_line, Qt.Key.Key_Enter, Qt.KeyboardModifier.KeypadModifier)
+
+    assert window.next_utterance() == "Hello"
+    assert window.input_line.text() == ""
+
+
+def test_only_line_breaks_send_nothing(window):
+    window.show()
+
+    type_and_press_enter(window, " \n\n  \n")
+    window.end_conversation()
+
+    assert window.next_utterance() is None
+    assert window.shown_text == ""
+
+
+def test_the_input_field_grows_up_to_five_lines_and_shrinks_after_enter(window):
+    window.show()
+    line = window.input_line
+    empty_height = line.height()
+
+    line.setPlainText("one\ntwo\nthree")
+    three_lines_height = line.height()
+    line.setPlainText("1\n2\n3\n4\n5")
+    five_lines_height = line.height()
+    line.setPlainText("1\n2\n3\n4\n5\n6\n7\n8")
+    eight_lines_height = line.height()
+    QTest.keyClick(line, Qt.Key.Key_Return)
+
+    assert empty_height < three_lines_height < five_lines_height
+    assert eight_lines_height == five_lines_height
+    assert line.height() == empty_height
+
+
+def test_the_owner_words_show_the_line_breaks(window):
+    window.show()
+
+    type_and_press_enter(window, "first\nsecond")
+
+    label = window.findChild(QtWidgets.QLabel, "ownerWords")
+    assert "first<br>second" in label.text()
+
+
+def test_escape_in_the_input_field_hides_the_window(window):
+    window.show()
+
+    QTest.keyClick(window.input_line, Qt.Key.Key_Escape)
+
+    assert not window.isVisible()
 
 
 def test_say_from_another_thread_adds_a_line_with_the_name(window):
@@ -1043,6 +1121,17 @@ def test_pasting_text_still_works(screenshot_window):
 
     assert screenshot_window.input_line.text() == "pasted words"
     assert screenshot_window.waiting_screenshots == []
+
+
+def test_a_pasted_text_keeps_its_line_breaks(window):
+    window.show()
+    QGuiApplication.clipboard().setText("first\nsecond")
+
+    press_the_paste_key(window.input_line)
+    window.end_conversation()
+
+    assert window.input_line.text() == "first\nsecond"
+    assert window.next_utterance() is None
 
 
 def test_without_a_folder_a_pasted_picture_does_nothing(window):
