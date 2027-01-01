@@ -69,6 +69,10 @@ QLabel#columnTitle {{
 QLabel#emptyLine {{
     color: {EMPTY_LINE};
 }}
+QLabel#note {{
+    border-top: 1px solid {BORDER};
+    padding-top: 6px;
+}}
 QLabel#cardLine {{
     color: {LAST_ANSWER};
     font-size: 11px;

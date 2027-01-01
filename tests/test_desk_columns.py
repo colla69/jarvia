@@ -11,7 +11,7 @@ from PySide6.QtTest import QTest  # noqa: E402
 
 from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView  # noqa: E402
 from jarvia.desk.happened_feed import HappenedFeed  # noqa: E402
-from jarvia.desk.session_cards import NO_SESSIONS_LINE, SessionCards  # noqa: E402
+from jarvia.desk.session_cards import COLUMN_WIDTH, NO_SESSIONS_LINE, SessionCards  # noqa: E402
 from jarvia.session_board import Card, CardState  # noqa: E402
 from jarvia.threads import LineAuthor, Thread, ThreadLine  # noqa: E402
 

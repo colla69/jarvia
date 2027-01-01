@@ -49,6 +49,10 @@ class SessionCards(QWidget):
         self._card_list = QVBoxLayout()
         layout.addLayout(self._card_list)
         layout.addStretch(1)
+        # Below the stretch, so that the note stands at the bottom edge of the column.
+        self._note_label = plain_label("note")
+        self._note_label.setVisible(False)
+        layout.addWidget(self._note_label)
 
     @property
     def shown_card_names(self) -> list[str]:
@@ -63,6 +67,15 @@ class SessionCards(QWidget):
     @property
     def shows_empty_line(self) -> bool:
         return self._empty_line.isVisibleTo(self)
+
+    @property
+    def shown_note(self) -> str:
+        return self._note_label.text()
+
+    def show_note(self, text: str) -> None:
+        """Show `text` at the foot of the column. An empty text hides the note."""
+        self._note_label.setText(text)
+        self._note_label.setVisible(bool(text))
 
     def show_cards(self, cards: list[Card]) -> None:
         remove_all_widgets(self._card_list)
