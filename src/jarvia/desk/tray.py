@@ -6,16 +6,17 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
+from jarvia.desk import style
 from jarvia.desk.state import STATE_DESCRIPTIONS, DeskState
 
 ICON_SIZE = 64
 STATE_COLOURS = {
-    DeskState.IDLE: "#4a7bd0",
-    DeskState.THINKING: "#d09a2a",
-    DeskState.SPEAKING: "#3aa05a",
-    DeskState.LISTENING: "#2a9fb0",
-    DeskState.UNREAD: "#b44fc0",
-    DeskState.FAILED: "#c83c3c",
+    DeskState.IDLE: style.TRAY_IDLE,
+    DeskState.THINKING: style.TRAY_THINKING,
+    DeskState.SPEAKING: style.TRAY_SPEAKING,
+    DeskState.LISTENING: style.TRAY_LISTENING,
+    DeskState.UNREAD: style.TRAY_UNREAD,
+    DeskState.FAILED: style.TRAY_FAILED,
 }
 MISSED_QUESTION = "What did I miss?"
 
@@ -75,7 +76,7 @@ def state_icon(state: DeskState) -> QIcon:
     font.setBold(True)
     font.setPixelSize(ICON_SIZE * 5 // 8)
     painter.setFont(font)
-    painter.setPen(QColor("white"))
+    painter.setPen(QColor(style.TRAY_LETTER))
     painter.drawText(QRectF(0, 0, ICON_SIZE, ICON_SIZE), Qt.AlignmentFlag.AlignCenter, "J")
     painter.end()
     return QIcon(pixmap)

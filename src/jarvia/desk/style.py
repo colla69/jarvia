@@ -1,0 +1,50 @@
+"""The colours of the window, and its one style sheet. No other file in `desk/` names a colour."""
+
+BACKGROUND = "#0d1117"
+TEXT = "#c9d1d9"
+SURE_WORDS = "#ffffff"
+GUESSED_WORDS = "#5d6773"
+LAST_ANSWER = "#8b949e"
+FIELD_BACKGROUND = "#161b22"
+BORDER = "#30363d"
+
+ORB_RESTING = "#2bb8c9"
+ORB_LISTENING = "#7ef0e0"
+ORB_THINKING = "#b392f0"
+ORB_SPEAKING = "#f0b429"
+ORB_FAILED = "#f85149"
+
+TRAY_IDLE = "#4a7bd0"
+TRAY_THINKING = "#d09a2a"
+TRAY_SPEAKING = "#3aa05a"
+TRAY_LISTENING = "#2a9fb0"
+TRAY_UNREAD = "#b44fc0"
+TRAY_FAILED = "#c83c3c"
+TRAY_LETTER = "#ffffff"
+
+WINDOW_STYLE_SHEET = f"""
+QWidget {{
+    background-color: {BACKGROUND};
+    color: {TEXT};
+}}
+QLabel#ownerWords {{
+    font-size: 22px;
+}}
+QLabel#lastAnswer {{
+    color: {LAST_ANSWER};
+    font-size: 15px;
+    font-style: italic;
+}}
+QLabel#stateWord {{
+    font-size: 11px;
+}}
+QPlainTextEdit, QLineEdit, QPushButton {{
+    background-color: {FIELD_BACKGROUND};
+    border: 1px solid {BORDER};
+    border-radius: 4px;
+    padding: 4px;
+}}
+QPushButton:checked {{
+    border-color: {ORB_RESTING};
+}}
+"""

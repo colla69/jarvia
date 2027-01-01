@@ -1,7 +1,7 @@
 # The desk
 
-`jarvia run` keeps Jarvia in the background, with an icon in the system tray and a small text
-window. You type and read there as in `jarvia chat`. With [the voice](voice.md) on, you also
+`jarvia run` keeps Jarvia in the background, with an icon in the system tray and a window that
+you look at, not read. You type there as in `jarvia chat`. With [the voice](voice.md) on, you also
 talk to it.
 
 ## The tray icon
@@ -23,9 +23,35 @@ Only `Quit` ends Jarvia. An answer that is under way gets 10 seconds to end.
 
 ## The window
 
+From top to bottom:
+
+1. **The orb.** It shows what Jarvia does.
+2. **The state in one word**, in the colour of the orb: `LISTENING`, `THINKING` or `SPEAKING`.
+   Nothing stands there while Jarvia waits for you.
+3. **Your words.** While you speak, the text heard so far. The words that two hearings in a row
+   agree on are white; the words that are still a guess are grey. After you finish, the line
+   shows the whole text until Jarvia answers.
+4. **Jarvia's last answer**, smaller and grey. Your next line clears it.
+5. **A note**, such as a problem with the voice, and the waiting lines, such as
+   `Waiting for alpha, 3 min`.
+6. **The input line**, and beside it the button `Whole talk`. It shows and hides the whole
+   conversation. The conversation is hidden at the start.
+
+The orb by state:
+
+| State | Colour | Motion |
+|---|---|---|
+| Waiting for you, or a line you have not seen | blue-green, dim | still |
+| Listening | light green | the ring grows and shrinks with the loudness of the microphone |
+| Thinking | violet | a dashed ring turns slowly |
+| Speaking | amber | the ring pulses evenly, about twice a second |
+| Failed | red | still |
+
+The orb paints itself only while the window is open and the orb moves.
+
 Closing the window or pressing Escape only hides it. When Jarvia says something while the window
-is hidden, you get a desktop notification. A longer text is cut to 199 characters and `…`, and the icon turns
-purple.
+is hidden, you get a desktop notification. A longer text is cut to 199 characters and `…`, and the
+icon turns purple.
 
 On a desktop without a system tray, the window stays open, and closing it or pressing Escape ends
 Jarvia. The window says so.
@@ -43,16 +69,22 @@ users on one machine each have their own Jarvia.
 ## Try it
 
 1. Run `jarvia run`. The blue J appears in the tray.
-2. Click the icon with the left button. The window opens. Type "what's up?" and press Enter. The
-   icon turns yellow while Jarvia thinks, and the answer appears in the window.
-3. Press Escape. The window hides, and Jarvia keeps running.
-4. Run `jarvia notify "Test notice."` in a terminal. A desktop notification shows the text, and
+2. Click the icon with the left button. The window opens with a dim orb.
+3. Type "what's up?" and press Enter. The icon turns yellow, the orb turns violet and says
+   `THINKING`, and your line stays under it.
+4. When the answer comes, the orb turns amber, your line goes away and the answer stands under
+   the orb.
+5. Press `Whole talk` to see the whole conversation, and press it again to hide it.
+6. With the voice on, speak. The orb turns light green and its ring follows your voice. Your words
+   appear while you speak, the new ones grey.
+7. Press Escape. The window hides, and Jarvia keeps running.
+8. Run `jarvia notify "Test notice."` in a terminal. A desktop notification shows the text, and
    the icon turns purple.
-5. Run `jarvia run` a second time. It prints `Jarvia is already running.`, and the window of the
+9. Run `jarvia run` a second time. It prints `Jarvia is already running.`, and the window of the
    first one opens.
-6. Hide the window and run `jarvia show`. The window comes to the front.
-7. Choose `Quit` in the menu of the icon. The icon goes away, and `jarvia show` now prints
-   `Jarvia is not running. Start it with: jarvia run`.
+10. Hide the window and run `jarvia show`. The window comes to the front.
+11. Choose `Quit` in the menu of the icon. The icon goes away, and `jarvia show` now prints
+    `Jarvia is not running. Start it with: jarvia run`.
 
 ## What it cannot do
 
@@ -62,3 +94,7 @@ users on one machine each have their own Jarvia.
 - It cannot run twice for the same user, not even with another `--config`.
 - If an answer takes longer than 10 seconds after `Quit`, a `claude` process can be left
   behind.
+- The window shows no sessions and no list of what happened. These come later.
+- It has no muted state, because Jarvia cannot be muted yet.
+- The loudness comes from the microphone frames as they are read. While the hearing model works on
+  a long utterance, the ring can stand still for a moment and then catch up.
