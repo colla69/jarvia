@@ -63,3 +63,25 @@ seconds, without a restart. A sentence that it speaks at that moment ends in the
 
 The package `sounddevice` needs the PortAudio library. On Debian and Ubuntu it comes with
 `sudo apt install libportaudio2`. On macOS, `sounddevice` brings its own copy.
+
+## Try it
+
+1. Run `jarvia voice test`. The first time, Jarvia says in one line that it fetches the voice,
+   about 63 MB. Then it speaks a sentence.
+2. Turn [the voice](voice.md) on, start `jarvia run`, and in a terminal run
+   `jarvia notify "See https://example.com and /tmp/made-up/notes.txt."`. Jarvia says "a link"
+   for the address and only `notes.txt` of the path.
+3. Ask a question with a long answer. While Jarvia speaks, say "stop". The sound stops at once.
+4. Set `speed = 1.5` under `[mouth]` while `jarvia run` runs. Within a few seconds, the next
+   answer is faster.
+5. Set `voice = "de_DE-thorsten-medium"` and run `jarvia voice test`. It prints the command that
+   fetches that voice, and speaks nothing.
+6. Run `jarvia voice devices`, put an output name into `device` under `[mouth]`, and ask
+   something. The answer comes out of that output.
+
+## What it cannot do
+
+- It fetches only the default voice. Another voice you fetch with the command that it names.
+- It takes no path as a voice, only a Piper voice name.
+- A sentence that it speaks when the settings change ends in the old voice.
+- `jarvia chat` does not speak. Only `jarvia run` with the voice on does.

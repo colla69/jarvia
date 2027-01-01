@@ -48,6 +48,9 @@ only what failed, so the output stays out of the session.
   section and not `config.py`.
 - **Plain, well-named Python.** The owner does not read Python daily. Prefer a longer
   clear name and a simple function to a clever construct.
+- **A change that the owner can notice updates its feature page** in `docs/features/`, in
+  the same pull request: the text, `## Try it` and `## What it cannot do`. A new feature
+  gets a new page and a row in `docs/features/README.md`.
 - **Start the unmodified `claude` command.** Never read, store or pass on a Claude
   login or token.
 

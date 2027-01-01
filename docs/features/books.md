@@ -140,8 +140,22 @@ it to `bookmarks.json.broken` and starts a new one.
 
 ## Try it
 
-Set `library.folder`, start Jarvia, and ask "do I have anything by" and an author. Run
-`jarvia book list`, and `jarvia book chapters` with words of one book of each format.
+1. Set `library.folder` to a folder with a few books in different formats, and start Jarvia.
+2. Ask "do I have anything by" and an author. The helper names the books of that author.
+3. Run `jarvia book list`. It prints up to 30 books and the count. Run `jarvia book chapters`
+   with words of one title. It prints the chapters of that book.
+4. Say "read" and a title. Jarvia starts at the beginning and reads one sentence after the
+   other.
+5. Say "pause", then "back 2 sentences", then "continue reading". Jarvia goes on two sentences
+   earlier.
+6. Say "next chapter", then "where are we". Jarvia names the title, the chapter and how much of
+   it is read.
+7. Say "stop", restart Jarvia and say "continue reading". Jarvia goes on where it stopped.
 
-Then say "read" and a title, "pause", "back 2 sentences", "next chapter", "where are we" and
-"stop". Restart Jarvia and say "continue reading".
+## What it cannot do
+
+- It cannot read a comic, a copy-protected book or a scan without text.
+- It needs Calibre for DjVu, LIT, DOC and the other formats in the row "Through Calibre".
+- It finds a book that you add only at its next start.
+- It does not know the paragraphs of a PDF.
+- While no book is read or paused, "stop", "pause" and "back" go to the helper.
