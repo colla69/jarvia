@@ -9,6 +9,7 @@ QtWidgets = pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
+from jarvia.desk.orb import OrbWidget  # noqa: E402
 from jarvia.desk.state import DeskState  # noqa: E402
 from jarvia.desk.window import ConversationWindow  # noqa: E402
 
@@ -307,3 +308,129 @@ def test_without_waiting_lines_the_window_shows_none(window):
     window.show()
 
     assert window.shown_waiting_text == ""
+
+
+def test_what_was_heard_so_far_stands_in_the_owner_words(window):
+    threading.Thread(target=window.report_heard_so_far, args=("Is the",)).start()
+    wait_until(lambda: window.shown_owner_words == "Is the")
+
+    window.report_heard_so_far("Is the build")
+    wait_until(lambda: window.shown_owner_words == "Is the build")
+
+
+def test_the_words_heard_twice_are_white_and_the_new_ones_grey(window):
+    window.report_heard_so_far("Is the")
+    window.report_heard_so_far("Is the build")
+    wait_until(lambda: window.shown_owner_words == "Is the build")
+
+    label = next(
+        label
+        for label in window.findChildren(QtWidgets.QLabel)
+        if label.objectName() == "ownerWords"
+    )
+
+    assert "#ffffff;\">Is the</span>" in label.text()
+    assert "#5d6773;\">build</span>" in label.text()
+
+
+def test_the_finished_line_stays_in_the_owner_words_until_jarvia_answers(window):
+    window.hear("Is the build green?")
+    assert window.next_utterance() == "Is the build green?"
+    wait_until(lambda: window.state == DeskState.THINKING)
+
+    assert window.shown_owner_words == "Is the build green?"
+
+    window.say("It is.")
+    wait_until(lambda: window.shown_last_answer == "It is.")
+
+    assert window.shown_owner_words == ""
+
+
+def test_jarvia_line_stands_in_the_last_answer_and_in_the_transcript(window):
+    window.show()
+    type_and_press_enter(window, "How is the build?")
+    window.next_utterance()
+
+    window.say("It is done.")
+    window.say("Tests pass.")
+    wait_until(lambda: window.shown_last_answer == "It is done. Tests pass.")
+
+    assert "Friday: It is done." in window.shown_text
+
+
+def test_a_new_owner_line_clears_the_last_answer(window):
+    window.show()
+    type_and_press_enter(window, "How is the build?")
+    window.next_utterance()
+    window.say("It is done.")
+    wait_until(lambda: window.shown_last_answer == "It is done.")
+
+    type_and_press_enter(window, "Thanks")
+
+    assert window.shown_last_answer == ""
+
+
+def test_a_notice_after_the_answer_replaces_the_last_answer(window):
+    window.show()
+    type_and_press_enter(window, "How is the build?")
+    window.next_utterance()
+    window.say("It is done.")
+    wait_until(lambda: window.shown_last_answer == "It is done.")
+    threading.Thread(target=window.next_utterance).start()
+    wait_until(lambda: window.state == DeskState.IDLE)
+
+    window.say("The deploy has finished.")
+
+    wait_until(lambda: window.shown_last_answer == "The deploy has finished.")
+
+
+def test_the_transcript_is_hidden_at_the_start_and_the_button_shows_it(window):
+    window.show()
+    button = window.findChild(QtWidgets.QPushButton)
+
+    assert button.text() == "Whole talk"
+    assert not window.shows_whole_talk
+
+    button.click()
+    assert window.shows_whole_talk
+
+    button.click()
+    assert not window.shows_whole_talk
+
+
+def test_the_state_word_follows_the_state(window):
+    window.report_listening_started()
+    wait_until(lambda: window.state == DeskState.LISTENING)
+    label = next(
+        label
+        for label in window.findChildren(QtWidgets.QLabel)
+        if label.objectName() == "stateWord"
+    )
+
+    assert label.text() == "LISTENING"
+
+    window.report_listening_ended()
+    wait_until(lambda: window.state == DeskState.IDLE)
+
+    assert label.text() == ""
+
+
+def test_a_sound_level_from_another_thread_reaches_the_orb(window):
+    orb = window.findChild(OrbWidget)
+
+    threading.Thread(target=window.report_sound_level, args=(0.7,)).start()
+
+    wait_until(lambda: orb.shown_level == 0.7)
+
+
+def test_the_orb_moves_only_while_visible_and_in_a_moving_state(window):
+    orb = window.findChild(OrbWidget)
+    window.show()
+
+    assert not orb.is_moving
+
+    window.report_listening_started()
+    wait_until(lambda: orb.is_moving)
+
+    window.hide()
+    assert not orb.is_moving

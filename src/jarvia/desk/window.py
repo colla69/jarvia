@@ -1,21 +1,44 @@
-"""The text window: the conversation above, one input line below."""
+"""The window: the orb in the middle, the words under it, one input line below."""
 
+import html
 import queue
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QKeyEvent, QShowEvent
-from PySide6.QtWidgets import QLabel, QLineEdit, QPlainTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPlainTextEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
+from jarvia.desk import style
+from jarvia.desk.heard_words import sure_and_guessed
+from jarvia.desk.orb import OrbWidget
+from jarvia.desk.orb_motion import orb_look
 from jarvia.desk.state import OWNER_NAME, DeskState, DeskStatus, Transcript, notification_text
 
-WINDOW_SIZE = (520, 420)
+WINDOW_SIZE = (900, 640)
 # The waiting lines change by the minute, so a new look every few seconds is enough.
 WAITING_LINES_REFRESH_MILLISECONDS = 5000
+WHOLE_TALK_BUTTON_TEXT = "Whole talk"
+# The word under the orb. A state that is not here shows no word.
+STATE_WORDS = {
+    DeskState.LISTENING: "LISTENING",
+    DeskState.THINKING: "THINKING",
+    DeskState.SPEAKING: "SPEAKING",
+}
 
 
 class ConversationWindow(QWidget):
     """The listener and the speaker of `jarvia run`.
+
+    The orb shows what Jarvia does. Under it stand the owner's words while they speak, and
+    Jarvia's last answer. The button `Whole talk` shows and hides the whole conversation.
 
     The conversation runs in a worker thread. `next_utterance` blocks that thread until the
     owner sends a line, and `say` only sends a signal, so the Qt objects are touched only in
@@ -45,6 +68,7 @@ class ConversationWindow(QWidget):
     _listening_started = Signal()
     _listening_ended = Signal()
     _heard_so_far_arrived = Signal(str)
+    _sound_level_arrived = Signal(float)
 
     def __init__(
         self,
@@ -61,26 +85,50 @@ class ConversationWindow(QWidget):
         self._transcript = Transcript(name)
         self._note = ""
         self._heard_so_far = ""
+        self._sure_owner_words = ""
+        self._guessed_owner_words = ""
+        self._last_answer = ""
+        self._answer_is_complete = False
         self._takes_lines = True
         # None in the queue means the conversation must end.
         self._sent_lines: queue.Queue[str | None] = queue.Queue()
 
         self.setWindowTitle(name)
         self.resize(*WINDOW_SIZE)
+        self.setStyleSheet(style.WINDOW_STYLE_SHEET)
+        self._orb = OrbWidget()
+        self._state_word = _centred_label("stateWord", Qt.TextFormat.PlainText)
+        self._owner_words_label = _centred_label("ownerWords", Qt.TextFormat.RichText)
+        self._last_answer_label = _centred_label("lastAnswer", Qt.TextFormat.PlainText)
         self._view = QPlainTextEdit()
         self._view.setReadOnly(True)
         self._view.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._view.setVisible(False)
+        self._note_label = _plain_label("note")
+        self._note_label.setVisible(False)
+        self._waiting_lines = waiting_lines
+        # A session name could look like HTML, and must show as it is.
+        self._waiting_label = _plain_label("waiting")
+        self._waiting_label.setVisible(False)
         self._input = QLineEdit()
         self._input.returnPressed.connect(self._send_typed_line)
-        self._waiting_lines = waiting_lines
-        self._waiting_label = QLabel()
-        # A session name could look like HTML, and must show as it is.
-        self._waiting_label.setTextFormat(Qt.TextFormat.PlainText)
-        self._waiting_label.setVisible(False)
+        self._whole_talk_button = QPushButton(WHOLE_TALK_BUTTON_TEXT)
+        self._whole_talk_button.setCheckable(True)
+        self._whole_talk_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._whole_talk_button.toggled.connect(self._view.setVisible)
+
         layout = QVBoxLayout(self)
-        layout.addWidget(self._view)
+        layout.addWidget(self._orb, stretch=3)
+        layout.addWidget(self._state_word)
+        layout.addWidget(self._owner_words_label)
+        layout.addWidget(self._last_answer_label)
+        layout.addWidget(self._view, stretch=2)
+        layout.addWidget(self._note_label)
         layout.addWidget(self._waiting_label)
-        layout.addWidget(self._input)
+        input_row = QHBoxLayout()
+        input_row.addWidget(self._input, stretch=1)
+        input_row.addWidget(self._whole_talk_button)
+        layout.addLayout(input_row)
         self._input.setFocus()
         self._waiting_timer = QTimer(self)
         if waiting_lines is not None:
@@ -98,6 +146,8 @@ class ConversationWindow(QWidget):
         self._listening_started.connect(self._show_listening)
         self._listening_ended.connect(self._show_listening_ended)
         self._heard_so_far_arrived.connect(self._show_heard_so_far)
+        self._sound_level_arrived.connect(self._orb.show_level)
+        self._refresh()
 
     @property
     def state(self) -> DeskState:
@@ -105,7 +155,21 @@ class ConversationWindow(QWidget):
 
     @property
     def shown_text(self) -> str:
+        """The whole conversation, also while it is hidden."""
         return self._view.toPlainText()
+
+    @property
+    def shown_owner_words(self) -> str:
+        """The owner's words under the orb, without their colours."""
+        return " ".join(part for part in (self._sure_owner_words, self._guessed_owner_words) if part)
+
+    @property
+    def shown_last_answer(self) -> str:
+        return self._last_answer_label.text()
+
+    @property
+    def shows_whole_talk(self) -> bool:
+        return self._view.isVisibleTo(self)
 
     @property
     def shown_waiting_text(self) -> str:
@@ -159,6 +223,10 @@ class ConversationWindow(QWidget):
         """Show what the owner has said so far. Can be called from any thread."""
         self._heard_so_far_arrived.emit(text)
 
+    def report_sound_level(self, level: float) -> None:
+        """Let the orb follow the microphone, from 0.0 to 1.0. Can be called from any thread."""
+        self._sound_level_arrived.emit(level)
+
     def send(self, text: str) -> None:
         """Send a line as if the owner had typed it. Only in the Qt main thread.
 
@@ -168,6 +236,8 @@ class ConversationWindow(QWidget):
         if not self._takes_lines:
             return
         self._heard_so_far = ""
+        self._sure_owner_words, self._guessed_owner_words = text, ""
+        self._last_answer = ""
         self._transcript.add_owner_line(text)
         self._refresh()
         self._sent_lines.put(text)
@@ -218,12 +288,20 @@ class ConversationWindow(QWidget):
     def _show_jarvia_line(self, text: str) -> None:
         self._transcript.add_jarvia_line(text)
         self._status.jarvia_said(window_is_visible=self.isVisible())
+        # A line after the owner was awaited, such as a notice, starts a new answer.
+        if self._answer_is_complete or not self._last_answer:
+            self._last_answer = text
+        else:
+            self._last_answer = f"{self._last_answer} {text}"
+        self._answer_is_complete = False
+        self._sure_owner_words, self._guessed_owner_words = "", ""
         self._refresh()
         if not self.isVisible():
             self.said_while_hidden.emit(notification_text(text))
 
     def _wait_for_owner(self) -> None:
         self._transcript.close_block()
+        self._answer_is_complete = True
         self._status.owner_awaited()
         self._refresh()
 
@@ -236,11 +314,15 @@ class ConversationWindow(QWidget):
         self._refresh()
 
     def _show_heard_so_far(self, text: str) -> None:
+        sure, guessed = sure_and_guessed(self._heard_so_far, text)
+        self._sure_owner_words, self._guessed_owner_words = sure, guessed
         self._heard_so_far = text
         self._refresh()
 
     def _show_listening(self) -> None:
         # What is left from an utterance that came to nothing.
+        if self._heard_so_far:
+            self._sure_owner_words, self._guessed_owner_words = "", ""
         self._heard_so_far = ""
         self._status.listening_started()
         self._refresh()
@@ -256,6 +338,20 @@ class ConversationWindow(QWidget):
         self.show_note(note)
 
     def _refresh(self) -> None:
+        self._owner_words_label.setText(
+            _coloured_words(self._sure_owner_words, self._guessed_owner_words)
+        )
+        self._last_answer_label.setText(self._last_answer)
+        self._note_label.setText(self._note)
+        self._note_label.setVisible(bool(self._note))
+        self._refresh_transcript()
+        state = self._status.state
+        self._orb.show_state(state)
+        self._state_word.setText(STATE_WORDS.get(state, ""))
+        self._state_word.setStyleSheet(f"color: {orb_look(state, 0.0, 0.0).colour};")
+        self.state_changed.emit(state)
+
+    def _refresh_transcript(self) -> None:
         lines = self._transcript.lines
         if self._heard_so_far:
             lines += ["", f"{OWNER_NAME}: {self._heard_so_far} …"]
@@ -266,4 +362,32 @@ class ConversationWindow(QWidget):
         self._view.setPlainText("\n".join(lines))
         scroll_bar = self._view.verticalScrollBar()
         scroll_bar.setValue(scroll_bar.maximum())
-        self.state_changed.emit(self._status.state)
+
+
+def _plain_label(object_name: str) -> QLabel:
+    label = QLabel()
+    label.setObjectName(object_name)
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    label.setWordWrap(True)
+    return label
+
+
+def _centred_label(object_name: str, text_format: Qt.TextFormat) -> QLabel:
+    label = _plain_label(object_name)
+    label.setTextFormat(text_format)
+    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    return label
+
+
+def _coloured_words(sure: str, guessed: str) -> str:
+    """The words as rich text: the sure ones white, the guessed ones grey."""
+    parts = []
+    if sure:
+        parts.append(_span(sure, style.SURE_WORDS))
+    if guessed:
+        parts.append(_span(guessed, style.GUESSED_WORDS))
+    return " ".join(parts)
+
+
+def _span(words: str, colour: str) -> str:
+    return '<span style="color: ' + colour + ';">' + html.escape(words) + "</span>"

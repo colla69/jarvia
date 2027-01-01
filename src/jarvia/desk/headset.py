@@ -53,6 +53,10 @@ class HeadsetWindow(Listener, Speaker, Protocol):
         """Show what the owner has said so far, while they still speak."""
         ...
 
+    def report_sound_level(self, level: float) -> None:
+        """Show how loud the microphone is, from 0.0 to 1.0."""
+        ...
+
 
 class Mouth(Protocol):
     def say(self, text: str) -> None: ...
@@ -85,7 +89,8 @@ class VoiceParts(Protocol):
 
 
 # Gets the settings, then the function for lines about fetched models, then the two for the
-# listening state, then the one for the text that was heard so far.
+# listening state, then the one for the text that was heard so far, then the one for the
+# loudness of the microphone.
 BuildVoiceParts = Callable[
     [
         Config,
@@ -93,6 +98,7 @@ BuildVoiceParts = Callable[
         Callable[[], None],
         Callable[[], None],
         Callable[[str], None],
+        Callable[[float], None],
     ],
     VoiceParts,
 ]
@@ -110,6 +116,7 @@ def start_headset(config: Config, config_path: Path, window: HeadsetWindow) -> "
         on_utterance_started: Callable[[], None],
         on_utterance_ended: Callable[[], None],
         on_heard_so_far: Callable[[str], None],
+        on_sound_level: Callable[[float], None],
     ) -> VoiceParts:
         from jarvia.voice.voice_parts import build_voice_parts
 
@@ -119,6 +126,7 @@ def start_headset(config: Config, config_path: Path, window: HeadsetWindow) -> "
             on_utterance_started=on_utterance_started,
             on_utterance_ended=on_utterance_ended,
             on_heard_so_far=on_heard_so_far,
+            on_sound_level=on_sound_level,
         )
 
     def report_settings_problem(problem: str) -> None:
@@ -275,6 +283,7 @@ class Headset:
                 self._utterance_started,
                 self._utterance_ended,
                 self._heard_so_far,
+                self._window.report_sound_level,
             )
         except Exception as error:
             # Any problem of the voice leaves Jarvia with text, which still works.

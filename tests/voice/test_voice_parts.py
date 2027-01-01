@@ -15,7 +15,7 @@ def fake_parts(monkeypatch, *, listener_error=None, mouth_error=None):
     """Replace the real parts. Return the order in which the parts were built."""
     built = []
 
-    def build_listener(config, announce, on_utterance_started, on_utterance_ended, on_heard_so_far):
+    def build_listener(config, announce, on_started, on_ended, on_heard_so_far, on_sound_level):
         built.append("listener")
         if listener_error:
             raise listener_error

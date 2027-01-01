@@ -14,6 +14,7 @@ from jarvia.voice.microphone_listener import MicrophoneListener
 from jarvia.voice.model_files import ModelFileError, models_folder
 from jarvia.voice.piper_engine import PiperEngine, VoiceMissing, ensure_voice
 from jarvia.voice.silero_detector import SileroDetector
+from jarvia.voice.sound_level import LevelReportingSource
 from jarvia.voice.sound_library import PortAudioMissing
 from jarvia.voice.spoken_speaker import SpokenSpeaker
 from jarvia.voice.transcriber import TranscriberError
@@ -46,6 +47,7 @@ def build_voice_parts(
     on_utterance_started: Callable[[], None] = lambda: None,
     on_utterance_ended: Callable[[], None] = lambda: None,
     on_heard_so_far: Callable[[str], None] = lambda text: None,
+    on_sound_level: Callable[[float], None] = lambda level: None,
 ) -> VoiceParts:
     """Fetch and load each model now, so that a problem shows at the start.
 
@@ -54,8 +56,9 @@ def build_voice_parts(
     `VoicePartFailed` only if neither part can start.
 
     `announce` gets a line before each model that is fetched. `on_heard_so_far` gets the
-    text of an utterance while the owner still speaks, each time it was renewed. The
-    microphone opens only at the first `next_utterance`, which raises `AudioSourceError` if
+    text of an utterance while the owner still speaks, each time it was renewed.
+    `on_sound_level` gets the loudness of the microphone from 0.0 to 1.0, a few times a
+    second. The microphone opens only at the first `next_utterance`, which raises `AudioSourceError` if
     it cannot.
 
         parts = build_voice_parts(config, print)
@@ -72,7 +75,12 @@ def build_voice_parts(
     listener, listener_problem = None, None
     try:
         listener = _listener(
-            config, announce, on_utterance_started, on_utterance_ended, on_heard_so_far
+            config,
+            announce,
+            on_utterance_started,
+            on_utterance_ended,
+            on_heard_so_far,
+            on_sound_level,
         )
     except PART_PROBLEMS as error:
         listener_problem = str(error)
@@ -94,6 +102,7 @@ def _listener(
     on_utterance_started: Callable[[], None],
     on_utterance_ended: Callable[[], None],
     on_heard_so_far: Callable[[str], None],
+    on_sound_level: Callable[[float], None],
 ) -> MicrophoneListener:
     ears = config.section(EarsConfig)
     transcriber = WhisperTranscriber(config.section(HearingConfig), models_folder(), announce)
@@ -101,7 +110,7 @@ def _listener(
     live_hearing = LiveHearing(transcriber, on_heard_so_far)
     microphone = Microphone(ears.device)
     recorder = UtteranceRecorder(
-        microphone,
+        LevelReportingSource(microphone, on_sound_level),
         SileroDetector(),
         ears.pause_seconds,
         renew_seconds=ears.renew_seconds,
