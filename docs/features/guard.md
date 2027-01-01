@@ -35,7 +35,8 @@ that names these files never runs.
 Inside `install/`, a command line runs when each of its programs only reads and no `>` writes a
 file there. A program only reads when it cannot write a file or start a program through its own
 options, such as `grep`, `head`, `cut`, `tr`, `jq`, `wc` or `realpath`. `sort` only reads without
-`-o`, and `uniq` only reads with at most one file. The parts may follow a `cd install/current &&`
+`-o`, `-T` or `--compress-program`, and `uniq` only reads with at most one file. Neither counts as
+reading when the shell expands one of its words, as in `{a,b}`, `*` or `$X`. The parts may follow a `cd install/current &&`
 and may be joined with `|`, `&&`, `||` or `;`. After a `;` or a `||`, the guard also judges the part
 in the starting folder, because there it runs when the `cd` fails. A second `cd`, a `pushd` or a
 `cd install/current;` without `&&` makes the folder unclear, and then the line never runs.

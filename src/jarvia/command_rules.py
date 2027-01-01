@@ -319,7 +319,7 @@ def _may_change_a_guard_file(
         return True
     if any(_removes_or_moves_a_folder_of_guard_files(words, paths, folder) for words in commands):
         return True
-    only_reads = len(commands) == 1 and _only_reads(commands[0])
+    only_reads = len(commands) == 1 and _only_reads(commands[0], part.replaced_words)
     if only_reads:
         return False
     is_in_installed_copy = folder is not None and paths.is_in_install_folder(folder)
@@ -332,14 +332,17 @@ def _may_change_a_guard_file(
     )
 
 
-def _only_reads(words: Words) -> bool:
+def _only_reads(words: Words, replaced_words: set[str]) -> bool:
     program = words[0]
     if program == "find":
         return _FIND_OPTIONS_THAT_CHANGE.isdisjoint(words)
     if program == "git":
         return _git_subcommand(words)[:1] in [[name] for name in _READING_GIT_COMMANDS]
+    if program in {"sort", "uniq"} and not replaced_words.isdisjoint(words):
+        # `{-o,x}` or `$X` may become an option or a second file only when the shell runs it.
+        return False
     if program == "sort":
-        return not _sort_writes_a_file(words)
+        return not _sort_may_write_or_start(words)
     if program == "uniq":
         # `uniq in out` writes its second file. A lone `-` is a file too: the input.
         files = [word for word in words[1:] if word == "-" or not word.startswith("-")]
@@ -347,14 +350,20 @@ def _only_reads(words: Words) -> bool:
     return program in _READING_COMMANDS
 
 
-def _sort_writes_a_file(words: Words) -> bool:
-    """`sort -o x`, `sort -ox`, `sort -ro x`, `sort --output=x` and `sort --out x` write x."""
+# `-o` writes a file, `-T` writes temporary files into a folder, `--compress-program` starts one.
+_SORT_SHORT_OPTIONS_THAT_WRITE = "oT"
+_SORT_LONG_OPTIONS_THAT_WRITE = ("--output", "--temporary-directory", "--compress-program")
+
+
+def _sort_may_write_or_start(words: Words) -> bool:
+    """Also finds `-ox`, `-ro x`, `--output=x` and a shortened name, such as `--out x`."""
     for option in _options(words):
         if option.startswith("--"):
             name = option.split("=", 1)[0]
-            if len(name) > 2 and "--output".startswith(name):
+            writing_names = [full for full in _SORT_LONG_OPTIONS_THAT_WRITE if full.startswith(name)]
+            if len(name) > 2 and writing_names:
                 return True
-        elif "o" in option:
+        elif not set(_SORT_SHORT_OPTIONS_THAT_WRITE).isdisjoint(option):
             return True
     return False
 

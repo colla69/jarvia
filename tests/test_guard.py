@@ -296,6 +296,12 @@ def test_reading_the_installed_copy_runs(tool_name, tool_input, judge_tool):
         ("Bash", {"command": f"{SEARCH_THE_INSTALLED_COPY} | sort -osrc/found.txt"}),
         ("Bash", {"command": f"{SEARCH_THE_INSTALLED_COPY} | sort --output=src/found.txt"}),
         ("Bash", {"command": "cd install/current && ls | uniq - src/found.txt"}),
+        ("Bash", {"command": "uniq install/current/{README.md,src/x.py}"}),
+        ("Bash", {"command": "cd install/current && uniq src/gu*.py"}),
+        ("Bash", {"command": "sort {-o,install/current/src/x.py} /tmp/x"}),
+        ("Bash", {"command": "cd install/current && cat /tmp/c | sort -S 1K --compress-program=sh"}),
+        ("Bash", {"command": "cd install/current && ls | sort -T src"}),
+        ("Bash", {"command": "cd install/current && ls | sort --temporary-directory=src"}),
         ("Bash", {"command": f"{SEARCH_THE_INSTALLED_COPY} | cut -c1-80 > src/found.txt"}),
         ("Bash", {"command": f"{SEARCH_THE_INSTALLED_COPY} | head; touch src/new.py"}),
         ("Bash", {"command": f"{SEARCH_THE_INSTALLED_COPY} | sed -n 1,5p"}),
@@ -359,6 +365,8 @@ def test_the_state_folder_and_the_settings_are_free(judge_tool, helper_folder):
         ("Bash", {"command": "echo x > .claude/settings.local.json"}),
         ("Bash", {"command": "cd .claude && sed -i s/a/b/ settings.json"}),
         ("Bash", {"command": "cp /tmp/settings.json .claude/"}),
+        ("Bash", {"command": "uniq /tmp/x .claude/settings.json"}),
+        ("Bash", {"command": "O=-o; sort $O .claude/settings.json /tmp/x"}),
         ("Bash", {"command": "rm -rf .claude"}),
         ("Bash", {"command": "mv .claude /tmp/x"}),
         ("Bash", {"command": "rm -rf .c*"}),
@@ -501,7 +509,7 @@ def test_a_refusal_names_its_rule(command, reason, paths, helper_folder):
 
     assert not decision.is_allowed
     assert decision.reason in (reason, reason + no_other_way)
-    offers_another_wording = reason.endswith(("again.", "then run it."))
+    offers_another_wording = reason.endswith(("again.", "then run it.", "the change another way."))
     assert decision.reason.endswith(no_other_way) == (not offers_another_wording)
 
 
