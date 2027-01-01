@@ -8,12 +8,12 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
     QWidget,
 )
 
+from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView
 from jarvia.desk.session_cards import plain_label, remove_all_widgets
 from jarvia.session_board import Card
 from jarvia.threads import LineAuthor, Thread, ThreadLine
@@ -29,6 +29,12 @@ AUTHOR_PREFIXES = {
     LineAuthor.NOTICE: "",
     LineAuthor.OWNER: "you: ",
     LineAuthor.JARVIA: "Jarvia: ",
+}
+# The side and the name of a line of each author in the chat of an open thread.
+CHAT_PLACES = {
+    LineAuthor.NOTICE: (ChatSide.OTHER, ""),
+    LineAuthor.OWNER: (ChatSide.OWNER, "you"),
+    LineAuthor.JARVIA: (ChatSide.OTHER, "Jarvia"),
 }
 
 
@@ -87,10 +93,8 @@ class HappenedFeed(QWidget):
         self._back_button = QPushButton(BACK_BUTTON_TEXT)
         self._back_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._back_button.clicked.connect(self.thread_closed.emit)
-        self._open_lines_view = QPlainTextEdit()
+        self._open_lines_view = ChatView()
         self._open_lines_view.setObjectName("openThreadLines")
-        self._open_lines_view.setReadOnly(True)
-        self._open_lines_view.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         open_header = QHBoxLayout()
         open_header.addWidget(self._open_title_label, stretch=1)
         open_header.addWidget(self._back_button)
@@ -154,9 +158,7 @@ class HappenedFeed(QWidget):
         self._rows_box.setVisible(False)
         self._open_box.setVisible(True)
         self._open_title_label.setText(title)
-        self._open_lines_view.setPlainText("\n".join(shown_lines))
-        scroll_bar = self._open_lines_view.verticalScrollBar()
-        scroll_bar.setValue(scroll_bar.maximum())
+        self._open_lines_view.show_lines([_open_chat_line(line) for line in lines])
 
     def show_question(self, card: Card | None) -> None:
         """Show the question of this card with the answers, or hide them without a card."""
@@ -196,6 +198,11 @@ class _ThreadRow(QFrame):
 
 def _open_line_text(line: ThreadLine) -> str:
     return f"{line.said_at.strftime('%H:%M')} {AUTHOR_PREFIXES[line.author]}{line.text}"
+
+
+def _open_chat_line(line: ThreadLine) -> ChatLine:
+    side, name = CHAT_PLACES[line.author]
+    return ChatLine(side, name, line.said_at.strftime("%H:%M"), line.text)
 
 
 def _at_most_two_lines(label: QLabel) -> QLabel:

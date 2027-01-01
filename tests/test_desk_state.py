@@ -1,4 +1,6 @@
-from jarvia.desk.state import DeskState, DeskStatus, Transcript, notification_text
+from datetime import datetime
+
+from jarvia.desk.state import DeskState, DeskStatus, TalkLine, Transcript, notification_text
 
 
 def test_the_status_starts_idle():
@@ -134,6 +136,41 @@ def test_a_notice_after_an_answer_is_a_block_of_its_own():
     transcript.add_jarvia_line("The deploy has finished.")
 
     assert transcript.lines == ["Friday: It is done.", "", "Friday: The deploy has finished."]
+
+
+def test_talk_lines_hold_speaker_time_and_the_start_of_each_block():
+    times = iter(datetime(2030, 5, 1, 21, minute) for minute in (55, 56, 57, 58))
+    transcript = Transcript("Friday", clock=lambda: next(times))
+
+    transcript.add_owner_line("How is the build?", "alpha")
+    transcript.add_jarvia_line("It is done.")
+    transcript.add_jarvia_line("Tests pass.")
+    transcript.close_block()
+    transcript.add_jarvia_line("alpha is done.")
+
+    assert transcript.talk_lines == [
+        TalkLine("You to alpha", True, datetime(2030, 5, 1, 21, 55), "How is the build?", True),
+        TalkLine("Friday", False, datetime(2030, 5, 1, 21, 56), "It is done.", True),
+        TalkLine("Friday", False, datetime(2030, 5, 1, 21, 57), "Tests pass.", False),
+        TalkLine("Friday", False, datetime(2030, 5, 1, 21, 58), "alpha is done.", True),
+    ]
+
+
+def test_lines_are_the_same_as_before():
+    transcript = Transcript("Friday", clock=lambda: datetime(2030, 5, 1, 21, 58))
+
+    transcript.add_owner_line("How is the build?")
+    transcript.add_jarvia_line("It is done.")
+    transcript.close_block()
+    transcript.add_jarvia_line("alpha is done.")
+
+    assert transcript.lines == [
+        "You: How is the build?",
+        "",
+        "Friday: It is done.",
+        "",
+        "Friday: alpha is done.",
+    ]
 
 
 def test_a_short_notification_keeps_its_text():
