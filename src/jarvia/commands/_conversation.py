@@ -29,6 +29,7 @@ from jarvia.guard import settings_with_guard
 from jarvia.helper import HelperError, helper_folder, needs_survey
 from jarvia.notices import INBOX_FOLDER_NAME, NOTICE_LOG_NAME, NoticeInbox, SeveralSources
 from jarvia.ports import Brain, Listener, NoticeSource, Speaker
+from jarvia.session_board import BOARD_FOLDER_NAME, clear_board
 from jarvia.settings._example import example_config
 from jarvia.settings.brain import BrainConfig
 from jarvia.settings.character import CharacterConfig
@@ -172,6 +173,8 @@ def _announcing_notices(
     waits_folder = folder / WAITS_FOLDER_NAME
     # A new helper session expects no reply that an earlier one waited for.
     clear_waits(waits_folder)
+    # A new helper session knows nothing of the old board.
+    clear_board(folder / BOARD_FOLDER_NAME)
     waiting = config.section(WaitingConfig)
     wait_watch = WaitWatch(waits_folder, waiting.update_every_seconds, waiting.ask_after_seconds)
     with _watching_github(config.section(WatchConfig)) as github_sources:

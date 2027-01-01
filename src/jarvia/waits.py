@@ -187,8 +187,9 @@ def _read_wait(path: Path) -> Wait | None:
 
 
 def _wait_path(folder: Path, session_name: str) -> Path:
-    return folder / f"{_file_name_of(session_name)}.json"
+    return folder / f"{session_file_name(session_name)}.json"
 
 
-def _file_name_of(session_name: str) -> str:
+def session_file_name(session_name: str) -> str:
+    """The name of a file for this session, without the ending: only letters, digits, - and _."""
     return re.sub(r"[^A-Za-z0-9_-]", "_", session_name)

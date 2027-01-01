@@ -89,6 +89,11 @@ def test_the_reasons_tell_the_helper_what_to_do():
         "jarvia book list --author made up",
         "jarvia book find made up",
         "jarvia book chapters made up",
+        "jarvia wait start alpha",
+        'jarvia board set "alpha one" asks "Shall I push the branch?"',
+        'jarvia board seen "alpha one" beta',
+        'jarvia board remove "alpha one"',
+        "jarvia board list",
     ],
 )
 def test_everything_else_is_free(command, judge_bash):
