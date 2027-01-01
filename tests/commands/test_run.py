@@ -43,8 +43,10 @@ def test_run_tells_the_update_watcher_when_the_owner_speaks(config_path, desk, m
 
 
 def test_chat_and_run_hold_the_same_conversation(config_path, tmp_path, monkeypatch, desk):
+    # Without the router: only `run` has a connection, so only `run` would get its reflex.
     config_path.write_text(
-        config_path.read_text() + '[character]\nname = "Friday"\naddress = "boss"\n'
+        config_path.read_text()
+        + '[character]\nname = "Friday"\naddress = "boss"\n[router]\nenabled = false\n'
     )
     conversations = []
 
