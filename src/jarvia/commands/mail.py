@@ -1,6 +1,6 @@
 """`jarvia mail`: sets up mail accounts, reads their inboxes, drafts and sends mail, and files it.
 
-`add` and `remove` are for the owner at a terminal. Reading never marks a mail as read. Each
+`add` asks the owner for the password at a terminal, or else in a small window of Jarvia. Reading never marks a mail as read. Each
 change touches one mail, and `send` sends only a stored draft, unchanged.
 """
 
@@ -35,6 +35,7 @@ from jarvia.mail.drafts import (
 )
 from jarvia.mail.mailbox import Mailbox, MailboxError, MailSummary, sender_name, sent_at, sign_in
 from jarvia.mail.message_text import age_in_words, mail_text
+from jarvia.mail.password_box import NoDesktopError, ask_for_password
 from jarvia.mail.outbox import Outbox, OutboxError, sign_in_to_send
 from jarvia.settings.mail import (
     DEFAULT_IMAP_HOST,
@@ -53,7 +54,9 @@ NO_ACCOUNT_LINE = (
     "No mail account is set up. The owner sets one up in a terminal with "
     "`jarvia mail add <name> <address>`. The steps are in docs/features/mail.md of Jarvia."
 )
-NO_TERMINAL_LINE = "Run `jarvia mail add` in a terminal, where you can type the password."
+NO_TERMINAL_OR_DESKTOP_LINE = (
+    "jarvia mail add needs a terminal or a desktop, because you type the password yourself."
+)
 
 _MAIL_ID = re.compile(r"(?P<account>[a-z0-9_]+)-(?P<number>\d+)")
 
@@ -72,6 +75,8 @@ _MAIL_CHANGES = {
 # A test puts a fake mailbox and a fake outbox here, so no test signs in anywhere.
 open_mailbox = sign_in
 open_outbox = sign_in_to_send
+# A test puts a fake window here, so no test opens one.
+ask_in_a_box = ask_for_password
 
 
 def register(subcommands: argparse._SubParsersAction) -> None:
@@ -136,8 +141,6 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
 
 
 def _add(arguments: argparse.Namespace) -> tuple[str, bool]:
-    if not sys.stdin.isatty():
-        raise AccountError(NO_TERMINAL_LINE)
     account = MailAccount(
         arguments.name,
         arguments.address,
@@ -156,13 +159,34 @@ def _add(arguments: argparse.Namespace) -> tuple[str, bool]:
     config_path = default_config_path()
     # Checked before the password is asked for, so a problem here costs the owner no typing.
     new_settings = settings_with_account(read_settings_text(config_path), account)
-    password = getpass.getpass(f"The app password for {account.address}: ").strip()
+    password = _asked_password(account)
     if not password:
         raise AccountError("No password was typed, so nothing changed.")
     _signed_in_mailbox(account, password).close()
     store_password(account, password)
     write_settings_text(config_path, new_settings)
     return f"Added the account {account.name} ({account.address}).", True
+
+
+def _asked_password(account: MailAccount) -> str:
+    """The password from the owner: at the terminal, or else in the window of Jarvia.
+
+    Never from an option, an environment variable or a pipe, where the helper could see it.
+    """
+    if sys.stdin.isatty():
+        password = getpass.getpass(f"The app password for {account.address}: ")
+    else:
+        try:
+            password = ask_in_a_box(account.address, account.imap_host, account.smtp_host)
+        except NoDesktopError:
+            raise AccountError(NO_TERMINAL_OR_DESKTOP_LINE) from None
+        if password is None:
+            return ""
+    password = password.strip()
+    if account.imap_host == DEFAULT_IMAP_HOST:
+        # Google shows the 16 letters in four groups, and a paste takes the spaces along.
+        password = "".join(password.split())
+    return password
 
 
 def _remove(arguments: argparse.Namespace) -> tuple[str, bool]:

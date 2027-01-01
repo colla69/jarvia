@@ -5,8 +5,9 @@ from datetime import timedelta
 import pytest
 
 from jarvia.cli import main
-from jarvia.commands.mail import NO_ACCOUNT_LINE, NO_TERMINAL_LINE
+from jarvia.commands.mail import NO_ACCOUNT_LINE, NO_TERMINAL_OR_DESKTOP_LINE
 from jarvia.mail.accounts import KEYRING_HOST_SERVICE, KEYRING_SERVICE, KEYRING_SMTP_HOST_SERVICE
+from jarvia.mail.password_box import NoDesktopError
 from mail.fakes import MADE_UP_PASSWORD, FakeMailbox, made_up_mail
 
 WORK_PASSWORD = "made-up-work-password-5678"
@@ -18,6 +19,22 @@ class FakeTerminal:
 
     def isatty(self):
         return self.is_terminal
+
+
+class PipeThatMustNotBeRead(FakeTerminal):
+    """A pipe into the command, such as `echo secret | jarvia mail add`."""
+
+    def __init__(self):
+        super().__init__(is_terminal=False)
+
+    def read(self, *size):
+        raise AssertionError("read the password from a pipe")
+
+    def readline(self, *size):
+        raise AssertionError("read the password from a pipe")
+
+    def __iter__(self):
+        raise AssertionError("read the password from a pipe")
 
 
 @pytest.fixture
@@ -40,6 +57,24 @@ def typed_password(monkeypatch):
     monkeypatch.setattr("sys.stdin", FakeTerminal(is_terminal=True))
     monkeypatch.setattr("getpass.getpass", ask)
     return typed
+
+
+@pytest.fixture
+def password_in_a_box(monkeypatch):
+    """No terminal, and the owner pastes the password into the window when it opens."""
+    pasted = {"password": MADE_UP_PASSWORD, "questions": []}
+
+    def ask(address, imap_host, smtp_host):
+        pasted["questions"].append((address, imap_host, smtp_host))
+        return pasted["password"]
+
+    def never_ask_at_a_terminal(prompt):
+        raise AssertionError("asked at a terminal without a terminal")
+
+    monkeypatch.setattr("sys.stdin", FakeTerminal(is_terminal=False))
+    monkeypatch.setattr("getpass.getpass", never_ask_at_a_terminal)
+    monkeypatch.setattr("jarvia.commands.mail.ask_in_a_box", ask)
+    return pasted
 
 
 @pytest.fixture
@@ -139,20 +174,91 @@ def test_add_with_a_wrong_password_names_the_account_and_changes_nothing(
     assert "mail" not in tomllib.loads((helper / "config.toml").read_text())
 
 
-def test_add_without_a_terminal_refuses_with_one_line(
+def test_add_without_a_terminal_asks_in_a_window(
+    helper, fake_keyring, mail_server, password_in_a_box, capsys
+):
+    mail_server.add_mailbox("someone@example.com", MADE_UP_PASSWORD, FakeMailbox())
+
+    arguments = ["mail", "add", "work", "someone@example.com", "--smtp-host", "smtp.example.com"]
+    assert main(arguments) == 0
+    assert capsys.readouterr().out == "Added the account work (someone@example.com).\n"
+
+    assert fake_keyring.passwords[(KEYRING_SERVICE, "someone@example.com")] == MADE_UP_PASSWORD
+    assert password_in_a_box["questions"] == [
+        ("someone@example.com", "imap.gmail.com", "smtp.example.com")
+    ]
+
+
+def test_a_closed_window_changes_nothing(
+    helper, fake_keyring, mail_server, password_in_a_box, capsys
+):
+    password_in_a_box["password"] = None
+
+    assert main(["mail", "add", "private", "someone@example.com"]) == 1
+
+    assert capsys.readouterr().err == "No password was typed, so nothing changed.\n"
+    assert mail_server.sign_ins == []
+    assert fake_keyring.passwords == {}
+    assert "mail" not in tomllib.loads((helper / "config.toml").read_text())
+
+
+def test_add_without_a_terminal_and_without_a_desktop_refuses_with_one_line(
     helper, fake_keyring, mail_server, monkeypatch, capsys
 ):
     monkeypatch.setattr("sys.stdin", FakeTerminal(is_terminal=False))
 
-    def never_ask(prompt):
-        raise AssertionError("asked for a password without a terminal")
+    def no_desktop(address, imap_host, smtp_host):
+        raise NoDesktopError("made-up reason")
 
-    monkeypatch.setattr("getpass.getpass", never_ask)
+    monkeypatch.setattr("jarvia.commands.mail.ask_in_a_box", no_desktop)
 
     assert main(["mail", "add", "private", "someone@example.com"]) == 1
 
-    assert capsys.readouterr().err == NO_TERMINAL_LINE + "\n"
+    assert capsys.readouterr().err == NO_TERMINAL_OR_DESKTOP_LINE + "\n"
     assert mail_server.sign_ins == []
+
+
+def test_a_pasted_google_password_loses_its_spaces(
+    helper, fake_keyring, mail_server, password_in_a_box
+):
+    password_in_a_box["password"] = " abcd efgh ijkl mnop \n"
+    mail_server.add_mailbox("someone@example.com", "abcdefghijklmnop", FakeMailbox())
+
+    assert main(["mail", "add", "private", "someone@example.com"]) == 0
+
+    assert fake_keyring.passwords[(KEYRING_SERVICE, "someone@example.com")] == "abcdefghijklmnop"
+
+
+def test_a_password_for_another_provider_keeps_its_inner_spaces(
+    helper, fake_keyring, mail_server, password_in_a_box
+):
+    password_in_a_box["password"] = " made up words "
+    mail_server.add_mailbox("someone@example.com", "made up words", FakeMailbox())
+
+    arguments = ["mail", "add", "work", "someone@example.com", "--imap-host", "imap.example.com"]
+    assert main(arguments) == 0
+
+    assert fake_keyring.passwords[(KEYRING_SERVICE, "someone@example.com")] == "made up words"
+
+
+def test_add_never_reads_a_password_from_a_pipe(
+    helper, fake_keyring, mail_server, password_in_a_box, monkeypatch
+):
+    monkeypatch.setattr("sys.stdin", PipeThatMustNotBeRead())
+    mail_server.add_mailbox("someone@example.com", MADE_UP_PASSWORD, FakeMailbox())
+
+    assert main(["mail", "add", "private", "someone@example.com"]) == 0
+
+    assert len(password_in_a_box["questions"]) == 1
+
+
+def test_add_checks_the_name_before_the_window_opens(
+    helper, fake_keyring, mail_server, password_in_a_box, capsys
+):
+    assert main(["mail", "add", "Private", "someone@example.com"]) == 1
+
+    assert "small letters" in capsys.readouterr().err
+    assert password_in_a_box["questions"] == []
 
 
 def test_add_refuses_a_name_that_is_taken(two_accounts, typed_password, capsys):
@@ -333,9 +439,11 @@ def test_read_refuses_what_is_no_id(two_accounts, mail_id, capsys):
         ["mail", "remove", "private"],
     ],
 )
+@pytest.mark.parametrize("way_of_asking", ["typed_password", "password_in_a_box"])
 def test_no_output_or_log_line_holds_a_password(
-    two_accounts, fake_keyring, mail_server, typed_password, arguments, capsys, caplog
+    two_accounts, fake_keyring, mail_server, way_of_asking, arguments, request, capsys, caplog
 ):
+    request.getfixturevalue(way_of_asking)
     # A wrong password for work makes its sign-in fail, so the failure is covered too.
     fake_keyring.passwords[(KEYRING_SERVICE, "someone@work.example.com")] = "outdated-password"
     caplog.set_level(logging.DEBUG)
