@@ -22,6 +22,14 @@ deletes the file.
 Jarvia adds every notice to `notices.log` in the helper folder. Ask "what was that?" or "what did
 I miss?", or choose `What did I miss?` in the menu of the tray icon, and the helper repeats them.
 
+Jarvia also files each notice in a [thread](threads.md), after it said it:
+
+- A notice of the GitHub watch goes to `updates`.
+- A notice from `notices/` goes to `session NAME` if it names a session on the board, and to
+  `updates` otherwise.
+- A notice of a wait or of the helper goes to `session NAME` if it names a session on the board,
+  and to `general` otherwise.
+
 ## The GitHub watch
 
 Jarvia can watch repositories on GitHub and say when an issue or a pull request gets a label:
@@ -50,8 +58,9 @@ round.
 3. End the chat. Run `jarvia notify "Sent while you were away."`, then start the chat again. It
    says the text at the start.
 4. Ask "what did I miss?". The helper repeats the notices of `notices.log`.
-5. Set `repositories` under `[watch]` to a repository of yours and restart Jarvia.
-6. On GitHub, add the label `on-dev` to an issue there. Within `every_seconds`, Jarvia names the
+5. Run `jarvia thread show updates`. It lists both texts of steps 2 and 3.
+6. Set `repositories` under `[watch]` to a repository of yours and restart Jarvia.
+7. On GitHub, add the label `on-dev` to an issue there. Within `every_seconds`, Jarvia names the
    issue and the label.
 
 ## What it cannot do
