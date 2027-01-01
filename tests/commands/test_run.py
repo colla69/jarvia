@@ -14,7 +14,7 @@ from jarvia.commands._conversation import ROUTER_UNAVAILABLE_NOTE
 from jarvia.conversation import FAILED_ANSWERS
 from jarvia.phrases import ACKNOWLEDGEMENTS
 from jarvia.router import Route
-from jarvia.session_board import CardState, set_card
+from jarvia.session_board import CardState, LocalActivity, LocalSession, set_card
 from jarvia.start_line import BACK_LINES
 from jarvia.threads import THREADS_FOLDER_NAME, LineAuthor, add_line, lines_of
 from jarvia.update.watcher import OwnerActivity
@@ -406,17 +406,18 @@ def test_run_puts_the_sessions_of_this_machine_on_the_board(
     config_path.write_text('[brain]\ncommand = "my-claude"\n')
     reads = []
 
-    def local_session_names(command, excluded_folders):
-        reads.append((command, excluded_folders))
-        return ["alpha"]
+    def read_local_sessions(command):
+        reads.append(command)
+        return [
+            LocalSession("alpha", "/work/alpha", LocalActivity.QUIET),
+            LocalSession("own helper", str(tmp_path), LocalActivity.BUSY),
+        ]
 
-    monkeypatch.setattr("jarvia.commands._conversation.local_session_names", local_session_names)
+    monkeypatch.setattr("jarvia.commands._conversation.read_local_sessions", read_local_sessions)
 
     assert main(["run"], lambda config: FakeBrain([])) == 0
 
-    command, excluded_folders = reads[0]
-    assert command == "my-claude"
-    assert tmp_path in excluded_folders
+    assert reads[0] == "my-claude"
     assert [card.session_name for card in desk.session_cards()] == ["alpha"]
 
 
@@ -424,7 +425,7 @@ def test_with_local_every_seconds_0_jarvia_never_reads_this_machine(config_path,
     config_path.write_text("[sessions]\nlocal_every_seconds = 0\n")
     reads = []
     monkeypatch.setattr(
-        "jarvia.commands._conversation.local_session_names",
+        "jarvia.commands._conversation.read_local_sessions",
         lambda *args, **kwargs: reads.append(args),
     )
 

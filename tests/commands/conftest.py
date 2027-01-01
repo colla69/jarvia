@@ -37,7 +37,7 @@ def session_list_refreshes(monkeypatch):
     Holds each refresh that a conversation made.
     """
     monkeypatch.setattr(
-        "jarvia.commands._conversation.local_session_names", lambda *args, **kwargs: None
+        "jarvia.commands._conversation.read_local_sessions", lambda *args, **kwargs: None
     )
     made = []
 

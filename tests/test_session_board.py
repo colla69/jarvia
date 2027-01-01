@@ -1,8 +1,12 @@
 import json
 
+import pytest
+
 from jarvia.session_board import (
     Card,
     CardState,
+    LocalActivity,
+    LocalSession,
     cards,
     clear_board,
     mark_local_seen,
@@ -16,6 +20,16 @@ def _write_card_file(folder, file_name, session_name, state, changed_at):
     folder.mkdir(exist_ok=True)
     content = {"session": session_name, "state": state, "text": "", "changed_at": changed_at}
     (folder / file_name).write_text(json.dumps(content))
+
+
+def _quiet(names):
+    return [LocalSession(name, f"/work/{name}", LocalActivity.QUIET) for name in names]
+
+
+def _card_after_a_look(folder, activity):
+    mark_local_seen(folder, [LocalSession("alpha", "/work/alpha", activity)], [])
+    [card] = cards(folder)
+    return (card.state, card.text)
 
 
 def test_a_card_that_was_set_can_be_read(tmp_path, monkeypatch):
@@ -92,17 +106,25 @@ def test_clear_board_removes_every_card(tmp_path):
 
 
 def test_clear_board_forgets_the_last_sessions_of_this_machine(tmp_path):
-    mark_local_seen(tmp_path, ["alpha"])
+    mark_local_seen(tmp_path, _quiet(["alpha"]), [])
 
     clear_board(tmp_path)
     set_card(tmp_path, "alpha", CardState.WORKING)
-    mark_local_seen(tmp_path, [])
+    mark_local_seen(tmp_path, [], [])
 
     assert [card.session_name for card in cards(tmp_path)] == ["alpha"]
 
 
+def test_clear_board_removes_the_own_sessions_file(tmp_path):
+    mark_local_seen(tmp_path, [], ["router"])
+
+    clear_board(tmp_path)
+
+    assert not (tmp_path / "own-sessions.list").exists()
+
+
 def test_mark_local_seen_adds_a_new_session_as_idle(tmp_path):
-    mark_local_seen(tmp_path, ["alpha", "beta"])
+    mark_local_seen(tmp_path, _quiet(["alpha", "beta"]), [])
 
     states = {card.session_name: (card.state, card.text) for card in cards(tmp_path)}
     assert states == {"alpha": (CardState.IDLE, ""), "beta": (CardState.IDLE, "")}
@@ -110,9 +132,9 @@ def test_mark_local_seen_adds_a_new_session_as_idle(tmp_path):
 
 def test_mark_local_seen_removes_only_a_session_it_listed_before(tmp_path):
     set_card(tmp_path, "other machine", CardState.WORKING)
-    mark_local_seen(tmp_path, ["alpha", "beta"])
+    mark_local_seen(tmp_path, _quiet(["alpha", "beta"]), [])
 
-    mark_local_seen(tmp_path, ["beta"])
+    mark_local_seen(tmp_path, _quiet(["beta"]), [])
 
     assert sorted(card.session_name for card in cards(tmp_path)) == ["beta", "other machine"]
 
@@ -120,23 +142,97 @@ def test_mark_local_seen_removes_only_a_session_it_listed_before(tmp_path):
 def test_mark_local_seen_keeps_the_state_and_text_of_a_card(tmp_path):
     set_card(tmp_path, "alpha", CardState.ASKS, "Shall I push?")
 
-    mark_local_seen(tmp_path, ["Alpha"])
-    mark_local_seen(tmp_path, ["alpha"])
+    mark_local_seen(tmp_path, _quiet(["Alpha"]), [])
+    mark_local_seen(tmp_path, _quiet(["alpha"]), [])
 
     assert [(card.session_name, card.state, card.text) for card in cards(tmp_path)] == [
         ("alpha", CardState.ASKS, "Shall I push?")
     ]
 
 
+def test_a_busy_session_gets_a_working_card(tmp_path):
+    set_card(tmp_path, "alpha", CardState.DONE, "The tests pass.")
+
+    assert _card_after_a_look(tmp_path, LocalActivity.BUSY) == (CardState.WORKING, "")
+
+
+def test_a_waiting_session_gets_an_asks_card(tmp_path):
+    set_card(tmp_path, "alpha", CardState.WORKING)
+
+    assert _card_after_a_look(tmp_path, LocalActivity.WAITS) == (CardState.ASKS, "")
+
+
+def test_a_quiet_session_with_a_working_card_turns_idle(tmp_path):
+    set_card(tmp_path, "alpha", CardState.WORKING)
+
+    assert _card_after_a_look(tmp_path, LocalActivity.QUIET) == (CardState.IDLE, "")
+
+
+def test_a_quiet_session_keeps_a_question_of_the_helper(tmp_path):
+    set_card(tmp_path, "alpha", CardState.ASKS, "Shall I push?")
+
+    assert _card_after_a_look(tmp_path, LocalActivity.QUIET) == (CardState.ASKS, "Shall I push?")
+
+
+def test_a_quiet_session_loses_an_asks_card_without_text(tmp_path):
+    set_card(tmp_path, "alpha", CardState.ASKS)
+
+    assert _card_after_a_look(tmp_path, LocalActivity.QUIET) == (CardState.IDLE, "")
+
+
+def test_a_quiet_session_keeps_a_done_card(tmp_path):
+    set_card(tmp_path, "alpha", CardState.DONE, "The tests pass.")
+
+    assert _card_after_a_look(tmp_path, LocalActivity.QUIET) == (
+        CardState.DONE,
+        "The tests pass.",
+    )
+
+
+@pytest.mark.parametrize(
+    ("state", "activity"),
+    [
+        (CardState.WORKING, LocalActivity.BUSY),
+        (CardState.ASKS, LocalActivity.WAITS),
+        (CardState.IDLE, LocalActivity.QUIET),
+    ],
+)
+def test_an_unchanged_card_keeps_its_time(tmp_path, monkeypatch, state, activity):
+    monkeypatch.setattr("time.time", lambda: 1000.0)
+    set_card(tmp_path, "alpha", state)
+    monkeypatch.setattr("time.time", lambda: 2000.0)
+
+    mark_local_seen(tmp_path, [LocalSession("alpha", "/work/alpha", activity)], [])
+
+    assert [card.changed_at for card in cards(tmp_path)] == [1000.0]
+
+
+def test_mark_local_seen_removes_the_card_of_an_own_session(tmp_path):
+    set_card(tmp_path, "tmp-6f", CardState.IDLE)
+
+    mark_local_seen(tmp_path, _quiet(["alpha"]), ["tmp-6f"])
+
+    assert [card.session_name for card in cards(tmp_path)] == ["alpha"]
+
+
+def test_mark_seen_gives_an_own_session_no_card(tmp_path):
+    mark_local_seen(tmp_path, _quiet(["alpha"]), ["tmp-6f"])
+    set_card(tmp_path, "Tmp 6f", CardState.IDLE)
+
+    mark_seen(tmp_path, ["alpha", "TMP-6F", "other machine"])
+
+    assert sorted(card.session_name for card in cards(tmp_path)) == ["alpha", "other machine"]
+
+
 def test_the_list_of_this_machine_is_no_card(tmp_path):
-    mark_local_seen(tmp_path, ["alpha"])
+    mark_local_seen(tmp_path, _quiet(["alpha"]), [])
 
     assert (tmp_path / "local-sessions.list").read_text() == "alpha\n"
     assert [card.session_name for card in cards(tmp_path)] == ["alpha"]
 
 
 def test_mark_seen_keeps_a_local_session_that_the_helper_did_not_name(tmp_path):
-    mark_local_seen(tmp_path, ["alpha"])
+    mark_local_seen(tmp_path, _quiet(["alpha"]), [])
 
     mark_seen(tmp_path, ["other machine"])
 
@@ -144,7 +240,7 @@ def test_mark_seen_keeps_a_local_session_that_the_helper_did_not_name(tmp_path):
 
 
 def test_mark_seen_still_removes_a_session_of_another_machine_that_is_gone(tmp_path):
-    mark_local_seen(tmp_path, ["alpha"])
+    mark_local_seen(tmp_path, _quiet(["alpha"]), [])
     mark_seen(tmp_path, ["alpha", "other machine"])
 
     mark_seen(tmp_path, ["alpha"])
