@@ -41,6 +41,8 @@ class DeskWindow(Listener, Speaker, Protocol):
 
     def report_brain_failure(self) -> None: ...
 
+    def report_note(self, text: str) -> None: ...
+
 
 def register(subcommands: argparse._SubParsersAction) -> None:
     parser = subcommands.add_parser(
@@ -80,6 +82,7 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
                 on_brain_failure=window.report_brain_failure,
                 speaking=speaking,
                 connection=connection,
+                on_note=window.report_note,
             )
 
     return run_desk(

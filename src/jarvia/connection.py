@@ -22,6 +22,7 @@ class Connection:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._connected_to: str | None = None
+        self._next_line_is_for_jarvia = False
         self._callbacks: list[Callable[[str | None], None]] = []
 
     @property
@@ -40,6 +41,17 @@ class Connection:
     def back(self) -> None:
         """Go back to Jarvia. Without a connection, do nothing."""
         self._change_to(None)
+
+    def next_line_is_for_jarvia(self) -> None:
+        """Let the next line go to Jarvia itself, once. The connection stays."""
+        with self._lock:
+            self._next_line_is_for_jarvia = True
+
+    def take_line_for_jarvia(self) -> bool:
+        """Whether this line goes to Jarvia itself. Only the first call after the wish says so."""
+        with self._lock:
+            is_for_jarvia, self._next_line_is_for_jarvia = self._next_line_is_for_jarvia, False
+            return is_for_jarvia
 
     def _change_to(self, session_name: str | None) -> None:
         with self._lock:
@@ -69,7 +81,8 @@ class ConnectedBrain:
     """Asks the brain to pass each line on to the connected session, and else asks it directly.
 
     An answer to the question of a session, such as `Answer for beta: yes`, always goes to the
-    brain directly, so it reaches the session that asked.
+    brain directly, so it reaches the session that asked. So does the one line after
+    `Connection.next_line_is_for_jarvia`.
 
     Example:
         brain = ConnectedBrain(claude_brain, connection)
@@ -83,7 +96,8 @@ class ConnectedBrain:
 
     def ask(self, text: str) -> Iterator[str]:
         session_name = self._connection.connected_to
-        if session_name is None or not is_for_the_connection(text):
+        is_for_jarvia = self._connection.take_line_for_jarvia()
+        if session_name is None or is_for_jarvia or not is_for_the_connection(text):
             yield from self._brain.ask(text)
         else:
             yield from self._brain.ask(f"[to session {session_name}] {text}")

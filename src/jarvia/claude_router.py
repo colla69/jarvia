@@ -1,0 +1,182 @@
+"""A router that asks a small model through one running `claude` process."""
+
+import contextlib
+import json
+import logging
+import queue
+import subprocess
+import tempfile
+import threading
+from collections.abc import Callable, Sequence
+from typing import IO, Protocol
+
+from jarvia.claude_brain import environment_for_child_programs
+from jarvia.router import FALLBACK_ROUTE, Route, parse_route, router_prompt, router_question
+
+CLOSE_TIMEOUT_SECONDS = 5
+
+logger = logging.getLogger(__name__)
+
+
+class RouterUnavailable(Exception):
+    """The `claude` process for the router could not be started."""
+
+
+class RouterProcess(Protocol):
+    """The part of `subprocess.Popen` that the router uses."""
+
+    stdin: IO[str]
+    stdout: IO[str]
+
+    def terminate(self) -> None: ...
+
+    def wait(self, timeout: float | None = None) -> int: ...
+
+
+ProcessStarter = Callable[[list[str]], RouterProcess]
+
+
+def start_claude_process(command_line: list[str]) -> RouterProcess:
+    """Start `claude` in the folder for temporary files, so it finds no project's CLAUDE.md."""
+    return subprocess.Popen(
+        command_line,
+        cwd=tempfile.gettempdir(),
+        env=environment_for_child_programs(),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+
+class ClaudeRouter:
+    """Keeps one `claude` process running, and asks it where each line goes.
+
+    Without an answer within `timeout_seconds`, the route is `session`, and the next line
+    starts a new process.
+
+    Example:
+        router = ClaudeRouter("claude", "haiku", 3.0)
+        router.start()
+        router.route("go back to Jarvia", "alpha", ["alpha", "beta"])  # Route("back")
+        router.close()
+    """
+
+    def __init__(
+        self,
+        command: str,
+        model: str,
+        timeout_seconds: float,
+        start_process: ProcessStarter = start_claude_process,
+    ) -> None:
+        self._command = command
+        self._model = model
+        self._timeout_seconds = timeout_seconds
+        self._start_process = start_process
+        self._process: RouterProcess | None = None
+        self._answers: queue.Queue[str | None] = queue.Queue()
+
+    def start(self) -> None:
+        """Start the process. Raise `RouterUnavailable` if it cannot start."""
+        try:
+            self._process = self._start_process(self._command_line())
+        except OSError as error:
+            raise RouterUnavailable(f"Could not start {self._command}: {error}") from error
+        self._answers = queue.Queue()
+        threading.Thread(
+            target=_read_answers,
+            args=(self._process.stdout, self._answers),
+            name="router-output",
+            daemon=True,
+        ).start()
+
+    def route(self, line: str, connected_to: str, session_names: Sequence[str]) -> Route:
+        try:
+            if self._process is None:
+                self.start()
+            self._send(router_question(line, connected_to, session_names))
+            answer = self._answers.get(timeout=self._timeout_seconds)
+        except (RouterUnavailable, OSError, queue.Empty):
+            logger.warning("router_gave_no_answer", exc_info=True)
+            self._end_process()
+            return FALLBACK_ROUTE
+        if answer is None:
+            logger.warning("router_process_ended")
+            self._end_process()
+            return FALLBACK_ROUTE
+        return parse_route(answer, session_names)
+
+    def close(self) -> None:
+        self._end_process()
+
+    def _command_line(self) -> list[str]:
+        return [
+            self._command,
+            "-p",
+            "--model",
+            self._model,
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            # `claude -p` writes stream-json only with this.
+            "--verbose",
+            "--system-prompt",
+            router_prompt(),
+            "--tools",
+            "",
+            "--strict-mcp-config",
+            "--disable-slash-commands",
+            "--no-session-persistence",
+        ]
+
+    def _send(self, text: str) -> None:
+        user_message = {
+            "type": "user",
+            "message": {"role": "user", "content": text},
+            "parent_tool_use_id": None,
+        }
+        self._process.stdin.write(json.dumps(user_message) + "\n")
+        self._process.stdin.flush()
+
+    def _end_process(self) -> None:
+        process, self._process = self._process, None
+        if process is None:
+            return
+        with contextlib.suppress(OSError):
+            process.stdin.close()
+        # A late answer must not become the answer to the next line.
+        process.terminate()
+        try:
+            process.wait(CLOSE_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            logger.warning("router_process_did_not_end")
+
+
+def _read_answers(output: IO[str], answers: queue.Queue[str | None]) -> None:
+    """Put the text of each result into `answers`, and None when the output ends."""
+    try:
+        with output:
+            for line in output:
+                answer = _result_text(line)
+                if answer is not None:
+                    answers.put(answer)
+    except (OSError, ValueError):
+        logger.warning("router_output_not_readable", exc_info=True)
+    finally:
+        answers.put(None)
+
+
+def _result_text(line: str) -> str | None:
+    try:
+        message = json.loads(line)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(message, dict) or message.get("type") != "result":
+        return None
+    if message.get("is_error"):
+        # Not a route. An empty text makes the route `session`.
+        return ""
+    result = message.get("result")
+    return result if isinstance(result, str) else ""

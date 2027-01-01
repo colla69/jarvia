@@ -7,8 +7,11 @@ import sys
 import pytest
 
 from fakes import FakeBrain
+from jarvia.claude_router import RouterUnavailable
 from jarvia.cli import main
 from jarvia.commands import _conversation
+from jarvia.commands._conversation import ROUTER_UNAVAILABLE_NOTE
+from jarvia.router import Route
 from jarvia.session_board import CardState, set_card
 from jarvia.update.watcher import OwnerActivity
 
@@ -87,13 +90,60 @@ def test_a_line_while_connected_goes_to_the_session_through_the_brain(config_pat
     assert brain.questions == ["[to session alpha] Run the tests."]
 
 
-def test_chat_has_no_connection(config_path, monkeypatch):
+def test_while_connected_going_back_ends_the_connection_and_a_task_reaches_the_session(
+    config_path, desk, router
+):
+    desk.connected_before_the_conversation = "alpha"
+    desk.utterances = ["run the tests again", "go back to Jarvia"]
+    router.routes = [Route("session"), Route("back")]
+    brain = FakeBrain([["Sent."]])
+
+    assert main(["run"], lambda config: brain) == 0
+
+    assert brain.questions == ["[to session alpha] run the tests again"]
+    assert desk.connection.connected_to is None
+    assert router.is_started
+    assert router.is_closed
+
+
+def test_with_the_router_off_no_router_starts(config_path, desk, router):
+    config_path.write_text("[router]\nenabled = false\n")
+    desk.connected_before_the_conversation = "alpha"
+    desk.utterances = ["go back to Jarvia"]
+    brain = FakeBrain([["Sent."]])
+
+    assert main(["run"], lambda config: brain) == 0
+
+    assert brain.questions == ["[to session alpha] go back to Jarvia"]
+    assert not router.is_started
+    assert router.questions == []
+
+
+def test_a_router_that_cannot_start_leaves_a_note_and_the_conversation_goes_on(
+    config_path, desk, router, monkeypatch
+):
+    def failing_start():
+        raise RouterUnavailable("Could not start claude")
+
+    monkeypatch.setattr(router, "start", failing_start)
+    desk.connected_before_the_conversation = "alpha"
+    desk.utterances = ["go back to Jarvia"]
+    brain = FakeBrain([["Sent."]])
+
+    assert main(["run"], lambda config: brain) == 0
+
+    assert desk.windows[0].notes == [ROUTER_UNAVAILABLE_NOTE]
+    assert brain.questions == ["[to session alpha] go back to Jarvia"]
+
+
+def test_chat_has_no_connection(config_path, monkeypatch, router):
     monkeypatch.setattr("sys.stdin", io.StringIO("Run the tests.\n"))
     brain = FakeBrain([["Done."]])
 
     assert main(["chat"], lambda config: brain) == 0
 
     assert brain.questions == ["Run the tests."]
+    assert not router.is_started
 
 
 def test_run_gives_the_window_the_board_and_the_last_notices(config_path, tmp_path, desk):

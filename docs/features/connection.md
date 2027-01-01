@@ -29,10 +29,47 @@ wrote it, in sentences that can be spoken, and adds nothing of its own.
 A click on `yes` or `no` under the question of a session still goes to the session that asked,
 not to the connected one. It shows as `You: Answer for beta: yes`.
 
+## Where a line goes
+
+While you are connected, a small, fast model reads each line first and decides where it goes.
+You use your own words; none of the examples is a fixed phrase.
+
+| Route | What happens | Example |
+|---|---|---|
+| `session` | the line goes to the connected session | "run the tests again" |
+| `back` | the connection ends | "go back to Jarvia", "that is all for alpha" |
+| `connect` | you are connected to another session on the board | "now connect me to beta" |
+| `jarvia` | this one line goes to Jarvia itself; the connection stays | "Jarvia, how late is it?" |
+
+When the model is unsure, does not answer in time, or answers something unreadable, the line goes
+to the session. A `connect` to a name that fits no card, or several, also goes to the session.
+
+While you talk to Jarvia itself, no extra model is asked.
+
+The model runs in one `claude` command that Jarvia starts once, with no tools, no MCP servers and
+no skills. When it cannot start, the window says
+`I cannot sort your words while you are connected, so every line goes to the session. Click the
+orb to come back.`, and everything else works as before.
+
+The settings, in `config.toml`:
+
+```toml
+[router]
+# false sends every line to the session; then you go back with a click.
+enabled = true
+# The model that `claude --model` gets.
+model = "haiku"
+# Without an answer in this many seconds, the line goes to the session. From 0.5 to 30.
+timeout_seconds = 3.0
+```
+
+The router uses the command of `[brain]`, `command`.
+
 ## Back
 
 Click `Back to Jarvia`, or click the orb. Jarvia says `Back with me, sir.`, and the orb grows
-again. You can also ask the helper to go back; it runs `jarvia connect back`.
+again. You can also say it in your own words, such as "go back to Jarvia" or "that is all for
+alpha". You can also ask the helper to go back; it runs `jarvia connect back`.
 
 When the connected session ends or leaves the board, the connection ends by itself within a
 second or two, and Jarvia says `alpha is gone. Back with me, sir.`
@@ -52,13 +89,26 @@ A connection does not survive a restart of Jarvia.
 6. Click the orb. You are back with Jarvia.
 7. Connect again, then run `jarvia board remove alpha` in a terminal. Within 2 seconds, Jarvia
    says `alpha is gone. Back with me, sir.`
+8. Connect to `alpha` again. Say or type "run the tests again". `Whole talk` shows
+   `You to alpha: run the tests again`.
+9. Say "go back to Jarvia". Jarvia says `Back with me, sir.`, and the orb grows again.
+10. Start a second session named `beta`. Connect to `alpha` and say "now connect me to beta". The
+    teal border moves to `beta`, and Jarvia says `Connected, sir.`
+11. While connected, say "Jarvia, how late is it?". Jarvia answers itself, and you stay
+    connected.
+12. Set `enabled = false` under `[router]` and restart Jarvia. Connected, "go back to Jarvia"
+    now goes to the session.
 
 ## What it cannot do
 
 - Every line takes the way through the helper session, so an answer takes longer than in the
   session's own window.
 - Code and tables in a reply are not read. Jarvia says in a few words that it left them out.
-- Going back by voice while connected does not work yet; the line would go to the session. Click
-  `Back to Jarvia` or the orb. This comes with the next issue.
+- The model can guess wrong. So the window always shows who you are connected to, and a click on
+  the orb always brings you back.
+- While connected, each line costs one small extra request to the model and a short wait, up to
+  `timeout_seconds`.
+- Book commands, such as "read on", still come first, before the model sees the line.
+- A line that goes to Jarvia still goes through the helper session; only the routing is fast.
 - `jarvia chat` has no connection.
 - Only one session at a time.
