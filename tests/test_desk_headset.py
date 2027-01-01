@@ -463,11 +463,19 @@ def test_changed_ears_stop_the_old_listener_and_the_new_one_hears(window):
     assert old_ears.stop_calls == 1
     assert build_parts.configs == [DEFAULT_CONFIG, new_config]
     assert window.notes == ["I use the new sound settings."]
+    end_listening(headset, new_ears)
+
+
+def end_listening(headset, ears):
+    """End the thread of the headset, so that it does not outlive the test."""
+    ears.end()
+    headset.join(WAIT_SECONDS)
 
 
 def test_a_changed_mouth_speaks_the_next_sentence(window):
-    old_ears, old_mouth, new_mouth = FakeEars(), FakeMouth(), FakeMouth()
-    build_parts = PartsInTurn((old_ears, old_mouth), (FakeEars(), new_mouth))
+    old_ears, new_ears = FakeEars(), FakeEars()
+    old_mouth, new_mouth = FakeMouth(), FakeMouth()
+    build_parts = PartsInTurn((old_ears, old_mouth), (new_ears, new_mouth))
     headset = ready_headset(window, build_parts, old_ears)
 
     headset.say("Before.")
@@ -477,6 +485,7 @@ def test_a_changed_mouth_speaks_the_next_sentence(window):
 
     assert old_mouth.spoken == ["Before."]
     assert new_mouth.spoken == ["After."]
+    end_listening(headset, new_ears)
 
 
 def test_stop_cuts_off_the_old_mouth_that_still_speaks_after_a_change(window):
@@ -495,6 +504,7 @@ def test_stop_cuts_off_the_old_mouth_that_still_speaks_after_a_change(window):
 
     assert not speaking.is_alive()
     assert old_mouth.stop_calls == 1
+    end_listening(headset, new_ears)
 
 
 @pytest.mark.parametrize(
@@ -516,6 +526,7 @@ def test_settings_without_a_sound_change_build_nothing_and_stop_nothing(window, 
     assert headset.next_utterance() == "Still here?"
     assert ears.stop_calls == 0
     assert build_parts.configs == [DEFAULT_CONFIG]
+    end_listening(headset, ears)
 
 
 def test_parts_that_do_not_build_give_the_note_and_a_later_change_builds_again(window):
@@ -541,3 +552,4 @@ def test_parts_that_do_not_build_give_the_note_and_a_later_change_builds_again(w
         "The voice does not work, so I go on with text only: There is no microphone.",
         "I use the new sound settings.",
     ]
+    end_listening(headset, last_ears)

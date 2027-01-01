@@ -141,7 +141,7 @@ def test_with_the_voice_off_run_imports_no_voice_package(tmp_path):
         "from jarvia.config import load_config\n"
         "config = load_config(Path(sys.argv[1]))\n"
         "window = object()\n"
-        "assert ears_and_mouth_of(config, window) is window\n"
+        "assert ears_and_mouth_of(config, Path(sys.argv[1]), window) is window\n"
         f"loaded = [name for name in {VOICE_PACKAGES!r} if name in sys.modules]\n"
         "print(loaded)\n"
     )
