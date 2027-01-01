@@ -14,6 +14,8 @@ from jarvia.session_board import CardState, LocalActivity, LocalSession, cards, 
 
 # A made-up output of `claude agents --json`, with one interactive and one background entry.
 AGENTS_OUTPUT = (Path(__file__).parent / "fixtures" / "claude_agents.json").read_text()
+ALPHA_SESSION_ID = "11111111-1111-4111-8111-111111111111"
+BETA_SESSION_ID = "22222222-2222-4222-8222-222222222222"
 
 
 class FakeRun:
@@ -232,7 +234,7 @@ def test_the_watch_thread_looks_at_once_and_stops(tmp_path):
 def test_read_running_sessions_gives_the_pid_of_an_interactive_session():
     sessions = read_running_sessions("claude", run=FakeRun(AGENTS_OUTPUT))
 
-    assert sessions[0] == RunningSession("alpha", "/work/alpha", 4242, None)
+    assert sessions[0] == RunningSession("alpha", "/work/alpha", 4242, None, ALPHA_SESSION_ID)
 
 
 def test_read_running_sessions_gives_the_id_of_a_background_session():
@@ -242,8 +244,27 @@ def test_read_running_sessions_gives_the_id_of_a_background_session():
     sessions = read_running_sessions("claude", run=FakeRun(output))
 
     assert sessions[1:] == [
-        RunningSession("beta", "/work/beta", None, "bg-1"),
+        RunningSession("beta", "/work/beta", None, "bg-1", BETA_SESSION_ID),
         RunningSession("gamma", "/work/gamma", None, None),
+    ]
+
+
+def test_read_running_sessions_gives_the_session_id():
+    # An empty id or one that is no text is no id.
+    output = _output_with(
+        [
+            {"name": "gamma", "cwd": "/work/gamma", "sessionId": ""},
+            {"name": "delta", "cwd": "/work/delta", "sessionId": 7},
+        ]
+    )
+
+    sessions = read_running_sessions("claude", run=FakeRun(output))
+
+    assert [session.session_id for session in sessions] == [
+        ALPHA_SESSION_ID,
+        BETA_SESSION_ID,
+        None,
+        None,
     ]
 
 

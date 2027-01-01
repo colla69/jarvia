@@ -72,6 +72,7 @@ class RunningSession:
     folder: str | None
     process_id: int | None
     background_id: str | None
+    session_id: str | None = None
 
 
 def read_running_sessions(
@@ -93,7 +94,11 @@ def read_running_sessions(
     _failure_log.clear()
     return [
         RunningSession(
-            entry["name"], _folder_of(entry), _process_id_of(entry), _background_id_of(entry)
+            entry["name"],
+            _folder_of(entry),
+            _process_id_of(entry),
+            _background_id_of(entry),
+            _session_id_of(entry),
         )
         for entry in entries
         if _has_name(entry)
@@ -212,6 +217,11 @@ def _background_id_of(entry: dict) -> str | None:
     if entry.get("kind") == "background" and isinstance(background_id, str):
         return background_id
     return None
+
+
+def _session_id_of(entry: dict) -> str | None:
+    session_id = entry.get("sessionId")
+    return session_id if isinstance(session_id, str) and session_id != "" else None
 
 
 # An interactive entry has `status`, a background entry has `state`. Checked in this order.

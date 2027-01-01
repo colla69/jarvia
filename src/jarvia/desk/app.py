@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 from jarvia.connection import Connection
 from jarvia.desk.single_instance import ShowRequests, ask_running_jarvia_to_show, instance_name
 from jarvia.desk.tray import DeskTray
-from jarvia.desk.window import ConversationWindow
+from jarvia.desk.window import ConversationWindow, SessionTextSource
 from jarvia.session_board import Card
 from jarvia.threads import Thread, ThreadLine
 
@@ -41,6 +41,7 @@ def run_desk(
     delete_session: Callable[[str], str] = lambda session_name: "",
     connection: Connection | None = None,
     screenshots_folder: Path | None = None,
+    session_text: SessionTextSource | None = None,
 ) -> int:
     """Run `converse` in a worker thread, with the window as its listener and speaker.
 
@@ -50,7 +51,8 @@ def run_desk(
     owner deletes, and `renamed_thread` gives the title that a renamed thread has now.
     `delete_session` stops a session whose card the owner deletes, giving a note or an empty
     text. It connects the owner to a session through `connection`. It keeps pasted screenshots
-    in `screenshots_folder`. `on_ready` is called once, when the tray icon or the
+    in `screenshots_folder`. While connected, it shows the text of the session from
+    `session_text`. `on_ready` is called once, when the tray icon or the
     window is up. Return when the owner chooses Quit, after the conversation has ended.
     """
     application = _application()
@@ -68,6 +70,7 @@ def run_desk(
         delete_session=delete_session,
         connection=connection,
         screenshots_folder=screenshots_folder,
+        session_text=session_text,
     )
     window.quit_requested.connect(application.quit)
     tray = _tray(name, window, helper_folder, application) if has_tray else None

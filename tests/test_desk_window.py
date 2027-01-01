@@ -18,6 +18,7 @@ from jarvia.desk.orb import ORB_HEIGHT_PIXELS, OrbWidget  # noqa: E402
 from jarvia.desk.state import DeskState  # noqa: E402
 from jarvia.desk.window import WINDOW_SIZE, ConversationWindow  # noqa: E402
 from jarvia.session_board import Card, CardState  # noqa: E402
+from jarvia.session_text import SessionTextLine, TextKind  # noqa: E402
 from jarvia.threads import LineAuthor, Thread, ThreadLine  # noqa: E402
 
 WAIT_SECONDS = 2
@@ -1364,3 +1365,163 @@ def test_the_note_of_delete_session_shows(window_that_deletes_sessions):
 
     wait_until(lambda: window.shown_note == "beta does not run on this machine.")
     assert deleted == ["beta"]
+
+
+class FakeSessionText:
+    """Stands in for `SessionTextWatch`: it records each start and stop, and gives no lines."""
+
+    def __init__(self):
+        self.calls = []
+        self.on_lines = None
+
+    def start(self, session_name, on_lines):
+        self.calls.append(("start", session_name))
+        self.on_lines = on_lines
+
+    def stop(self):
+        self.calls.append(("stop",))
+
+    def give(self, lines):
+        """Hand over lines from another thread, as the watch does."""
+        give_from_another_thread(self.on_lines, lines)
+
+
+def give_from_another_thread(on_lines, lines):
+    worker = threading.Thread(target=on_lines, args=(lines,))
+    worker.start()
+    worker.join()
+
+
+@pytest.fixture
+def session_text_window(application):
+    """A window with board cards for alpha and beta, its connection and a fake session text."""
+    board_cards = [
+        Card("alpha", CardState.IDLE, "", time.time()),
+        Card("beta", CardState.WORKING, "", time.time()),
+    ]
+    thread_lines = {
+        "session alpha": [ThreadLine(datetime(2030, 5, 1, 9, 30), LineAuthor.NOTICE, "done.")],
+    }
+    connection = Connection()
+    session_text = FakeSessionText()
+    created = ConversationWindow(
+        "Friday",
+        session_cards=lambda: board_cards,
+        thread_list=lambda: [
+            Thread(title, lines[-1], len(lines)) for title, lines in thread_lines.items()
+        ],
+        thread_lines=lambda title: thread_lines.get(title, []),
+        connection=connection,
+        session_text=session_text,
+    )
+    created.show()
+    yield created, connection, session_text
+    created.hide()
+    created.end_conversation()
+    created.deleteLater()
+
+
+def session_line(kind, text, minute=0):
+    return SessionTextLine(kind, datetime(2030, 5, 1, 9, minute), text)
+
+
+def test_connecting_starts_the_session_text_and_shows_its_lines(session_text_window):
+    window, connection, session_text = session_text_window
+    assert not window.shows_session_text
+
+    click_card(window, "alpha")
+    session_text.give(
+        [
+            session_line(TextKind.OWNER, "How is the build?"),
+            session_line(TextKind.STEPS, "1 step: Bash: Run the tests", minute=1),
+            session_line(TextKind.SESSION, "It is green.", minute=2),
+        ]
+    )
+    wait_until(lambda: len(window.shown_session_lines) == 3)
+
+    assert session_text.calls == [("stop",), ("start", "alpha")]
+    assert window.shows_session_text
+    assert window.shown_session_lines == [
+        ChatLine(ChatSide.OWNER, "You", "09:00", "How is the build?"),
+        ChatLine(ChatSide.NOTE, "", "09:01", "1 step: Bash: Run the tests"),
+        ChatLine(ChatSide.OTHER, "alpha", "09:02", "It is green."),
+    ]
+
+
+def test_a_message_line_shows_on_the_owner_side_as_through_jarvia(session_text_window):
+    window, connection, session_text = session_text_window
+    click_card(window, "alpha")
+
+    session_text.give([SessionTextLine(TextKind.MESSAGE, None, "Run the tests.")])
+    wait_until(lambda: window.shown_session_lines != [])
+
+    assert window.shown_session_lines == [
+        ChatLine(ChatSide.OWNER, "Through Jarvia", "", "Run the tests.")
+    ]
+
+
+def test_without_a_file_the_view_shows_the_note_and_the_session_thread(session_text_window):
+    window, connection, session_text = session_text_window
+    click_card(window, "alpha")
+
+    session_text.give(None)
+    wait_until(lambda: window.shown_session_lines != [])
+
+    assert window.shown_session_lines == [
+        ChatLine(
+            ChatSide.NOTE,
+            "",
+            "",
+            "The full text of alpha is not on this machine. This is what went through Jarvia.",
+        ),
+        ChatLine(ChatSide.OTHER, "", "09:30", "done."),
+    ]
+
+
+def test_without_a_session_text_the_view_shows_the_note_at_once(connected_window):
+    window, connection = connected_window
+
+    click_card(window, "alpha")
+
+    assert window.shows_session_text
+    assert window.shown_session_lines[0].text.startswith("The full text of alpha is not")
+
+
+def test_going_back_stops_the_session_text_and_hides_the_view(session_text_window):
+    window, connection, session_text = session_text_window
+    click_card(window, "alpha")
+
+    QTest.mouseClick(window.back_button, Qt.MouseButton.LeftButton)
+
+    assert session_text.calls[-1] == ("stop",)
+    assert not window.shows_session_text
+
+
+def test_lines_of_a_session_no_longer_connected_are_dropped(session_text_window):
+    window, connection, session_text = session_text_window
+    click_card(window, "alpha")
+    alpha_on_lines = session_text.on_lines
+    click_card(window, "beta")
+
+    give_from_another_thread(alpha_on_lines, [session_line(TextKind.OWNER, "Old.")])
+    session_text.give([session_line(TextKind.OWNER, "New.")])
+    wait_until(lambda: window.shown_session_lines != [])
+
+    assert session_text.calls[-2:] == [("stop",), ("start", "beta")]
+    assert [line.text for line in window.shown_session_lines] == ["New."]
+
+
+def test_the_whole_talk_button_is_hidden_while_connected(session_text_window):
+    window, connection, session_text = session_text_window
+    window.whole_talk_button.setChecked(True)
+    assert window.shows_whole_talk
+
+    click_card(window, "alpha")
+
+    assert not window.whole_talk_button.isVisibleTo(window)
+    assert not window.shows_whole_talk
+
+    QTest.mouseClick(window.back_button, Qt.MouseButton.LeftButton)
+
+    assert window.whole_talk_button.isVisibleTo(window)
+    assert window.shows_whole_talk

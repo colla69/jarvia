@@ -183,3 +183,36 @@ def test_a_click_on_a_link_opens_the_browser(view, monkeypatch):
 
     assert opened == ["https://example.org/42"]
     assert other_bubble.toolTip() == "https://example.org/42"
+
+
+def test_a_code_block_is_shown_in_a_fixed_width_font_without_its_fences(view):
+    text = "Run it so:\n```bash\nscripts/test.sh  --all\n    second line\n```\nThen look."
+    view.show_lines([other_line(text)])
+
+    shown = bubble(view, "chatOtherBubble").text()
+
+    assert "```" not in shown
+    assert "bash" not in shown
+    assert "<pre" in shown and "monospace" in shown
+    assert "scripts/test.sh  --all\n    second line</pre>" in shown
+    assert shown.startswith("Run it so:")
+    assert shown.endswith("Then look.")
+
+
+def test_text_in_a_code_block_is_escaped(view):
+    view.show_lines([other_line("```\n<b>bold</b> & https://example.org\n```")])
+
+    shown = bubble(view, "chatOtherBubble").text()
+
+    assert "&lt;b&gt;bold&lt;/b&gt; &amp; https://example.org</pre>" in shown
+    assert "<a href" not in shown
+
+
+def test_most_lines_sets_how_many_lines_the_view_keeps(application):
+    small_view = ChatView(most_lines=3)
+    lines = many_lines(5)
+
+    small_view.show_lines(lines)
+
+    assert small_view.shown_lines == lines[-3:]
+    small_view.deleteLater()
