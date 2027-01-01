@@ -40,7 +40,7 @@ With the voice off, nothing changes, and Jarvia loads none of the voice packages
 and how long hearing took. The time runs from the end of your utterance to the text.
 
 `jarvia voice devices` lists the sound inputs and outputs by name. Use a name from this list
-for `ears.device` or `mouth.device`.
+for `ears.device` or `mouth.device`, or the name that the sound settings of the system show.
 
 ## Jarvia's own microphone and output on Linux
 
@@ -53,6 +53,22 @@ a name into `ears.device` or `mouth.device`:
 [ears]
 device = "system:alsa_input.usb-Example_Mic.mono-fallback"
 ```
+
+The plain name works as well. When PortAudio does not know a name, Jarvia looks for it among
+the devices of the sound system, in the name that the system shows and in the `system:` name:
+
+```toml
+[ears]
+device = "Example Buds"
+
+[mouth]
+device = "Example Buds"
+```
+
+Jarvia looks the name up each time it opens the microphone or the output. A headset that
+connects later is therefore found without a restart. While the name fits no device, Jarvia
+waits; it never takes another device in its place. When the name fits several devices, Jarvia
+names them and takes none.
 
 Only Jarvia's own streams move. Jarvia never changes the system default, the mode of a device
 or the sound of another program.

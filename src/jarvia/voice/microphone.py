@@ -9,13 +9,8 @@ from types import ModuleType
 from typing import Any
 
 from jarvia.voice.audio_source import FRAME_SAMPLES, SAMPLE_RATE, AudioSourceError, Sound
+from jarvia.voice.named_device import choose_input
 from jarvia.voice.sound_library import PortAudioMissing, load_sounddevice
-from jarvia.voice.system_devices import (
-    PORTAUDIO_DEVICE_OF_THE_SOUND_SYSTEM,
-    environment_for_input,
-    is_system_device,
-    system_device_name,
-)
 
 # A muted microphone still gives frames of silence. Only a lost one gives none for this long.
 LONGEST_WAIT_SECONDS = 5.0
@@ -31,16 +26,16 @@ _RECORDED_SAMPLES_PER_SAMPLE = (1, 3)
 class Microphone:
     """Listens to the named input device, or to the default one of the system without a name.
 
+    The name can also be the one that the sound system on Linux shows, such as the name of a
+    Bluetooth headset. Each call of `frames` looks the device up again, so a microphone that
+    failed can be tried again once its device is connected.
+
     After `close`, the frames end at their next wait, and the stream closes. A closed
     microphone cannot be opened again.
     """
 
     def __init__(self, device: str = "", longest_wait_seconds: float = LONGEST_WAIT_SECONDS):
-        self._system_device = device if is_system_device(device) else ""
-        if self._system_device:
-            self._device = PORTAUDIO_DEVICE_OF_THE_SOUND_SYSTEM
-        else:
-            self._device = device or None
+        self._wanted_device = device
         self._longest_wait_seconds = longest_wait_seconds
         self._closed = threading.Event()
 
@@ -53,15 +48,13 @@ class Microphone:
             return
         sounddevice = _load_sounddevice()
         waiting_frames: queue.Queue[Sound] = queue.Queue(maxsize=_MOST_WAITING_FRAMES)
-        name = self._device or "of the system"
+        name = self._wanted_device or "of the system"
         try:
-            if self._system_device:
-                # Left set on purpose: the process has one microphone.
-                os.environ.update(environment_for_input(self._system_device))
-                name = system_device_name(self._system_device)
-            else:
-                name = sounddevice.query_devices(self._device, "input")["name"]
-            stream = self._open_stream(sounddevice, waiting_frames)
+            chosen = choose_input(self._wanted_device, sounddevice)
+            name = chosen.shown_name or sounddevice.query_devices(None, "input")["name"]
+            # Left set on purpose: the process has one microphone.
+            os.environ.update(chosen.environment)
+            stream = self._open_stream(sounddevice, chosen.portaudio_device, waiting_frames)
         except (sounddevice.PortAudioError, ValueError) as error:
             raise _cannot_be_opened(name, error) from error
         try:
@@ -74,15 +67,21 @@ class Microphone:
         finally:
             stream.close()
 
-    def _open_stream(self, sounddevice: ModuleType, waiting_frames: queue.Queue[Sound]) -> Any:
+    def _open_stream(
+        self, sounddevice: ModuleType, device: str | None, waiting_frames: queue.Queue[Sound]
+    ) -> Any:
         *first_choices, last_choice = _RECORDED_SAMPLES_PER_SAMPLE
         for recorded_samples in first_choices:
             with contextlib.suppress(sounddevice.PortAudioError):
-                return self._open_stream_at(sounddevice, waiting_frames, recorded_samples)
-        return self._open_stream_at(sounddevice, waiting_frames, last_choice)
+                return self._open_stream_at(sounddevice, device, waiting_frames, recorded_samples)
+        return self._open_stream_at(sounddevice, device, waiting_frames, last_choice)
 
     def _open_stream_at(
-        self, sounddevice: ModuleType, waiting_frames: queue.Queue[Sound], recorded_samples: int
+        self,
+        sounddevice: ModuleType,
+        device: str | None,
+        waiting_frames: queue.Queue[Sound],
+        recorded_samples: int,
     ) -> Any:
         """Open the device so that it records this many samples for each one in a frame."""
 
@@ -93,7 +92,7 @@ class Microphone:
                 waiting_frames.put_nowait(frame)
 
         return sounddevice.InputStream(
-            device=self._device,
+            device=device,
             samplerate=SAMPLE_RATE * recorded_samples,
             blocksize=FRAME_SAMPLES * recorded_samples,
             channels=1,

@@ -20,6 +20,15 @@ def made_up_home(tmp_path_factory, monkeypatch):
     return home
 
 
+@pytest.fixture(autouse=True)
+def sound_system_without_devices(monkeypatch):
+    """No test may ask the real sound system of this machine for its devices."""
+    from jarvia.voice import named_device
+
+    monkeypatch.setattr(named_device, "system_inputs_named", lambda wanted: [])
+    monkeypatch.setattr(named_device, "system_outputs_named", lambda wanted: [])
+
+
 @pytest.fixture(scope="session")
 def fake_claude(tmp_path_factory):
     """A command that runs the fake with the Python of this test run, on any system."""
