@@ -16,7 +16,9 @@ SESSION_LIST_REQUEST = (
 RETRY_SECONDS = 15
 # How often the wait for the opening looks whether it must stop.
 _OPENING_LOOK_SECONDS = 1
-_STOP_TIMEOUT_SECONDS = 10
+# Short, because a running refresh can hold a whole helper turn, and nothing ends it. The thread
+# dies with Jarvia, and an error of the closed brain is only logged.
+_STOP_TIMEOUT_SECONDS = 1
 
 logger = logging.getLogger(__name__)
 
