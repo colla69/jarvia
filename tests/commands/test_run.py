@@ -229,6 +229,10 @@ def test_run_gives_the_window_the_board_and_the_threads(config_path, tmp_path, d
     assert len(alpha_lines) == 30
     assert alpha_lines[-1].text == "Step 34."
 
+    desk.delete_thread("session alpha")
+
+    assert [thread.title for thread in desk.thread_list()] == ["mail"]
+
 
 def test_current_thread_list_returns_nothing_when_the_folder_cannot_be_read(
     config_path, desk, monkeypatch

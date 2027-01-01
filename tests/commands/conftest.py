@@ -118,6 +118,7 @@ class FakeDesk:
         session_cards,
         thread_list,
         thread_lines,
+        delete_thread,
         connection,
     ):
         self.names_and_folders.append((name, helper_folder))
@@ -128,6 +129,7 @@ class FakeDesk:
         self.session_cards = session_cards
         self.thread_list = thread_list
         self.thread_lines = thread_lines
+        self.delete_thread = delete_thread
         self.start_notes.append(start_note)
         window = FakeDeskWindow(self.utterances)
         self.windows.append(window)
