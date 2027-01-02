@@ -8,7 +8,7 @@ import pytest
 
 from jarvia import claude_brain
 from jarvia.character import character_prompt
-from jarvia.claude_brain import BrainUnavailable, ClaudeBrain
+from jarvia.claude_brain import BrainChoice, BrainUnavailable, ClaudeBrain
 
 
 @pytest.fixture
@@ -405,3 +405,135 @@ def test_an_answer_survives_a_session_file_that_cannot_be_written(
         assert list(brain.ask("Hi")) == ["It is ", "done."]
 
     assert "helper_session_not_saved" in caplog.text
+
+
+def test_the_command_line_holds_the_chosen_model_and_effort_after_the_extra_arguments(
+    tmp_path, report_path, fake_claude
+):
+    choice = BrainChoice("sonnet", "low")
+
+    with ClaudeBrain(tmp_path, fake_claude, ["--model", "old-model"], choice=choice) as brain:
+        list(brain.ask("Hi"))
+
+    [start] = read_starts(report_path)
+    assert start["arguments"][-6:] == [
+        "--model",
+        "old-model",
+        "--model",
+        "sonnet",
+        "--effort",
+        "low",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("choice", "arguments"),
+    [
+        (BrainChoice(), []),
+        (BrainChoice(model="opus"), ["--model", "opus"]),
+        (BrainChoice(effort="max"), ["--effort", "max"]),
+    ],
+)
+def test_an_empty_model_or_effort_gives_no_argument(choice, arguments):
+    assert choice.arguments() == arguments
+
+
+def test_a_change_between_two_questions_resumes_the_same_session_in_a_new_child(
+    tmp_path, report_path, fake_claude
+):
+    session_file = tmp_path / "helper-session"
+
+    with ClaudeBrain(tmp_path, fake_claude, session_file=session_file) as brain:
+        list(brain.ask("One?"))
+        brain.use_model("sonnet", "high")
+        assert list(brain.ask("Two?")) == ["It is ", "done."]
+        list(brain.ask("Three?"))
+
+    first_start, second_start = read_starts(report_path)
+    assert "--model" not in first_start["arguments"]
+    assert second_start["arguments"][-6:] == [
+        "--model",
+        "sonnet",
+        "--effort",
+        "high",
+        "--resume",
+        NEW_SESSION_ID,
+    ]
+    assert session_file.read_text() == NEW_SESSION_ID
+
+
+def test_a_change_keeps_the_session_also_without_a_session_file(brain, report_path):
+    list(brain.ask("One?"))
+    brain.use_model("haiku", "")
+    list(brain.ask("Two?"))
+
+    _, second_start = read_starts(report_path)
+    assert second_start["arguments"][-4:] == ["--model", "haiku", "--resume", NEW_SESSION_ID]
+
+
+def test_the_same_choice_again_starts_no_new_child(brain, report_path):
+    list(brain.ask("One?"))
+    brain.use_model("", "")
+    list(brain.ask("Two?"))
+
+    assert len(read_starts(report_path)) == 1
+
+
+def test_a_change_during_an_answer_waits_for_the_end_of_the_answer(
+    brain, report_path, tmp_path, monkeypatch
+):
+    gate = tmp_path / "gate"
+    monkeypatch.setenv("FAKE_CLAUDE_GATE", str(gate))
+    answer = brain.ask("Is it done?")
+    assert next(answer) == "It is "
+
+    brain.use_model("sonnet", "")
+    gate.touch()
+
+    assert list(answer) == ["done."]
+    assert len(read_starts(report_path)) == 1
+    list(brain.ask("And now?"))
+    _, second_start = read_starts(report_path)
+    assert "sonnet" in second_start["arguments"]
+
+
+def test_an_unknown_model_goes_back_to_the_last_choice_and_keeps_the_session(
+    tmp_path, report_path, fake_claude, monkeypatch
+):
+    monkeypatch.setenv("FAKE_CLAUDE_UNKNOWN_MODEL", "made-up-model")
+    session_file = tmp_path / "helper-session"
+    choice = BrainChoice("sonnet", "")
+
+    with ClaudeBrain(tmp_path, fake_claude, session_file=session_file, choice=choice) as brain:
+        list(brain.ask("One?"))
+        brain.use_model("made-up-model", "")
+        answer = list(brain.ask("Two?"))
+        brain.use_model("made-up-model", "")
+        list(brain.ask("Three?"))
+
+    assert answer == [
+        "I could not switch to made-up-model, so I stay with sonnet.\n",
+        "It is ",
+        "done.",
+    ]
+    assert session_file.read_text() == NEW_SESSION_ID
+    first_start, failed_start, kept_start = read_starts(report_path)
+    assert failed_start["arguments"][-4:] == [
+        "--model",
+        "made-up-model",
+        "--resume",
+        NEW_SESSION_ID,
+    ]
+    assert kept_start["arguments"][-4:] == ["--model", "sonnet", "--resume", NEW_SESSION_ID]
+
+
+def test_the_brain_reports_the_model_that_claude_names(brain):
+    names = []
+    brain.follow_model_name(names.append)
+
+    list(brain.ask("One?"))
+    brain.use_model("opus", "")
+    list(brain.ask("Two?"))
+
+    assert names == ["made-up-default-model", "opus"]
+    assert brain.answering_model == "opus"

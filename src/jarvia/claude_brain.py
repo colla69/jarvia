@@ -13,7 +13,7 @@ import sys
 import tempfile
 import threading
 import uuid
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Self
@@ -37,11 +37,33 @@ class BrainUnavailable(Exception):
     """Claude Code could not answer. The message holds what it reported."""
 
 
+@dataclass(frozen=True)
+class BrainChoice:
+    """The model and the effort of the helper. An empty text means what Claude Code uses."""
+
+    model: str = ""
+    effort: str = ""
+
+    def arguments(self) -> list[str]:
+        model_arguments = ["--model", self.model] if self.model else []
+        effort_arguments = ["--effort", self.effort] if self.effort else []
+        return [*model_arguments, *effort_arguments]
+
+    def spoken(self) -> str:
+        model = self.model or "the default model"
+        return model if not self.effort else f"{model} with {self.effort} effort"
+
+
 class ClaudeBrain:
     """Keeps one `claude` process running in a folder and asks it one question at a time.
 
     Claude Code also starts turns by itself, for example when a background job has finished.
     `next_notice` returns what it says in those.
+
+    `use_model` changes the model and the effort. The change takes effect before the next
+    question: the child that waits ends, and a new one resumes the same session. When the new
+    choice fails before its first answer, the brain goes back to the last choice that worked,
+    keeps the session, and starts the answer with one sentence that says so.
     """
 
     def __init__(
@@ -52,12 +74,19 @@ class ClaudeBrain:
         *,
         system_prompt: str | None = None,
         session_file: Path | None = None,
+        choice: BrainChoice | None = None,
     ):
-        """With a `session_file`, each child continues the session that the file names."""
+        """With a `session_file`, each child continues the session that the file names.
+
+        Without a `choice`, Claude Code picks the model and the effort.
+        """
+        choice = BrainChoice() if choice is None else choice
         self._folder = folder
         self._session_file = session_file
         # True while a resumed child has not yet ended a turn, so its session may be gone.
         self._resume_is_unconfirmed = False
+        # The session of the last answer, for a new child after a change of the model.
+        self._last_session_id: str | None = None
         self._command = command
         self._extra_args = tuple(extra_args)
         self._system_prompt = character_prompt() if system_prompt is None else system_prompt
@@ -65,6 +94,16 @@ class ClaudeBrain:
         self._child_stderr: IO[str] | None = None
         self._output: _OutputReader | None = None
         self._notices: queue.Queue[str] = queue.Queue()
+        # `use_model` runs in any thread, the questions in another one.
+        self._choice_lock = threading.Lock()
+        self._wanted_choice = choice
+        self._last_offered_choice = choice
+        self._child_choice = choice
+        # None until a first answer came. Then there is nothing to go back to.
+        self._working_choice: BrainChoice | None = None
+        self._child_choice_is_unconfirmed = False
+        self._model_name_listeners: list[Callable[[str], None]] = []
+        self._answering_model: str | None = None
 
     def __enter__(self) -> Self:
         return self
@@ -72,7 +111,46 @@ class ClaudeBrain:
     def __exit__(self, *exception_info: object) -> None:
         self.close()
 
+    def use_model(self, model: str, effort: str) -> None:
+        """Answer with this model and effort from the next question on. Call from any thread.
+
+        The same choice again changes nothing, so that a choice that failed is not tried
+        again each time the settings file changes.
+        """
+        choice = BrainChoice(model, effort)
+        with self._choice_lock:
+            if choice == self._last_offered_choice:
+                return
+            self._last_offered_choice = choice
+            self._wanted_choice = choice
+
+    def follow_model_name(self, listener: Callable[[str], None]) -> None:
+        """Call `listener` with the name of the model each time Claude Code names it."""
+        self._model_name_listeners.append(listener)
+        if self._answering_model is not None:
+            listener(self._answering_model)
+
+    @property
+    def answering_model(self) -> str | None:
+        """The name of the model that Claude Code said it uses, or None before it said so."""
+        return self._answering_model
+
     def ask(self, text: str) -> Iterator[str]:
+        any_piece_yielded = False
+        try:
+            for piece in self._ask_in_the_same_session(text):
+                any_piece_yielded = True
+                yield piece
+        except BrainUnavailable as error:
+            if any_piece_yielded or not self._new_choice_failed_at_start():
+                raise
+            failed_choice = self._child_choice
+            logger.warning("helper_model_not_started: %s", error)
+            self._go_back_to_working_choice()
+            yield _choice_failed_sentence(failed_choice, self._child_choice)
+            yield from self._ask_in_the_same_session(text)
+
+    def _ask_in_the_same_session(self, text: str) -> Iterator[str]:
         any_piece_yielded = False
         try:
             for piece in self._ask_once(text):
@@ -89,6 +167,13 @@ class ClaudeBrain:
     def _ask_once(self, text: str) -> Iterator[str]:
         if self._child is not None and self._output.has_ended():
             logger.warning("claude_exited_between_questions: %s", self._exit_error())
+        if self._child is not None and self._wants_another_choice():
+            if self._output.turn_is_open():
+                # The child works on something of its own, so the change waits for a later
+                # question.
+                logger.info("helper_model_change_waits")
+            else:
+                self._replace_child()
         if self._child is None:
             self._start_child()
         self._output.discard_leftovers()
@@ -109,16 +194,43 @@ class ClaudeBrain:
         self._child_stderr.close()
 
     def _resumed_child_exited_at_start(self) -> bool:
-        return self._child is None and self._resume_is_unconfirmed
+        # A new model that fails must not look like a lost session: a new session would lose
+        # the talk.
+        return (
+            self._child is None
+            and self._resume_is_unconfirmed
+            and not self._child_choice_is_unconfirmed
+        )
+
+    def _new_choice_failed_at_start(self) -> bool:
+        return self._child_choice_is_unconfirmed
+
+    def _wants_another_choice(self) -> bool:
+        with self._choice_lock:
+            return self._wanted_choice != self._child_choice
+
+    def _replace_child(self) -> None:
+        """End the child that waits, so that the next one starts with the wanted choice."""
+        self._end_child()
+        self._child_stderr.close()
+
+    def _go_back_to_working_choice(self) -> None:
+        if self._child is not None:
+            self._replace_child()
+        with self._choice_lock:
+            self._wanted_choice = self._working_choice
+        self._child_choice_is_unconfirmed = False
 
     def _start_child(self) -> None:
-        session_id = self._saved_session_id()
+        session_id = self._session_to_resume()
+        with self._choice_lock:
+            choice = self._wanted_choice
         # A file, not a pipe: nobody reads stderr during a turn, and a full pipe would block
         # the child. It stays open as long as the child runs, so no `with` can hold it.
         stderr_file = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")  # noqa: SIM115
         try:
             self._child = subprocess.Popen(
-                self._command_line(session_id),
+                self._command_line(session_id, choice),
                 cwd=self._folder,
                 env=_child_environment(),
                 stdin=subprocess.PIPE,
@@ -133,10 +245,31 @@ class ClaudeBrain:
             raise BrainUnavailable(f"Could not start {self._command}: {error}") from error
         self._child_stderr = stderr_file
         self._resume_is_unconfirmed = session_id is not None
-        self._output = _OutputReader(self._child.stdout, self._notices, self._command)
+        self._child_choice = choice
+        self._child_choice_is_unconfirmed = (
+            self._working_choice is not None and choice != self._working_choice
+        )
+        self._output = _OutputReader(
+            self._child.stdout, self._notices, self._command, self._report_model_name
+        )
         self._output.start()
 
-    def _command_line(self, session_id: str | None) -> list[str]:
+    def _report_model_name(self, model_name: str) -> None:
+        self._answering_model = model_name
+        for listener in self._model_name_listeners:
+            listener(model_name)
+
+    def _session_to_resume(self) -> str | None:
+        """The session that a new child continues, or None for a new session.
+
+        Without a session file, the brain still keeps its own session across a change of the
+        model.
+        """
+        if self._session_file is None:
+            return self._last_session_id
+        return self._saved_session_id()
+
+    def _command_line(self, session_id: str | None, choice: BrainChoice) -> list[str]:
         resume_arguments = [] if session_id is None else ["--resume", session_id]
         return [
             self._command,
@@ -150,6 +283,8 @@ class ClaudeBrain:
             "--append-system-prompt",
             self._system_prompt,
             *self._extra_args,
+            # After `extra_args`, so that the owner's choice wins over an old `--model` there.
+            *choice.arguments(),
             *resume_arguments,
         ]
 
@@ -164,7 +299,10 @@ class ClaudeBrain:
 
     def _save_session(self, result_message: dict) -> None:
         session_id = result_message.get("session_id")
-        if self._session_file is None or not isinstance(session_id, str):
+        if not isinstance(session_id, str):
+            return
+        self._last_session_id = session_id
+        if self._session_file is None:
             return
         temporary_file = self._session_file.with_name(self._session_file.name + ".new")
         try:
@@ -177,6 +315,7 @@ class ClaudeBrain:
 
     def _forget_session(self) -> None:
         self._resume_is_unconfirmed = False
+        self._last_session_id = None
         if self._session_file is None:
             return
         try:
@@ -211,6 +350,8 @@ class ClaudeBrain:
                 case _TurnEnd() if _ends_turn_of(question_id, arrival.result_message):
                     self._resume_is_unconfirmed = False
                     _raise_for_error(arrival.result_message)
+                    self._working_choice = self._child_choice
+                    self._child_choice_is_unconfirmed = False
                     self._save_session(arrival.result_message)
                     return
                 case BrainUnavailable():
@@ -267,12 +408,21 @@ class _OutputReader:
     that names no question is one that Claude Code started by itself.
     """
 
-    def __init__(self, output: IO[str], notices: queue.Queue[str], command: str) -> None:
+    def __init__(
+        self,
+        output: IO[str],
+        notices: queue.Queue[str],
+        command: str,
+        on_model_named: Callable[[str], None],
+    ) -> None:
         self._output = output
         self._notices = notices
         self._command = command
+        self._on_model_named = on_model_named
         self._arrivals: queue.Queue[_Arrival] = queue.Queue()
         self._thread = threading.Thread(target=self._read, name="claude-output", daemon=True)
+        # Set by the reading thread, read by the asking one. A bool is safe to share.
+        self._turn_is_open = False
         self._turn_question_ids: Sequence[str] | None = None
         self._text_block_is_open = False
         self._unasked_pieces: list[str] = []
@@ -282,6 +432,10 @@ class _OutputReader:
 
     def has_ended(self) -> bool:
         return not self._thread.is_alive()
+
+    def turn_is_open(self) -> bool:
+        """True while Claude Code works on a turn that has not ended yet."""
+        return self._turn_is_open
 
     def wait_for_end(self, timeout: float) -> None:
         self._thread.join(timeout)
@@ -319,7 +473,10 @@ class _OutputReader:
             self._arrivals.put(problem)
 
     def _take_message(self, message: dict) -> None:
-        if message["type"] == "stream_event":
+        if message["type"] == "system" and message.get("subtype") == "init":
+            self._take_model_name(message.get("model"))
+        elif message["type"] == "stream_event":
+            self._turn_is_open = True
             question_ids = message.get("user_message_uuids")
             if question_ids is not None:
                 self._turn_question_ids = question_ids
@@ -343,7 +500,17 @@ class _OutputReader:
         else:
             self._arrivals.put(_AnswerPiece(self._turn_question_ids, text))
 
+    def _take_model_name(self, model_name: object) -> None:
+        if not isinstance(model_name, str) or not model_name:
+            return
+        try:
+            self._on_model_named(model_name)
+        except Exception:
+            # The name is only shown. A broken listener must not end the reading.
+            logger.exception("model_name_not_reported")
+
     def _end_turn(self, result_message: dict) -> None:
+        self._turn_is_open = False
         unasked_pieces, self._unasked_pieces = self._unasked_pieces, []
         self._turn_question_ids = None
         self._text_block_is_open = False
@@ -351,6 +518,13 @@ class _OutputReader:
             for sentence in split_into_sentences(unasked_pieces):
                 self._notices.put(sentence)
         self._arrivals.put(_TurnEnd(result_message))
+
+
+def _choice_failed_sentence(failed_choice: BrainChoice, kept_choice: BrainChoice) -> str:
+    return (
+        f"I could not switch to {failed_choice.spoken()}, "
+        f"so I stay with {kept_choice.spoken()}.\n"
+    )
 
 
 def _is_marked_not_for_speech(pieces: list[str]) -> bool:
