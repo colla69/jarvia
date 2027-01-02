@@ -527,6 +527,26 @@ def test_an_unknown_model_goes_back_to_the_last_choice_and_keeps_the_session(
     assert kept_start["arguments"][-4:] == ["--model", "sonnet", "--resume", NEW_SESSION_ID]
 
 
+def test_an_unknown_model_at_the_first_start_goes_back_to_the_default_and_keeps_the_session(
+    tmp_path, report_path, fake_claude, monkeypatch
+):
+    monkeypatch.setenv("FAKE_CLAUDE_UNKNOWN_MODEL", "made-up-model")
+    session_file = tmp_path / "helper-session"
+    with ClaudeBrain(tmp_path, fake_claude, session_file=session_file) as brain:
+        list(brain.ask("One?"))
+    saved_session = session_file.read_text()
+
+    bad_choice = BrainChoice("made-up-model", "")
+    with ClaudeBrain(tmp_path, fake_claude, session_file=session_file, choice=bad_choice) as brain:
+        answer = list(brain.ask("Two?"))
+
+    assert answer[0] == "I could not switch to made-up-model, so I stay with the default model.\n"
+    assert session_file.read_text() == saved_session
+    kept_start = read_starts(report_path)[-1]
+    assert "--model" not in kept_start["arguments"]
+    assert kept_start["arguments"][-2:] == ["--resume", saved_session]
+
+
 def test_the_brain_reports_the_model_that_claude_names(brain):
     names = []
     brain.follow_model_name(names.append)

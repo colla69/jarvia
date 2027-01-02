@@ -99,7 +99,7 @@ class ClaudeBrain:
         self._wanted_choice = choice
         self._last_offered_choice = choice
         self._child_choice = choice
-        # None until a first answer came. Then there is nothing to go back to.
+        # None until a first answer came. Until then, a failed choice goes back to the default.
         self._working_choice: BrainChoice | None = None
         self._child_choice_is_unconfirmed = False
         self._model_name_listeners: list[Callable[[str], None]] = []
@@ -146,8 +146,8 @@ class ClaudeBrain:
                 raise
             failed_choice = self._child_choice
             logger.warning("helper_model_not_started: %s", error)
-            self._go_back_to_working_choice()
-            yield _choice_failed_sentence(failed_choice, self._child_choice)
+            kept_choice = self._go_back_to_working_choice()
+            yield _choice_failed_sentence(failed_choice, kept_choice)
             yield from self._ask_in_the_same_session(text)
 
     def _ask_in_the_same_session(self, text: str) -> Iterator[str]:
@@ -214,12 +214,18 @@ class ClaudeBrain:
         self._end_child()
         self._child_stderr.close()
 
-    def _go_back_to_working_choice(self) -> None:
+    def _go_back_to_working_choice(self) -> BrainChoice:
+        """Want the last choice that answered, or the default before any answer. Give it."""
         if self._child is not None:
             self._replace_child()
+        kept_choice = self._choice_to_fall_back_to()
         with self._choice_lock:
-            self._wanted_choice = self._working_choice
+            self._wanted_choice = kept_choice
         self._child_choice_is_unconfirmed = False
+        return kept_choice
+
+    def _choice_to_fall_back_to(self) -> BrainChoice:
+        return BrainChoice() if self._working_choice is None else self._working_choice
 
     def _start_child(self) -> None:
         session_id = self._session_to_resume()
@@ -246,9 +252,9 @@ class ClaudeBrain:
         self._child_stderr = stderr_file
         self._resume_is_unconfirmed = session_id is not None
         self._child_choice = choice
-        self._child_choice_is_unconfirmed = (
-            self._working_choice is not None and choice != self._working_choice
-        )
+        # Before the first answer, a model or an effort from the settings is untested too, and
+        # its failure must not delete the session.
+        self._child_choice_is_unconfirmed = choice != self._choice_to_fall_back_to()
         self._output = _OutputReader(
             self._child.stdout, self._notices, self._command, self._report_model_name
         )
