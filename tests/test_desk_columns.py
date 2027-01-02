@@ -280,6 +280,7 @@ def shown_feed(threads: list[Thread]) -> HappenedFeed:
 
 
 def asks_to_delete(feed: HappenedFeed, title: str) -> bool:
+    QtWidgets.QApplication.processEvents()
     return (
         feed.delete_answer_button(title, "yes").isVisibleTo(feed)
         and feed.delete_answer_button(title, "no").isVisibleTo(feed)
@@ -411,6 +412,7 @@ def shown_cards(cards: list[Card]) -> SessionCards:
 
 
 def card_asks_to_delete(column: SessionCards, name: str) -> bool:
+    QtWidgets.QApplication.processEvents()
     questions = [
         label
         for label in column.findChildren(QtWidgets.QLabel, "deleteQuestion")
@@ -425,6 +427,7 @@ def card_asks_to_delete(column: SessionCards, name: str) -> bool:
 
 
 def shown_card_lines(column: SessionCards) -> list[str]:
+    QtWidgets.QApplication.processEvents()
     return [
         label.text()
         for label in column.findChildren(QtWidgets.QLabel, "cardLine")
