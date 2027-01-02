@@ -1,10 +1,22 @@
-from jarvia.desk.link_text import text_with_links, text_without_links
+from jarvia.desk.link_text import TextPiece, text_pieces, text_with_links, text_without_links
 
 COLOUR = "#79c0ff"
 
 
 def _link(address: str, words: str) -> str:
     return f'<a href="{address}" style="color: {COLOUR};">{words}</a>'
+
+
+def test_a_line_cuts_into_plain_pieces_and_links():
+    pieces = text_pieces("See [issue 42](https://example.org/42) or https://example.org.")
+
+    assert pieces == [
+        TextPiece("See "),
+        TextPiece("issue 42", "https://example.org/42"),
+        TextPiece(" or "),
+        TextPiece("https://example.org", "https://example.org"),
+        TextPiece("."),
+    ]
 
 
 def test_a_markdown_link_becomes_a_link():

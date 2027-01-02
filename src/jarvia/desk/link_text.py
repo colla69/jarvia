@@ -2,6 +2,7 @@
 
 import html
 import re
+from dataclasses import dataclass
 
 # An address may hold one level of brackets, such as https://example.org/a_(b).
 _ADDRESS = r"(?:[^\s()<>\"]|\([^\s()<>\"]*\))+"
@@ -17,6 +18,14 @@ _SIGNS_AFTER_AN_ADDRESS = ".,;:!?"
 _WEB_SCHEMES = ("http://", "https://")
 
 
+@dataclass(frozen=True)
+class TextPiece:
+    """A piece of a line: words with the web address they link to, or plain words."""
+
+    words: str
+    address: str | None = None
+
+
 def text_with_links(text: str, link_colour: str) -> str:
     """The text as rich text: each web address a link, everything else shown as it is.
 
@@ -24,16 +33,34 @@ def text_with_links(text: str, link_colour: str) -> str:
         text_with_links("See [issue 42](https://example.org/42).", style.LINK)
     """
     parts = []
+    for piece in text_pieces(text):
+        if piece.address is None:
+            parts.append(_escaped(piece.words))
+        else:
+            parts.append(_anchor(piece.words, piece.address, link_colour))
+    return "".join(parts)
+
+
+def text_pieces(text: str) -> list[TextPiece]:
+    """The text cut into plain pieces and links, in their order. No piece is empty.
+
+    Example:
+        text_pieces("See [issue 42](https://example.org/42).")
+        # [TextPiece("See "), TextPiece("issue 42", "https://example.org/42"), TextPiece(".")]
+    """
+    pieces = []
     position = 0
     for match in _MARKDOWN_LINK_OR_BARE_ADDRESS.finditer(text):
         words, address, length = _link_at(match)
         if address is None:
             continue
-        parts.append(_escaped(text[position : match.start()]))
-        parts.append(_anchor(words, address, link_colour))
+        if match.start() > position:
+            pieces.append(TextPiece(text[position : match.start()]))
+        pieces.append(TextPiece(words, address))
         position = match.start() + length
-    parts.append(_escaped(text[position:]))
-    return "".join(parts)
+    if position < len(text):
+        pieces.append(TextPiece(text[position:]))
+    return pieces
 
 
 def text_without_links(text: str) -> str:

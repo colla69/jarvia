@@ -73,6 +73,7 @@ class HappenedFeed(QWidget):
         self.setFixedWidth(COLUMN_WIDTH)
         self._asking_session = ""
         self._thread_titles: list[str] = []
+        self._shown_threads: list[Thread] = []
         self._open_thread_title: str | None = None
         self._open_lines: list[str] = []
         # The thread whose `Delete?` waits for an answer. The rows and the open thread are built
@@ -169,12 +170,17 @@ class HappenedFeed(QWidget):
         """Show a row for each of the first threads, in the order given."""
         if self._title_to_delete not in [thread.title for thread in threads]:
             self._title_to_delete = None
+        shown = threads[:MOST_THREAD_ROWS]
+        if self._open_thread_title is None and shown == self._shown_threads:
+            # The same rows again are built anew only when something in them changed.
+            self._show_the_delete_question()
+            return
+        self._shown_threads = list(shown)
         self._open_thread_title = None
         self._open_lines = []
         self._open_box.setVisible(False)
         self._rows_box.setVisible(True)
         remove_all_widgets(self._row_list)
-        shown = threads[:MOST_THREAD_ROWS]
         self._thread_titles = [thread.title for thread in shown]
         self._row_delete_controls = {}
         for thread in shown:
