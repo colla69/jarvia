@@ -107,5 +107,6 @@ and `microphone_sound_back` at the first sound after that. The log never holds w
 - It does not find a microphone that is muted but still sends noise.
 - It cuts an utterance at 60 seconds.
 - It does not hear what is shorter than 0.3 seconds of speech.
-- It does not listen while Jarvia speaks, except for the stop words; see [the voice](voice.md).
+- While Jarvia speaks, it drops a sound shorter than half a second, and with
+  `interrupt = "stop word"` all but the stop words; see [hearing](hearing.md#interrupting-jarvia).
 - It cannot open a device that refuses both 16 kHz and 48 kHz.

@@ -18,10 +18,18 @@ def fake_parts(monkeypatch, *, listener_error=None, mouth_error=None):
     built = []
 
     def build_listener(
-        config, announce, on_started, on_ended, on_heard_so_far, on_sound_level, on_line
+        config,
+        announce,
+        on_started,
+        on_ended,
+        on_heard_so_far,
+        on_sound_level,
+        on_line,
+        on_speech_lasted,
     ):
         built.append("listener")
         on_line("a line about the microphone")
+        on_speech_lasted()
         if listener_error:
             raise listener_error
         return "the listener"
@@ -92,6 +100,15 @@ def test_the_microphone_line_callback_reaches_the_listener(monkeypatch):
     build_voice_parts(FakeConfig(), print, on_microphone_line=lines.append)
 
     assert lines == ["a line about the microphone"]
+
+
+def test_the_lasting_speech_callback_reaches_the_listener(monkeypatch):
+    fake_parts(monkeypatch)
+    calls = []
+
+    build_voice_parts(FakeConfig(), print, on_speech_lasted=lambda: calls.append("lasted"))
+
+    assert calls == ["lasted"]
 
 
 class SilentMicrophone:

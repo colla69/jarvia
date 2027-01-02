@@ -19,6 +19,7 @@ from jarvia.desk.headset import (
 )
 from jarvia.settings.brain import BrainConfig
 from jarvia.settings.ears import EarsConfig
+from jarvia.settings.hearing import HearingConfig
 from jarvia.settings.mouth import MouthConfig
 from jarvia.voice.audio_source import AudioSourceError
 from jarvia.voice.transcriber import TranscriberError
@@ -32,6 +33,9 @@ def changed_config(config, section_type, **changes):
     """The same settings, with some values of one section changed."""
     changed_section = replace(config.section(section_type), **changes)
     return Config({**config.sections, section_type: changed_section})
+
+
+STOP_WORD_CONFIG = changed_config(DEFAULT_CONFIG, HearingConfig, interrupt="stop word")
 
 
 class FakeHeadsetWindow:
@@ -92,11 +96,17 @@ class FakeEars:
         self.on_heard_so_far = lambda text: None
         self.on_sound_level = lambda level: None
         self.on_microphone_line = lambda line: None
+        self.on_speech_lasted = lambda: None
         self.stop_calls = 0
         self._items = queue.Queue()
 
     def hear(self, text):
+        """An utterance of short sounds: its speech never lasts long enough to stop Jarvia."""
         self._items.put(text)
+
+    def hear_lasting_speech(self, text):
+        """An utterance whose speech lasts long enough to stop Jarvia."""
+        self.hear_in_parts(text, text, between=lambda: self.on_speech_lasted())
 
     def hear_in_parts(self, partial, whole, between):
         """Shows `partial` first, runs `between`, then hears `whole` as the utterance."""
@@ -184,18 +194,21 @@ class FakeClock:
         return self.now
 
 
-def started_headset(window, ears, mouth, clock=time.monotonic):
+def started_headset(window, ears, mouth, clock=time.monotonic, config=DEFAULT_CONFIG):
     """A headset whose voice parts are ready, after one heard line that is taken away again."""
 
-    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_level, on_line):
+    def build_parts(
+        config, announce, on_started, on_ended, on_heard_so_far, on_level, on_line, on_lasted
+    ):
         ears.on_started = on_started
         ears.on_ended = on_ended
         ears.on_heard_so_far = on_heard_so_far
         ears.on_sound_level = on_level
         ears.on_microphone_line = on_line
+        ears.on_speech_lasted = on_lasted
         return voice_parts(listener=ears, mouth=mouth)
 
-    headset = Headset(DEFAULT_CONFIG, window, build_parts, clock=clock)
+    headset = Headset(config, window, build_parts, clock=clock)
     headset.start()
     ears.hear("Ready?")
     assert headset.next_utterance() == "Ready?"
@@ -293,9 +306,12 @@ def test_a_line_about_the_microphone_waits_until_the_answer_is_spoken(window, ea
     assert mouth.spoken == ["It is done.", line]
 
 
-def test_what_is_heard_while_jarvia_speaks_is_dropped(window, ears):
+@pytest.mark.parametrize(
+    "config", [DEFAULT_CONFIG, STOP_WORD_CONFIG], ids=["speech", "stop word"]
+)
+def test_a_short_sound_while_jarvia_speaks_is_dropped(window, ears, config):
     mouth = FakeMouth(blocks=True)
-    headset = started_headset(window, ears, mouth)
+    headset = started_headset(window, ears, mouth, config=config)
     speaking = threading.Thread(target=headset.say, args=("A long answer.",))
     speaking.start()
     mouth.speaking.wait(WAIT_SECONDS)
@@ -315,7 +331,7 @@ def test_what_is_heard_while_jarvia_speaks_is_dropped(window, ears):
 @pytest.mark.parametrize("words", ["How is the build going on the", "Stop."])
 def test_a_dropped_utterance_clears_the_words_already_shown(window, ears, words):
     mouth = FakeMouth(blocks=True)
-    headset = started_headset(window, ears, mouth)
+    headset = started_headset(window, ears, mouth, config=STOP_WORD_CONFIG)
     speaking = threading.Thread(target=headset.say, args=("A long answer.",))
 
     def jarvia_starts_to_speak():
@@ -335,7 +351,7 @@ def test_a_dropped_utterance_clears_the_words_already_shown(window, ears, words)
 
 def test_stop_alone_cuts_the_answer_off_and_silences_its_rest(window, ears):
     mouth = FakeMouth(blocks=True)
-    headset = started_headset(window, ears, mouth)
+    headset = started_headset(window, ears, mouth, config=STOP_WORD_CONFIG)
     speaking = threading.Thread(target=headset.say, args=("A long answer.",))
     speaking.start()
     mouth.speaking.wait(WAIT_SECONDS)
@@ -357,7 +373,7 @@ def test_quiet_while_the_conversation_waits_cuts_the_speech_and_reaches_the_conv
     window, ears
 ):
     mouth = FakeMouth(blocks=True)
-    headset = started_headset(window, ears, mouth)
+    headset = started_headset(window, ears, mouth, config=STOP_WORD_CONFIG)
     taken = []
     waiting = threading.Thread(target=lambda: taken.append(headset.next_utterance()))
     waiting.start()
@@ -376,8 +392,101 @@ def test_quiet_while_the_conversation_waits_cuts_the_speech_and_reaches_the_conv
     assert mouth.spoken == ["A sentence of the book.", "The next notice."]
 
 
+def test_lasting_speech_stops_jarvia_and_the_line_reaches_the_conversation(window, ears):
+    mouth = FakeMouth(blocks=True)
+    headset = started_headset(window, ears, mouth)
+    speaking = threading.Thread(target=headset.say, args=("A long answer.",))
+    speaking.start()
+    mouth.speaking.wait(WAIT_SECONDS)
+
+    ears.hear_lasting_speech("Wait, what about the tests?")
+    speaking.join(WAIT_SECONDS)
+    headset.say("The rest of the answer.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert mouth.stop_calls == 1
+    assert mouth.spoken == ["A long answer."]
+    assert window.spoken == ["A long answer.", "The rest of the answer."]
+    assert window.heard == ["Wait, what about the tests?"]
+    assert window.heard_so_far[-1] == "Wait, what about the tests?"
+
+
+@pytest.mark.parametrize("words", ["Stop.", "Quiet!"])
+def test_a_stop_word_is_an_ordinary_line_when_speech_stops_jarvia(window, ears, words):
+    mouth = FakeMouth(blocks=True)
+    headset = started_headset(window, ears, mouth)
+    speaking = threading.Thread(target=headset.say, args=("A long answer.",))
+    speaking.start()
+    mouth.speaking.wait(WAIT_SECONDS)
+
+    ears.hear_lasting_speech(words)
+    speaking.join(WAIT_SECONDS)
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert mouth.stop_calls == 1
+    assert window.heard == [words]
+
+
+def test_jarvia_waits_with_an_answer_until_the_owner_has_finished(window, ears):
+    mouth = FakeMouth()
+    headset = started_headset(window, ears, mouth)
+    answer = threading.Thread(target=headset.say, args=("It is done.",))
+    spoken_while_the_owner_spoke = []
+
+    def an_answer_arrives():
+        answer.start()
+        wait_until(lambda: "It is done." in window.spoken)
+        answer.join(0.2)
+        spoken_while_the_owner_spoke.extend(mouth.spoken)
+
+    ears.hear_in_parts("Could you", "Could you check the build?", between=an_answer_arrives)
+    answer.join(WAIT_SECONDS)
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert spoken_while_the_owner_spoke == []
+    assert mouth.spoken == ["It is done."]
+    assert window.heard == ["Could you check the build?"]
+
+
+def test_with_a_stop_word_jarvia_does_not_wait_for_the_owner(window, ears):
+    mouth = FakeMouth()
+    headset = started_headset(window, ears, mouth, config=STOP_WORD_CONFIG)
+    spoken_while_the_owner_spoke = []
+
+    def an_answer_arrives():
+        headset.say("It is done.")
+        spoken_while_the_owner_spoke.extend(mouth.spoken)
+
+    ears.hear_in_parts("Could you", "Could you check the build?", between=an_answer_arrives)
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert spoken_while_the_owner_spoke == ["It is done."]
+
+
+def test_muted_listening_lets_lasting_speech_not_stop_jarvia(window, ears):
+    mouth = FakeMouth(blocks=True)
+    headset = started_headset(window, ears, mouth)
+    headset.mute_listening()
+    speaking = threading.Thread(target=headset.say, args=("A long answer.",))
+    speaking.start()
+    mouth.speaking.wait(WAIT_SECONDS)
+
+    ears.hear_lasting_speech("This is a talk with somebody else.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert mouth.stop_calls == 0
+    assert window.heard == []
+    mouth.stop()
+    speaking.join(WAIT_SECONDS)
+
+
 def test_a_part_that_fails_at_the_start_leaves_jarvia_with_text_and_one_sentence(window):
-    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_level, _):
+    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_level, *_):
         raise RuntimeError("There is no microphone.")
 
     headset = Headset(DEFAULT_CONFIG, window, build_parts)
@@ -569,7 +678,7 @@ def test_a_later_failure_is_logged_without_a_traceback_and_without_the_text(wind
 def test_without_a_listener_the_mouth_speaks_and_the_window_says_why(window):
     mouth = FakeMouth()
 
-    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_level, _):
+    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_level, *_):
         return voice_parts(None, mouth, listener_problem="The speech model is broken.")
 
     headset = Headset(DEFAULT_CONFIG, window, build_parts)
@@ -585,7 +694,7 @@ def test_without_a_listener_the_mouth_speaks_and_the_window_says_why(window):
 
 
 def test_without_a_mouth_heard_lines_reach_the_window_and_the_window_says_why(window, ears):
-    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_level, _):
+    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_level, *_):
         ears.on_started = on_started
         ears.on_ended = on_ended
         return voice_parts(ears, None, mouth_problem="The voice is missing.")
@@ -605,7 +714,7 @@ def test_without_a_mouth_heard_lines_reach_the_window_and_the_window_says_why(wi
 
 
 def test_the_lines_about_a_fetched_model_go_away_when_the_voice_is_ready(window, ears):
-    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_level, _):
+    def build_parts(config, announce, on_started, on_ended, on_heard_so_far, on_level, *_):
         announce("Fetching the speech model small, 488 MB.")
         ears.on_started = on_started
         ears.on_ended = on_ended
@@ -626,7 +735,17 @@ class PartsInTurn:
         self.configs = []
         self._parts = list(parts)
 
-    def __call__(self, config, announce, on_utterance_started, on_utterance_ended, on_heard, *_):
+    def __call__(
+        self,
+        config,
+        announce,
+        on_utterance_started,
+        on_utterance_ended,
+        on_heard,
+        on_level,
+        on_line,
+        on_lasted,
+    ):
         self.configs.append(config)
         ears, mouth = self._parts.pop(0)
         if isinstance(ears, Exception):
@@ -634,6 +753,7 @@ class PartsInTurn:
         ears.on_started = on_utterance_started
         ears.on_ended = on_utterance_ended
         ears.on_heard_so_far = on_heard
+        ears.on_speech_lasted = on_lasted
         return voice_parts(listener=ears, mouth=mouth)
 
 
@@ -689,7 +809,7 @@ def test_a_changed_mouth_speaks_the_next_sentence(window):
     end_listening(headset, new_ears)
 
 
-def test_stop_cuts_off_the_old_mouth_that_still_speaks_after_a_change(window):
+def test_speech_cuts_off_the_old_mouth_that_still_speaks_after_a_change(window):
     old_ears, new_ears = FakeEars(), FakeEars()
     old_mouth, new_mouth = FakeMouth(blocks=True), FakeMouth()
     build_parts = PartsInTurn((old_ears, old_mouth), (new_ears, new_mouth))
@@ -700,7 +820,7 @@ def test_stop_cuts_off_the_old_mouth_that_still_speaks_after_a_change(window):
 
     headset.use_config(changed_config(DEFAULT_CONFIG, MouthConfig, speed=1.5))
     wait_until(lambda: has_new_sound_settings_note(window))
-    new_ears.hear("Stop.")
+    new_ears.hear_lasting_speech("Wait a moment.")
     speaking.join(WAIT_SECONDS)
 
     assert not speaking.is_alive()
@@ -919,7 +1039,7 @@ def test_muting_listening_clears_the_partial_text_and_ends_the_listening_state(w
 
 def test_muted_listening_drops_a_stop_word_while_jarvia_speaks(window, ears):
     mouth = FakeMouth(blocks=True)
-    headset = started_headset(window, ears, mouth)
+    headset = started_headset(window, ears, mouth, config=STOP_WORD_CONFIG)
     headset.mute_listening()
     speaking = threading.Thread(target=headset.say, args=("A long answer.",))
     speaking.start()

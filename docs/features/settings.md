@@ -61,6 +61,7 @@ renew_seconds = 1.0                   # how often it shows what it heard so far
 model = "small"                       # the whisper model; a bigger one hears better, slower
 language = "en"                       # "en", "de", "it", or "auto"
 hints = ["Jarvia"]                    # names and rare words that you say
+interrupt = "speech"                  # "speech" (needs a headset) or "stop word" (loudspeaker)
 
 [library]
 folder = ""                           # the folder with your books, such as "~/Books"
