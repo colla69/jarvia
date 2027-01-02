@@ -140,7 +140,6 @@ class SpokenSpeaker:
         spoken = self._take_prepared_or_start(text, mood)
         if spoken is None:
             return
-        self._current_stop_request = spoken.stop_request
         sound_report = _SoundReport(on_sound_started)
         try:
             self._play_sounds(spoken, started, sound_report)
@@ -167,12 +166,15 @@ class SpokenSpeaker:
             prepared = self._take_prepared(text, mood)
             if prepared is not None:
                 self._is_saying = True
+                self._current_stop_request = prepared.stop_request
                 return prepared
             # Nothing was made ahead for this text, so the owner hears silence until it starts.
             spoken = _spoken_text(text, mood, starts_from_silence=True)
             if spoken is None:
                 return None
             self._is_saying = True
+            # Set before the engine starts, so that a `stop` during synthesis reaches this text.
+            self._current_stop_request = spoken.stop_request
         threading.Thread(target=self._synthesize, args=(spoken,), daemon=True).start()
         return spoken
 

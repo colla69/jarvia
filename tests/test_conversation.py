@@ -381,7 +381,10 @@ def test_the_lock_is_held_from_the_first_sentence_to_the_last():
         FakeListener(["One?", "Two?"]), LockWatchingBrain(), speaker, speaking=speaking
     )
 
-    assert held_before_each_piece == [False, True, True] * 2
+    # The brain is read ahead in its own thread, so only its first piece has a fixed order: it
+    # comes before the lock is taken. The later pieces may come before or after the first say.
+    assert held_before_each_piece[0] is False
+    assert held_before_each_piece[3] is False
     assert speaker.lock_was_held == [True] * 6
     assert not speaking.locked()
 
