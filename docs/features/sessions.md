@@ -66,9 +66,41 @@ can also stop any session of this machine, with the bin on its card; see
 
 | Command | What it does |
 |---|---|
-| `jarvia session open NAME` | Opens a session in the project NAME |
+| `jarvia session open NAME [--model MODEL] [--effort EFFORT]` | Opens a session in the project NAME |
 | `jarvia session list` | Names the sessions that Jarvia opened and that still run |
 | `jarvia session stop NAME` | Stops one of them |
+
+## The model and the effort of a session
+
+Say "open a session in alpha with sonnet", or "open a session in alpha with opus and think
+hard". The helper runs `jarvia session open alpha --model sonnet`, and Jarvia says
+`Opened a session in alpha, on sonnet.` The model is `opus`, `sonnet`, `haiku`, `fable` or a full
+model name. The effort is `low`, `medium`, `high` or `xhigh`; Claude Code takes no `max` from a
+settings file. Without both, the session gets what Claude Code itself uses, and the command line
+is the same as before.
+
+`claude remote-control` has no `--model`, so Jarvia writes `sessions/alpha.settings.json` in the
+helper folder, with the keys `model` and `effortLevel`, and starts
+`claude remote-control --name alpha --settings` with that file. Jarvia removes the file when it
+stops the session or finds that it has ended. This needs Claude Code 2.1.321 or later; an older one ends at once, and Jarvia says the
+last line of its log.
+
+Jarvia cannot change the model of a session that runs. Claude Code has no command for it, and a
+message with `/model` is read as text. A Remote Control session that starts again keeps the model
+that it had, whatever its settings file says. So "use sonnet here" and "think harder here" change
+what they can:
+
+| Kind of session | See the model | Change it |
+|---|---|---|
+| Jarvia itself, not connected | the menus in the top bar | "use sonnet", "think harder", or the menus; see [settings](settings.md) |
+| a new session that Jarvia opens | the menus, once connected | "open a session in alpha with sonnet" |
+| a session that Jarvia opened and that runs | the menus, once connected | in the session: `/model` in its terminal, or the model menu of the Claude app |
+| a session in a terminal of this machine | the menus, once connected | `/model` and `/effort` in that terminal |
+| a session of the Claude app or the desktop program | the menus, once connected, when its text is on this machine | in the Claude app or the desktop program |
+
+While you are connected, "use sonnet here" means the connected session. Without a connection and
+without the name of a session, it means Jarvia itself. For another session, the helper says that
+it cannot change it, names the session, and says where you change it.
 
 Remote Control asks once whether to turn it on, and whether you trust a folder. Answer both by
 running `claude remote-control` once in the project folder yourself.
@@ -152,6 +184,15 @@ nothing of the old one.
     Within a few seconds its card shows `working`, and after the job it turns back to `idle`.
 11. With `jarvia run` open for more than 5 minutes, the left column shows no card for Jarvia's
     own helper or router.
+12. Stop alpha, and say "open a session in alpha with sonnet". Jarvia says
+    `Opened a session in alpha, on sonnet.` `sessions/alpha.settings.json` in the helper folder
+    holds `"model": "sonnet"`. Connect to alpha, ask it something, and the model menu in the top
+    bar shows a Sonnet model, greyed out.
+13. Say "open a session in beta with max effort". Jarvia says that a session it opens takes the
+    effort low, medium, high or xhigh, and opens nothing.
+14. While connected to alpha, say "use haiku here". The helper says that it cannot change the
+    model of alpha and that you change it with `/model` in alpha or in the Claude app. Jarvia's
+    own menus do not change after `Back to Jarvia`.
 
 ## What it cannot do
 
@@ -159,6 +200,9 @@ nothing of the old one.
   and messaged. The bin on a card in [the window](desk.md#sessions-and-what-happened) stops any
   session of this machine.
 - It finds only a project that is a folder directly inside a folder of `projects.txt`.
+- It cannot change the model or the effort of a session that runs, also not of one that it
+  opened. It does not type `/model` into a terminal for you.
+- A session that it opens cannot get the effort `max`.
 - It cannot answer the first questions of Remote Control for you.
 - It knows only what Claude Code reports about another session. It does not look into it.
 - Open waits and the board are forgotten when Jarvia starts again.

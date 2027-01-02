@@ -145,6 +145,8 @@ def stop_session(name: str, helper_folder: Path) -> str:
     if pid is not None:
         os.kill(pid, signal.SIGTERM)
     pid_file.unlink(missing_ok=True)
+    # Claude Code reads the file only at its start, so the session no longer needs it.
+    _settings_file(helper_folder, matches[0]).unlink(missing_ok=True)
     return matches[0]
 
 

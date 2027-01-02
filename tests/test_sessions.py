@@ -322,7 +322,7 @@ def test_running_sessions_without_any_is_empty(helper_folder):
 def test_stop_terminates_the_session_and_removes_its_pid_file(
     projects, helper_folder, fake_claude, staying_alive
 ):
-    open_session("makeMyTaxes", helper_folder, fake_claude)
+    open_session("makeMyTaxes", helper_folder, fake_claude, BrainChoice("haiku", ""))
     _wait_for_report(staying_alive)
     pid_file = helper_folder / "sessions" / "makeMyTaxes.pid"
     pid = int(pid_file.read_text())
@@ -332,6 +332,7 @@ def test_stop_terminates_the_session_and_removes_its_pid_file(
     _, status = os.waitpid(pid, 0)
     assert os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGTERM
     assert not pid_file.exists()
+    assert not (helper_folder / "sessions" / "makeMyTaxes.settings.json").exists()
 
 
 def test_stop_of_an_unknown_name_names_the_running_sessions(

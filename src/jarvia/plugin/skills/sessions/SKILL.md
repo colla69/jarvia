@@ -1,6 +1,6 @@
 ---
 name: sessions
-description: Names the running Claude Code sessions, sends them messages, and opens and stops sessions in the owner's projects. Use when the owner asks what is running or which sessions exist, wants to tell or ask a session something, or wants to open or stop a session, or wants to be connected to a session or go back. Also use for each line that starts with `[to session NAME]`. Also use for a message from a session whose first line starts with `The owner types to you from the session`. Also use when Jarvia asks to refresh the board.
+description: Names the running Claude Code sessions, sends them messages, and opens and stops sessions in the owner's projects. Use when the owner asks what is running or which sessions exist, wants to tell or ask a session something, or wants to open or stop a session, or wants to be connected to a session or go back, or wants another model or effort "here" or for a named session. Also use for each line that starts with `[to session NAME]`. Also use for a message from a session whose first line starts with `The owner types to you from the session`. Also use when Jarvia asks to refresh the board.
 ---
 
 # Sessions
@@ -80,7 +80,7 @@ Report only what Claude Code tells you. Do not look into another session to find
 
 The owner is connected to that session, and the rest of that line is for it. Lines of a thread can come first, from `[thread: ...]` up to `[now]`; they are context for you, and they are never sent.
 
-1. Send only the text after `[to session NAME]` to that session with the `SendMessage` tool, unchanged and without a word of your own.
+1. If the text asks for another model or effort, such as "use sonnet here", follow the section "When the owner wants another model or effort" instead, and stop. Otherwise send only the text after `[to session NAME]` to that session with the `SendMessage` tool, unchanged and without a word of your own.
 2. Run `jarvia board set "NAME" working` and `jarvia wait start "NAME"`, with the session's name in place of NAME.
 3. When the reply arrives, run `jarvia wait end "NAME"` and `jarvia board set "NAME" done`.
 4. Say the reply as the session wrote it, in sentences that can be spoken. Leave out code and tables, and say in a few words that you left them out. Add no remark of your own.
@@ -102,8 +102,18 @@ Jarvia asks this question itself, such as "No answer from alpha after 15 minutes
    jarvia session open NAME
    ```
 
+   If the owner names a model, such as "open a session in alpha with sonnet", add `--model MODEL`, with `opus`, `sonnet`, `haiku`, `fable` or the full model name in place of MODEL. If the owner names an effort, such as "and think hard", add `--effort EFFORT`, with one of `low`, `medium`, `high` and `xhigh` in place of EFFORT. A session that Jarvia opens cannot get `max`.
+
 2. Say the line that the command prints. If it names several projects, ask which one the owner means. Never guess a project.
 3. Call the `ListAgents` tool, and run `jarvia board seen` with all session names.
+
+## When the owner wants another model or effort, such as "use sonnet here" or "think harder here"
+
+1. Find the session that the owner means:
+   - If the owner names a session, it is that session.
+   - If the owner names none, and the line starts with `[to session NAME]`, or its line after `[now]` does, it is the connected session NAME. Do not send this line to the session.
+   - Otherwise the owner means you. Follow the skill `setup`, and stop.
+2. Jarvia cannot change the model or the effort of a session that runs. Say so in one sentence, with the session's name, and say where the owner changes it: with `/model` or `/effort` in the terminal of that session, or in the model menu of the Claude app. Change nothing, and change nothing of your own instead.
 
 ## When the owner asks which sessions Jarvia opened
 
