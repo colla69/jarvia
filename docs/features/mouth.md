@@ -8,7 +8,9 @@ this machine: no text and no sound leaves it.
 ## What it does
 
 - Jarvia cleans the text first. It drops Markdown marks and emoji. A URL becomes "a link", and a
-  file path becomes its last part. Code in backticks is spoken as its words.
+  file path becomes its last part. Code in backticks is spoken as its words. The `#` before a
+  number goes, so `issue #229` is spoken as "issue 229". Other numbers stay as digits, and
+  Piper reads them aloud; the window and the threads always show the digits.
 - Jarvia cuts the text into sentences. It plays the first sentence while it makes the next.
 - Jarvia cuts a sentence of more than 60 characters into clauses, after a comma, a semicolon or
   a colon, and makes the sound of one clause at a time. Piper gives the sound only when the
@@ -147,6 +149,10 @@ The package `sounddevice` needs the PortAudio library. On Debian and Ubuntu it c
     follows it. Then ask something that fails, such as the state of a made-up build: a bad
     answer sounds grave, and neither the window nor the voice shows a mark. Set `moods = false`
     under `[mouth]` and run `jarvia voice moods` again: the four sentences sound the same.
+11. With `jarvia run`, ask about an issue by its number. The window shows `issue 229` in digits,
+    and the voice says the number correctly. Then run
+    `jarvia notify "Issue #229 is at 68 % since 11:58, on version 2.4.0, with 1,000 lines."`.
+    Jarvia does not say the `#`, and each number sounds right.
 
 ## What it cannot do
 

@@ -54,3 +54,13 @@ def test_the_prompt_asks_for_links():
     assert "no links" not in prompt
     assert "write the name as a Markdown link" in prompt
     assert "Never say an address, and never guess one." in prompt
+
+
+def test_the_prompt_asks_for_numbers_in_digits():
+    prompt = character_prompt()
+
+    assert "Write every number in digits, such as issue 229," in prompt
+    assert "write no # before a number." in prompt
+    assert "[issue 42](https://example.org/42)" in prompt
+    assert "forty-two" not in prompt
+    assert "the way a person says them" not in prompt
