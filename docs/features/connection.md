@@ -36,8 +36,9 @@ wrote it, in sentences that can be spoken, and adds nothing of its own.
 While you are connected, the middle of the window is that session and nothing else:
 
 1. At the top, the top bar: the small orb and the session name, such as `alpha`, on the left,
-   the button `Back to Jarvia` on the right. While Jarvia hears or speaks, the state word, such
-   as `LISTENING`, stands right of the name, so you see that the voice works.
+   the two menus of the model and the effort and the button `Back to Jarvia` on the right. While
+   Jarvia hears or speaks, the state word, such as `LISTENING`, stands right of the name, so you
+   see that the voice works.
 2. Below it the conversation of the session, over the whole height down to the input line: what
    it said before you connected, and what it does while it works. New text appears within about
    a second after the session wrote it.
@@ -45,6 +46,28 @@ While you are connected, the middle of the window is that session and nothing el
 
 Jarvia's whole talk is hidden. After `Back to Jarvia`, it is as before. The right column stays as it was; the
 connection opens no thread there. A click on another card changes the session at once.
+
+### The model of the session
+
+While you are connected, the two menus in the top bar belong to that session, not to Jarvia. The
+model menu shows the model of the newest answer in the conversation, such as
+`claude-sonnet-5-5`. Before the first answer, or for a session whose text is not on this machine,
+it shows `?`. The conversation does not say how hard the session thinks, so the effort menu
+always shows `?`. Jarvia never guesses.
+
+Both menus are greyed out, because Jarvia cannot change a session that runs. Their tooltip says
+where you change it:
+
+| Kind of session | Where you change the model and the effort |
+|---|---|
+| a session in a terminal of this machine | `/model` and `/effort` in that terminal |
+| a Remote Control session that you started in a terminal | the model menu of the Claude app, or `/model` in its terminal |
+| a session that Jarvia opened | the model menu of the Claude app; the session has no terminal |
+| a session of the Claude app or the desktop program | the Claude app or the desktop program |
+
+To give a new session a model, open it with one; see
+[sessions](sessions.md#the-model-and-the-effort-of-a-session). After `Back to Jarvia`, the menus
+show Jarvia's own choice again, and you can change it.
 
 The lines of the session look so:
 
@@ -155,6 +178,14 @@ A connection does not survive a restart of Jarvia.
 17. Start a background session and connect to it. The middle says
     `The full text of NAME is not on this machine. This is what went through Jarvia.`, with the
     lines of its thread below, over the whole height.
+18. Connect to `alpha`. Before it has answered, both menus in the top bar show `?`, greyed out.
+    Once the conversation shows an answer, the model menu shows its model, such as
+    `claude-opus-5-5`. Hold the mouse over it: the tooltip says that Jarvia cannot change it,
+    and where you can.
+19. In the terminal of `alpha`, type `/model sonnet` and ask it something. Within a few seconds
+    of the answer, the model menu shows a Sonnet model.
+20. Click `Back to Jarvia`. The menus show Jarvia's own model and effort again, and you can
+    choose from them.
 
 ## What it cannot do
 
@@ -175,8 +206,10 @@ A connection does not survive a restart of Jarvia.
 - The full text exists only for an interactive session of this machine. For a background
   session and a session of another machine, the window shows what went through Jarvia.
 - It shows the last 500 lines.
-- It cannot stop a running answer, run a slash command, change the model or send a picture to
-  the session.
+- It cannot stop a running answer, run a slash command, change the model or the effort, or send
+  a picture to the session.
+- It cannot see the effort of the connected session, and it sees its model only in an answer
+  whose text is on this machine. A change with `/model` shows after the next answer.
 - Only code blocks are formatted; other Markdown shows as typed.
 - It reads a file of Claude Code that is not a documented interface; after a change of Claude
   Code it may show less.

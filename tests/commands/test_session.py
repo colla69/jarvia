@@ -31,6 +31,24 @@ def test_session_open_prints_the_line_to_say(session_config, capsys):
     assert (session_config / "sessions" / "makeMyTaxes.pid").exists()
 
 
+def test_session_open_with_a_model_says_it(session_config, capsys):
+    assert main(["session", "open", "makeMyTaxes", "--model", "sonnet", "--effort", "low"]) == 0
+
+    said = capsys.readouterr().out
+    assert said == "Opened a session in makeMyTaxes, on sonnet with low effort.\n"
+    assert (session_config / "sessions" / "makeMyTaxes.settings.json").exists()
+
+
+def test_session_open_refuses_max_effort_in_one_line(session_config, capsys):
+    assert main(["session", "open", "makeMyTaxes", "--effort", "max"]) == 1
+
+    output = capsys.readouterr()
+    assert output.err == (
+        "A session that I open takes the effort low, medium, high, xhigh, not max.\n"
+    )
+    assert not (session_config / "sessions").exists()
+
+
 def test_session_open_fails_when_the_session_ends_at_once(
     session_config, tmp_path, monkeypatch, capsys
 ):

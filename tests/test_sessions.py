@@ -8,9 +8,11 @@ import time
 
 import pytest
 
+from jarvia.claude_brain import BrainChoice
 from jarvia.sessions import (
     NoProjectFolders,
     ProjectNotFound,
+    RefusedChoice,
     SessionAlreadyRunning,
     SessionEndedAtOnce,
     SessionError,
@@ -189,6 +191,50 @@ def test_open_starts_remote_control_in_the_project_folder(
     assert (helper_folder / "sessions" / "makeMyTaxes.log").exists()
 
 
+def test_open_with_a_model_and_an_effort_passes_them_in_a_settings_file(
+    projects, helper_folder, fake_claude, staying_alive
+):
+    open_session("make my taxes", helper_folder, fake_claude, BrainChoice("sonnet", "high"))
+
+    settings_file = helper_folder / "sessions" / "makeMyTaxes.settings.json"
+    start = _wait_for_report(staying_alive)
+    assert start["arguments"] == [
+        "remote-control",
+        "--name",
+        "makeMyTaxes",
+        "--settings",
+        str(settings_file),
+    ]
+    assert json.loads(settings_file.read_text()) == {"model": "sonnet", "effortLevel": "high"}
+
+
+def test_open_without_a_choice_removes_an_old_settings_file(
+    projects, helper_folder, fake_claude, staying_alive
+):
+    settings_file = helper_folder / "sessions" / "makeMyTaxes.settings.json"
+    settings_file.parent.mkdir()
+    settings_file.write_text('{"model": "opus"}\n')
+
+    open_session("makeMyTaxes", helper_folder, fake_claude, BrainChoice())
+
+    start = _wait_for_report(staying_alive)
+    assert start["arguments"] == ["remote-control", "--name", "makeMyTaxes"]
+    assert not settings_file.exists()
+
+
+@pytest.mark.parametrize(
+    "choice", [BrainChoice("-rm", ""), BrainChoice("sonnet", "max"), BrainChoice("", "hardest")]
+)
+def test_open_refuses_a_model_or_an_effort_and_starts_nothing(
+    choice, projects, helper_folder, fake_claude, staying_alive
+):
+    with pytest.raises(RefusedChoice):
+        open_session("makeMyTaxes", helper_folder, fake_claude, choice)
+
+    assert not (helper_folder / "sessions").exists()
+    assert not staying_alive.exists()
+
+
 def test_open_writes_the_output_of_the_session_to_its_log(
     projects, helper_folder, fake_claude, staying_alive
 ):
@@ -262,10 +308,12 @@ def test_running_sessions_lists_the_live_ones_and_forgets_the_dead_ones(
     sessions = helper_folder / "sessions"
     (sessions / "garden_planner.pid").write_text(str(_pid_of_a_finished_process()))
     (sessions / "garden_planner.log").write_text("old output")
+    (sessions / "garden_planner.settings.json").write_text('{"model": "opus"}\n')
 
     assert running_sessions(helper_folder) == ["makeMyTaxes"]
     assert not (sessions / "garden_planner.pid").exists()
     assert not (sessions / "garden_planner.log").exists()
+    assert not (sessions / "garden_planner.settings.json").exists()
 
 
 def test_running_sessions_without_any_is_empty(helper_folder):
@@ -275,7 +323,7 @@ def test_running_sessions_without_any_is_empty(helper_folder):
 def test_stop_terminates_the_session_and_removes_its_pid_file(
     projects, helper_folder, fake_claude, staying_alive
 ):
-    open_session("makeMyTaxes", helper_folder, fake_claude)
+    open_session("makeMyTaxes", helper_folder, fake_claude, BrainChoice("haiku", ""))
     _wait_for_report(staying_alive)
     pid_file = helper_folder / "sessions" / "makeMyTaxes.pid"
     pid = int(pid_file.read_text())
@@ -285,6 +333,7 @@ def test_stop_terminates_the_session_and_removes_its_pid_file(
     _, status = os.waitpid(pid, 0)
     assert os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGTERM
     assert not pid_file.exists()
+    assert not (helper_folder / "sessions" / "makeMyTaxes.settings.json").exists()
 
 
 def test_stop_of_an_unknown_name_names_the_running_sessions(

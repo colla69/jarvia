@@ -6,16 +6,20 @@ folder. See https://code.claude.com/docs/en/remote-control.
 """
 
 import difflib
+import json
 import os
 import signal
 import subprocess
 from pathlib import Path
 
-from jarvia.claude_brain import environment_for_child_programs
+from jarvia.claude_brain import BrainChoice, environment_for_child_programs
+from jarvia.settings.brain import EFFORT_LEVELS, is_usable_model
 
 PROJECTS_FILE_NAME = "projects.txt"
 SESSIONS_FOLDER_NAME = "sessions"
 CLOSEST_NAMES_TO_SHOW = 5
+# Claude Code refuses `max` as `effortLevel` in a settings file; only `/effort` sets it.
+SESSION_EFFORT_LEVELS = tuple(level for level in EFFORT_LEVELS if level != "max")
 
 # Without a trusted folder or an answer to its first questions, `claude remote-control` ends
 # right after its start. A session that still runs after this time counts as open.
@@ -50,6 +54,10 @@ class UnknownSession(SessionError):
     """Jarvia started no running session by that name. The message names the running ones."""
 
 
+class RefusedChoice(SessionError):
+    """A model or an effort that a new session cannot get. The message says why."""
+
+
 class SessionAlreadyRunning(Exception):
     """The project already has a session that Jarvia started. The message is the folder name."""
 
@@ -69,22 +77,28 @@ def find_project(name: str, helper_folder: Path) -> Path:
     raise ProjectNotFound(f"No project is called {name}. The closest are: {', '.join(closest)}.")
 
 
-def open_session(name: str, helper_folder: Path, command: str) -> str:
+def open_session(
+    name: str, helper_folder: Path, command: str, choice: BrainChoice | None = None
+) -> str:
     """Start a Remote Control session in the project that fits `name`, and return its name.
 
     The session runs on after Jarvia ends. It gets no permission mode, so it asks the owner
-    in the usual way.
+    in the usual way. A `choice` with a model or an effort reaches the session through a
+    settings file in the sessions folder, because `claude remote-control` takes no `--model`.
     """
+    choice = BrainChoice() if choice is None else choice
+    _refuse_unusable(choice)
     project = find_project(name, helper_folder)
     if project.name in running_sessions(helper_folder):
         raise SessionAlreadyRunning(project.name)
     sessions_folder = helper_folder / SESSIONS_FOLDER_NAME
     sessions_folder.mkdir(exist_ok=True)
+    settings_arguments = _write_settings_file(helper_folder, project.name, choice)
     log_path = sessions_folder / f"{project.name}.log"
     with log_path.open("ab") as log:
         start_of_output = log.tell()
         process = subprocess.Popen(
-            [command, "remote-control", "--name", project.name],
+            [command, "remote-control", "--name", project.name, *settings_arguments],
             cwd=project,
             env=environment_for_child_programs(),
             stdin=subprocess.DEVNULL,
@@ -115,6 +129,7 @@ def running_sessions(helper_folder: Path) -> list[str]:
         else:
             pid_file.unlink(missing_ok=True)
             pid_file.with_suffix(".log").unlink(missing_ok=True)
+            _settings_file(helper_folder, pid_file.stem).unlink(missing_ok=True)
     return running
 
 
@@ -130,7 +145,44 @@ def stop_session(name: str, helper_folder: Path) -> str:
     if pid is not None:
         os.kill(pid, signal.SIGTERM)
     pid_file.unlink(missing_ok=True)
+    # Claude Code reads the file only at its start, so the session no longer needs it.
+    _settings_file(helper_folder, matches[0]).unlink(missing_ok=True)
     return matches[0]
+
+
+def _refuse_unusable(choice: BrainChoice) -> None:
+    if not is_usable_model(choice.model):
+        raise RefusedChoice(
+            f"I cannot use the model {choice.model}. A model name holds only letters, digits, "
+            "'.', '-', '_', '[' and ']', and does not start with '-'."
+        )
+    if choice.effort and choice.effort not in SESSION_EFFORT_LEVELS:
+        raise RefusedChoice(
+            f"A session that I open takes the effort {', '.join(SESSION_EFFORT_LEVELS)}, "
+            f"not {choice.effort}."
+        )
+
+
+def _write_settings_file(helper_folder: Path, session_name: str, choice: BrainChoice) -> list[str]:
+    """Write the settings of the session, and give the arguments that pass them on.
+
+    Without a model and an effort, no file is left, and the command line stays as before.
+    """
+    settings_file = _settings_file(helper_folder, session_name)
+    settings = {}
+    if choice.model:
+        settings["model"] = choice.model
+    if choice.effort:
+        settings["effortLevel"] = choice.effort
+    if not settings:
+        settings_file.unlink(missing_ok=True)
+        return []
+    settings_file.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+    return ["--settings", str(settings_file)]
+
+
+def _settings_file(helper_folder: Path, session_name: str) -> Path:
+    return helper_folder / SESSIONS_FOLDER_NAME / f"{session_name}.settings.json"
 
 
 def _ends_within(process: subprocess.Popen, seconds: float) -> bool:

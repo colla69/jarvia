@@ -1606,12 +1606,13 @@ class FakeBrainSettings:
         return ""
 
 
-def window_with_brain_settings(settings, connection=None):
+def window_with_brain_settings(settings, connection=None, session_text=None):
     created = ConversationWindow(
         "Friday",
         session_cards=lambda: [Card("alpha", CardState.IDLE, "", time.time())],
         connection=connection or Connection(),
         brain_settings=settings,
+        session_text=session_text,
     )
     created.show()
     return created
@@ -1694,17 +1695,68 @@ def test_the_menus_follow_a_change_of_the_settings_file(application):
         close_window(window)
 
 
-def test_the_menus_are_hidden_while_connected(application):
+def test_while_connected_the_menus_show_question_marks_greyed_out(application):
     connection = Connection()
-    window = window_with_brain_settings(FakeBrainSettings(BrainChoice()), connection)
+    settings = FakeBrainSettings(BrainChoice("sonnet", "high"))
+    window = window_with_brain_settings(settings, connection)
     try:
         click_card(window, "alpha")
         QtWidgets.QApplication.processEvents()
-        assert not window.brain_menus.isVisibleTo(window)
+        menus = window.brain_menus
+        assert menus.isVisibleTo(window)
+        assert menu_entries(menus.model_menu) == ["?"]
+        assert menu_entries(menus.effort_menu) == ["?"]
+        assert not menus.model_menu.isEnabled()
+        assert not menus.effort_menu.isEnabled()
+        assert "/model" in menus.model_menu.toolTip()
+        assert "alpha" in menus.model_menu.toolTip()
+
+        menus.refresh()
+        assert menu_entries(menus.model_menu) == ["?"]
 
         QTest.mouseClick(window.back_button, Qt.MouseButton.LeftButton)
         QtWidgets.QApplication.processEvents()
-        assert window.brain_menus.isVisibleTo(window)
+        assert menus.model_menu.isEnabled()
+        assert menus.model_menu.currentText() == "sonnet"
+        assert menus.effort_menu.currentText() == "high"
+        assert menus.model_menu.toolTip() == "The model of the helper"
+    finally:
+        close_window(window)
+
+
+def test_while_connected_the_model_menu_shows_the_model_of_the_newest_answer(application):
+    session_text = FakeSessionText()
+    window = window_with_brain_settings(
+        FakeBrainSettings(BrainChoice()), Connection(), session_text
+    )
+    try:
+        click_card(window, "alpha")
+        session_text.give(
+            [
+                SessionTextLine(TextKind.SESSION, None, "Hi.", "claude-opus-5-5"),
+                SessionTextLine(TextKind.OWNER, None, "Again."),
+                SessionTextLine(TextKind.SESSION, None, "Hi again.", "claude-sonnet-5-5"),
+            ]
+        )
+
+        wait_until(lambda: window.brain_menus.model_menu.currentText() == "claude-sonnet-5-5")
+        assert not window.brain_menus.model_menu.isEnabled()
+        assert window.brain_menus.effort_menu.currentText() == "?"
+    finally:
+        close_window(window)
+
+
+def test_the_answering_model_of_the_helper_waits_while_connected(application):
+    window = window_with_brain_settings(FakeBrainSettings(BrainChoice()))
+    try:
+        click_card(window, "alpha")
+        window.brain_menus.report_answering_model("made-up-model")
+        QtWidgets.QApplication.processEvents()
+        assert "made-up-model" not in window.brain_menus.model_menu.toolTip()
+
+        QTest.mouseClick(window.back_button, Qt.MouseButton.LeftButton)
+        QtWidgets.QApplication.processEvents()
+        assert "made-up-model" in window.brain_menus.model_menu.toolTip()
     finally:
         close_window(window)
 

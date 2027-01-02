@@ -10,6 +10,7 @@ from jarvia.session_text import (
     TextKind,
     claude_folder,
     find_session_file,
+    newest_model_of,
     text_lines_of,
 )
 
@@ -51,6 +52,40 @@ def test_an_owner_line_and_an_answer_become_text_lines_in_order():
         local_time("2027-01-01T09:00:09"),
         "The build is green. Run it so:\n```\nscripts/test.sh\n```",
     )
+
+
+def _answer_by(model: object, text: str = "Done.") -> str:
+    block = {"type": "text", "text": text}
+    return json.dumps({"type": "assistant", "message": {"model": model, "content": [block]}})
+
+
+def _steps_by(model: str) -> str:
+    block = {"type": "tool_use", "name": "Bash", "input": {"command": "ls"}}
+    return json.dumps({"type": "assistant", "message": {"model": model, "content": [block]}})
+
+
+def test_the_newest_answer_names_the_model():
+    lines = text_lines_of(
+        [_answer_by("claude-opus-5-5"), user_line("Again."), _answer_by("claude-sonnet-5-5")]
+    )
+
+    assert newest_model_of(lines) == "claude-sonnet-5-5"
+
+
+def test_a_steps_line_keeps_the_model_of_its_newest_step():
+    lines = text_lines_of([_steps_by("claude-opus-5-5"), _steps_by("claude-sonnet-5-5")])
+
+    assert len(lines) == 1
+    assert newest_model_of(lines) == "claude-sonnet-5-5"
+
+
+def test_a_synthetic_line_or_one_without_a_model_names_no_model():
+    lines = text_lines_of(
+        [_answer_by("claude-haiku-5-5"), _answer_by("<synthetic>"), answer_line("Hi.")]
+    )
+
+    assert newest_model_of(lines) == "claude-haiku-5-5"
+    assert newest_model_of(text_lines_of([answer_line("Hi."), _answer_by(7)])) == ""
 
 
 def test_a_peer_message_is_a_message_line():

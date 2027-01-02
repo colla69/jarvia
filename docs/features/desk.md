@@ -52,7 +52,8 @@ From top to bottom:
    - The tooltip of the model menu names the model that really answers, such as
      `claude-sonnet-5-5`.
    - The first answer after a change of the model can take longer and cost more.
-   - The menus are hidden while connected, because they do not change that session.
+   - While connected, the menus show the model of that session, or `?`, and are greyed out;
+     see [the connection](connection.md#the-model-of-the-session).
 2. **The whole talk**, as a chat, over all the height that is left. Your lines stand
    on the right, Jarvia's on the left, and above the first line of each speaker stand the name
    and the time, small and grey. Jarvia's lines stand as plain text on the window's background.
@@ -310,8 +311,8 @@ tray icon and no window.
     prints `haiku`. Ask something, then hold the mouse over the menu: the tooltip names a Haiku
     model. Ask "what did I say before?": the session is the same.
 30. Say or type "think harder". Within two seconds the effort menu shows the next level.
-31. Click the card `alpha` on the left. The two menus disappear, and come back with
-    `Back to Jarvia`.
+31. Click the card `alpha` on the left. The two menus turn grey and show the model of `alpha`, or
+    `?`. After `Back to Jarvia`, they show Jarvia's own choice again.
 
 ## What it cannot do
 
