@@ -1,5 +1,6 @@
 import logging
 import threading
+import time
 
 import pytest
 
@@ -93,13 +94,97 @@ def test_skips_empty_utterances_without_asking_the_brain():
 
 
 def test_speaks_the_first_sentence_before_the_brain_yields_the_second():
-    speaker = FakeSpeaker()
-    brain = FakeBrain([["First one. ", "Second one."]], speaker)
+    first_spoken = threading.Event()
+
+    class SignallingSpeaker(FakeSpeaker):
+        def say(self, text, mood=Mood.PLAIN):
+            super().say(text, mood)
+            first_spoken.set()
+
+    class BrainThatWaitsForTheFirstSentence:
+        def ask(self, text):
+            yield "First one. "
+            assert first_spoken.wait(timeout=5)
+            yield "Second one."
+
+    speaker = SignallingSpeaker()
+
+    run_conversation(FakeListener(["Tell me"]), BrainThatWaitsForTheFirstSentence(), speaker)
+
+    assert speaker.spoken == ["First one.", "Second one."]
+
+
+class PreparingSpeaker(FakeSpeaker):
+    """Notes what it prepares. With `hold_first`, the first `say` waits for `release`."""
+
+    def __init__(self, hold_first=False):
+        super().__init__()
+        self.prepared = []
+        self.prepared_before_each_say = []
+        self._hold_first = hold_first
+        self._released = threading.Event()
+
+    def prepare(self, text, mood):
+        self.prepared.append((text, mood))
+
+    def say(self, text, mood=Mood.PLAIN):
+        self.prepared_before_each_say.append(list(self.prepared))
+        if self._hold_first and not self.spoken:
+            self._released.wait(timeout=5)
+        super().say(text, mood)
+
+    def release(self):
+        self._released.set()
+
+
+def wait_until(condition):
+    deadline = time.monotonic() + 5
+    while not condition():
+        assert time.monotonic() < deadline, "the condition did not come true in time"
+        time.sleep(0.01)
+
+
+def test_each_sentence_is_prepared_before_it_is_said():
+    speaker = PreparingSpeaker()
+    brain = FakeBrain([["It worked. [grave] But the ", "tests broke."]])
 
     run_conversation(FakeListener(["Tell me"]), brain, speaker)
 
-    assert brain.spoken_before_each_piece == [[], ["First one."]]
-    assert speaker.spoken == ["First one.", "Second one."]
+    assert speaker.spoken == ["It worked.", "But the tests broke."]
+    assert speaker.prepared == [("It worked.", Mood.PLAIN), ("But the tests broke.", Mood.GRAVE)]
+    assert ("It worked.", Mood.PLAIN) in speaker.prepared_before_each_say[0]
+
+
+def test_the_next_sentences_are_prepared_while_the_first_one_is_said_at_most_three_ahead():
+    speaker = PreparingSpeaker(hold_first=True)
+    answer = [f"Sentence {number}. " for number in range(1, 9)]
+    conversation = threading.Thread(
+        target=run_conversation,
+        args=(FakeListener(["Tell me"]), FakeBrain([answer]), speaker),
+        daemon=True,
+    )
+    conversation.start()
+
+    # The first one is being said, and three more are ready behind it.
+    wait_until(lambda: len(speaker.prepared) == 4)
+    time.sleep(0.2)
+    assert len(speaker.prepared) == 4
+    assert speaker.spoken == []
+    speaker.release()
+    conversation.join(timeout=5)
+
+    assert speaker.spoken == [piece.strip() for piece in answer]
+    assert len(speaker.prepared) == len(answer)
+
+
+def test_a_brain_that_fails_in_the_middle_is_apologised_for_after_the_sentences_before_it():
+    speaker = PreparingSpeaker()
+    brain = FakeBrain([["First one. ", "Second one. ", "Unfinis", RuntimeError("made-up")]])
+
+    run_conversation(FakeListener(["Tell me"]), brain, speaker)
+
+    assert with_apologies_named(speaker.spoken) == ["First one.", "Second one.", APOLOGY]
+    assert speaker.moods[-1] == Mood.GRAVE
 
 
 def test_apologises_logs_and_goes_on_when_the_brain_fails(caplog):
@@ -226,7 +311,7 @@ def test_a_fast_answer_is_not_acknowledged():
     assert speaker.spoken == ["Done."]
 
 
-def test_without_a_wait_the_brain_is_read_in_the_calling_thread():
+def test_the_brain_is_read_in_its_own_thread_so_the_voice_can_read_ahead():
     answering_threads = []
 
     class ThreadRecordingBrain:
@@ -234,9 +319,11 @@ def test_without_a_wait_the_brain_is_read_in_the_calling_thread():
             answering_threads.append(threading.current_thread())
             yield "Done."
 
-    run_conversation(FakeListener(["Tell me"]), ThreadRecordingBrain(), FakeSpeaker())
+    speaker = FakeSpeaker()
+    run_conversation(FakeListener(["Tell me"]), ThreadRecordingBrain(), speaker)
 
-    assert answering_threads == [threading.current_thread()]
+    assert answering_threads != [threading.current_thread()]
+    assert speaker.spoken == ["Done."]
 
 
 def test_apologises_when_the_brain_fails_after_the_acknowledgement(caplog):
@@ -294,7 +381,10 @@ def test_the_lock_is_held_from_the_first_sentence_to_the_last():
         FakeListener(["One?", "Two?"]), LockWatchingBrain(), speaker, speaking=speaking
     )
 
-    assert held_before_each_piece == [False, True, True] * 2
+    # The brain is read ahead in its own thread, so only its first piece has a fixed order: it
+    # comes before the lock is taken. The later pieces may come before or after the first say.
+    assert held_before_each_piece[0] is False
+    assert held_before_each_piece[3] is False
     assert speaker.lock_was_held == [True] * 6
     assert not speaking.locked()
 

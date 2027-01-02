@@ -54,6 +54,7 @@ class FakeSink:
     """Notes each sound it plays, with what the engine had synthesized by then.
 
     With `play_until_stopped`, each `play` lasts until `stop` is called, like a long sentence.
+    A test can also call `end_the_sound` to end only the sound that plays now.
     """
 
     def __init__(self, engine: FakeEngine, play_until_stopped: bool = False) -> None:
@@ -63,6 +64,8 @@ class FakeSink:
         self.synthesized_when_played: list[list[str]] = []
         self.playing = threading.Event()
         self.stop_calls = 0
+        # A test sets this for a headset that is switched off.
+        self.output_is_missing = False
         self._engine = engine
         self._play_until_stopped = play_until_stopped
         self._stopped = threading.Event()
@@ -77,8 +80,16 @@ class FakeSink:
         if self._play_until_stopped:
             self._stopped.wait(timeout=5)
 
+    def check_output(self) -> None:
+        if self.output_is_missing:
+            raise ValueError("no sound output has a name like 'Example Buds'")
+
     def stop(self) -> None:
         self.stop_calls += 1
+        self._stopped.set()
+
+    def end_the_sound(self) -> None:
+        self.playing.clear()
         self._stopped.set()
 
     def played_lengths(self) -> list[int]:

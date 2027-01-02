@@ -9,9 +9,16 @@ LONG_SENTENCE = (
 
 
 def test_a_short_sentence_is_one_clause():
-    sentence = "This is short, and it stays in one piece."
+    sentence = "Short, and it stays so."
 
     assert split_into_clauses(sentence) == [sentence]
+
+
+def test_a_sentence_of_more_than_30_characters_is_cut_after_12():
+    assert split_into_clauses("Yes, I know, the plan works well today.") == [
+        "Yes, I know,",
+        "the plan works well today.",
+    ]
 
 
 def test_a_long_sentence_is_cut_after_commas():
@@ -28,7 +35,10 @@ SHORT_START_AND_END = (
 
 
 def test_a_short_clause_joins_its_neighbour():
-    assert split_into_clauses(SHORT_START_AND_END) == [SHORT_START_AND_END]
+    assert split_into_clauses(SHORT_START_AND_END) == [
+        "Well, as it turns out,",
+        "the plan we made last week works better than we thought; yes.",
+    ]
 
 
 def test_a_short_clause_in_the_middle_joins_the_clause_after_it():

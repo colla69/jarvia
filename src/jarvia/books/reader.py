@@ -13,7 +13,7 @@ from jarvia.books.book import Book
 from jarvia.books.bookmarks import Bookmarks, NamedMark, Place
 from jarvia.books.open_book import OpenBook, minutes_to_read
 from jarvia.mood import Mood
-from jarvia.ports import Brain, Speaker
+from jarvia.ports import Brain, PreparingSpeaker, Speaker
 
 SECONDS_BEFORE_GOING_ON = 3.0
 LONG_BREAK_SECONDS = 60 * 60
@@ -403,6 +403,11 @@ class InterruptingSpeaker:
     def say(self, text: str, mood: Mood = Mood.PLAIN) -> None:
         with self._reader.interruption():
             self._speaker.say(text, mood)
+
+    def prepare(self, text: str, mood: Mood = Mood.PLAIN) -> None:
+        """Pass it on. Preparing makes no sound, so the reading goes on meanwhile."""
+        if isinstance(self._speaker, PreparingSpeaker):
+            self._speaker.prepare(text, mood)
 
 
 class InterruptingBrain:

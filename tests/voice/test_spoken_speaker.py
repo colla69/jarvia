@@ -11,8 +11,22 @@ from voice.voice_fakes import FakeEngine, FakeSink
 STOP_LIMIT_SECONDS = 0.3
 
 
-def say_in_background(speaker: SpokenSpeaker, text: str) -> threading.Thread:
-    thread = threading.Thread(target=speaker.say, args=(text,), daemon=True)
+class FakeClock:
+    """Gives the readings in order, and then the last one again and again."""
+
+    def __init__(self, readings: list[float]) -> None:
+        self._readings = list(readings)
+
+    def __call__(self) -> float:
+        if len(self._readings) > 1:
+            return self._readings.pop(0)
+        return self._readings[0]
+
+
+def say_in_background(
+    speaker: SpokenSpeaker, text: str, mood: Mood = Mood.PLAIN
+) -> threading.Thread:
+    thread = threading.Thread(target=speaker.say, args=(text, mood), daemon=True)
     thread.start()
     return thread
 
@@ -174,8 +188,7 @@ def test_a_slow_first_sound_is_logged_without_the_text(caplog):
     engine = FakeEngine()
     sink = FakeSink(engine)
     # The start of `say`, then the first sound two seconds later.
-    clock_readings = iter([100.0, 102.0])
-    speaker = SpokenSpeaker(engine, sink, clock=lambda: next(clock_readings))
+    speaker = SpokenSpeaker(engine, sink, clock=FakeClock([100.0, 102.0]))
     text = "The made-up secret plan."
 
     with caplog.at_level("WARNING", logger="jarvia.voice.spoken_speaker"):
@@ -270,8 +283,7 @@ def test_a_missing_output_reports_no_start():
 
 def test_a_quick_first_sound_logs_nothing(caplog):
     engine = FakeEngine()
-    clock_readings = iter([100.0, 100.5])
-    speaker = SpokenSpeaker(engine, FakeSink(engine), clock=lambda: next(clock_readings))
+    speaker = SpokenSpeaker(engine, FakeSink(engine), clock=FakeClock([100.0, 100.5]))
 
     with caplog.at_level("WARNING", logger="jarvia.voice.spoken_speaker"):
         speaker.say("Quick.")
@@ -325,3 +337,214 @@ def test_stop_during_the_silence_ends_say_at_once():
     speaker.stop()
 
     assert seconds_until_done(thread) < STOP_LIMIT_SECONDS
+
+
+def wait_until(condition) -> bool:
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def test_while_the_first_text_plays_the_second_one_is_already_made():
+    engine = FakeEngine()
+    sink = FakeSink(engine, play_until_stopped=True)
+    speaker = SpokenSpeaker(engine, sink)
+    speaker.prepare("First.", Mood.PLAIN)
+    speaker.prepare("Second one.", Mood.PLAIN)
+
+    thread = say_in_background(speaker, "First.")
+    assert sink.playing.wait(timeout=5)
+
+    assert wait_until(lambda: "Second one." in engine.synthesized_texts)
+    assert sink.played_lengths() == [len("First.")]
+    sink.end_the_sound()
+    seconds_until_done(thread)
+
+
+def test_prepared_texts_play_in_order_and_are_made_once():
+    engine = FakeEngine()
+    sink = FakeSink(engine)
+    speaker = SpokenSpeaker(engine, sink)
+    speaker.prepare("First.", Mood.PLAIN)
+    speaker.prepare("Second one.", Mood.GRAVE)
+    assert wait_until(lambda: len(engine.synthesized_texts) == 2)
+
+    speaker.say("First.", Mood.PLAIN)
+    speaker.say("Second one.", Mood.GRAVE)
+
+    assert sink.played_lengths() == [len("First."), len("Second one.")]
+    assert engine.synthesized_texts == ["First.", "Second one."]
+    assert engine.synthesized_moods == [Mood.PLAIN, Mood.GRAVE]
+
+
+def test_say_plays_a_prepared_text_while_its_end_is_still_made():
+    engine = FakeEngine(hold_back="Slow end.")
+    sink = FakeSink(engine)
+    speaker = SpokenSpeaker(engine, sink)
+    speaker.prepare("Quick start. Slow end.", Mood.PLAIN)
+
+    thread = say_in_background(speaker, "Quick start. Slow end.")
+    assert sink.playing.wait(timeout=5)
+    engine.release()
+    seconds_until_done(thread)
+
+    assert sink.played_lengths() == [len("Quick start."), len("Slow end.")]
+
+
+def test_after_a_stop_no_prepared_text_plays_and_the_next_text_starts_clean():
+    engine = FakeEngine(hold_back="Second.")
+    sink = FakeSink(engine, play_until_stopped=True)
+    speaker = SpokenSpeaker(engine, sink)
+    for text in ["First.", "Second.", "Third."]:
+        speaker.prepare(text, Mood.PLAIN)
+    thread = say_in_background(speaker, "First.")
+    assert sink.playing.wait(timeout=5)
+    assert engine.held_back.wait(timeout=5)
+
+    speaker.stop()
+    seconds_until_done(thread)
+    engine.release()
+    time.sleep(STOP_LIMIT_SECONDS)
+
+    assert "Third." not in engine.synthesized_texts
+    next_answer = say_in_background(speaker, "Next answer.")
+    assert wait_until(lambda: len(sink.played_sounds) == 2)
+    sink.end_the_sound()
+    seconds_until_done(next_answer)
+    assert sink.played_lengths() == [len("First."), len("Next answer.")]
+
+
+def test_forget_prepared_drops_what_was_not_said():
+    engine = FakeEngine(hold_back="Held.")
+    sink = FakeSink(engine)
+    speaker = SpokenSpeaker(engine, sink)
+    speaker.prepare("Held.", Mood.PLAIN)
+    speaker.prepare("Dropped.", Mood.PLAIN)
+    assert engine.held_back.wait(timeout=5)
+
+    speaker.forget_prepared()
+    engine.release()
+    time.sleep(STOP_LIMIT_SECONDS)
+
+    assert "Dropped." not in engine.synthesized_texts
+    assert sink.played_sounds == []
+
+
+def test_a_text_that_was_not_prepared_is_spoken_and_the_prepared_one_waits():
+    engine = FakeEngine()
+    sink = FakeSink(engine)
+    speaker = SpokenSpeaker(engine, sink)
+    speaker.prepare("Prepared.", Mood.PLAIN)
+
+    speaker.say("Something else.", Mood.PLAIN)
+    speaker.say("Prepared.", Mood.PLAIN)
+
+    assert sink.played_lengths() == [len("Something else."), len("Prepared.")]
+    assert engine.synthesized_texts.count("Prepared.") == 1
+
+
+def test_a_prepared_text_in_another_mood_is_made_again():
+    engine = FakeEngine()
+    sink = FakeSink(engine)
+    speaker = SpokenSpeaker(engine, sink)
+    speaker.prepare("Hello.", Mood.PLAIN)
+
+    speaker.say("Hello.", Mood.GRAVE)
+
+    assert sink.played_lengths() == [len("Hello.")]
+    assert Mood.GRAVE in engine.synthesized_moods
+
+
+@pytest.mark.parametrize("prepared", [True, False])
+def test_a_missing_output_makes_no_sound_in_the_engine(prepared):
+    engine = FakeEngine()
+    sink = FakeSink(engine)
+    sink.output_is_missing = True
+    speaker = SpokenSpeaker(engine, sink)
+    if prepared:
+        speaker.prepare("Hello.", Mood.PLAIN)
+
+    with pytest.raises(ValueError, match="Example Buds"):
+        speaker.say("Hello.", Mood.PLAIN)
+
+    assert engine.synthesized_texts == []
+    assert sink.played_sounds == []
+
+
+def test_an_engine_error_of_a_prepared_text_reaches_its_say():
+    class BrokenEngine(FakeEngine):
+        def synthesize(self, text, mood=Mood.PLAIN):
+            if text == "Broken.":
+                raise RuntimeError("the voice broke")
+            yield from super().synthesize(text, mood)
+
+    engine = BrokenEngine()
+    sink = FakeSink(engine)
+    speaker = SpokenSpeaker(engine, sink)
+    speaker.prepare("Fine.", Mood.PLAIN)
+    speaker.prepare("Broken.", Mood.PLAIN)
+
+    speaker.say("Fine.", Mood.PLAIN)
+    with pytest.raises(RuntimeError, match="the voice broke"):
+        speaker.say("Broken.", Mood.PLAIN)
+
+    assert sink.played_lengths() == [len("Fine.")]
+
+
+LONG_FIRST = "First we look at the whole plan, then we pick the parts we need."
+LONG_SECOND = "After that we build the first one, and then we test it twice."
+
+
+def test_the_first_text_goes_in_clauses_and_a_text_made_behind_it_in_one_piece():
+    engine = FakeEngine()
+    sink = FakeSink(engine)
+    speaker = SpokenSpeaker(engine, sink)
+    speaker.prepare(LONG_FIRST, Mood.PLAIN)
+    speaker.prepare(LONG_SECOND, Mood.PLAIN)
+
+    speaker.say(LONG_FIRST, Mood.PLAIN)
+    speaker.say(LONG_SECOND, Mood.PLAIN)
+
+    assert engine.synthesized_texts == [
+        "First we look at the whole plan,",
+        "then we pick the parts we need.",
+        LONG_SECOND,
+    ]
+
+
+def test_a_later_sentence_of_one_text_goes_in_one_piece():
+    engine = FakeEngine()
+
+    SpokenSpeaker(engine, FakeSink(engine)).say(f"{LONG_FIRST} {LONG_SECOND}")
+
+    assert engine.synthesized_texts[-1] == LONG_SECOND
+
+
+def test_a_long_gap_between_two_texts_that_follow_each_other_is_logged_without_the_text(caplog):
+    engine = FakeEngine()
+    # For each `say`: its start, its first sound and its end.
+    clock = FakeClock([100.0, 100.1, 101.0, 101.05, 101.6, 102.0])
+    speaker = SpokenSpeaker(engine, FakeSink(engine), clock=clock)
+
+    with caplog.at_level("WARNING", logger="jarvia.voice.spoken_speaker"):
+        speaker.say("The made-up first part.")
+        speaker.say("The made-up secret plan.")
+
+    assert caplog.messages == ["gap_slow seconds=0.6"]
+    assert "secret" not in caplog.text
+
+
+def test_a_gap_while_nothing_was_there_to_say_is_not_logged(caplog):
+    engine = FakeEngine()
+    # The second `say` starts two seconds after the first one ended: the helper was slow.
+    clock = FakeClock([100.0, 100.1, 101.0, 103.0, 103.6, 104.0])
+    speaker = SpokenSpeaker(engine, FakeSink(engine), clock=clock)
+
+    with caplog.at_level("WARNING", logger="jarvia.voice.spoken_speaker"):
+        speaker.say("First.")
+        speaker.say("Second.")
+
+    assert caplog.messages == []

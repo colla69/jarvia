@@ -1,5 +1,6 @@
 import os
 import sys
+import threading
 import time
 
 import numpy
@@ -292,6 +293,45 @@ def test_a_missing_output_closes_the_kept_stream_and_raises(library, monkeypatch
     assert len(library.streams) == 1
     assert library.streams[0].closed
     assert len(library.streams[0].written_blocks) == 1
+
+
+def test_a_check_that_finds_the_output_missing_closes_the_kept_stream(library, monkeypatch):
+    monkeypatch.setenv("PULSE_SINK", "made-up-other-sink")
+    library.known_names = ["pulse"]
+    monkeypatch.setattr(
+        named_device, "system_outputs_named", lambda wanted: ["bluez_output.00_00_00_00_00_01.1"]
+    )
+    sink = SoundDeviceSink(device="Example Buds")
+    sink.play(a_sound(10))
+
+    monkeypatch.setattr(named_device, "system_outputs_named", lambda wanted: [])
+    with pytest.raises(ValueError, match="Is it connected"):
+        sink.check_output()
+
+    assert library.streams[0].closed
+
+
+def test_a_check_does_not_wait_for_a_sound_that_plays(library):
+    sink = SoundDeviceSink()
+    writing = threading.Event()
+    may_finish = threading.Event()
+
+    def block_until_allowed():
+        writing.set()
+        may_finish.wait(timeout=5)
+
+    library.after_each_write = block_until_allowed
+    player = threading.Thread(target=sink.play, args=(a_sound(10),))
+    player.start()
+    try:
+        assert writing.wait(timeout=5)
+        checker = threading.Thread(target=sink.check_output)
+        checker.start()
+        checker.join(timeout=1)
+        assert not checker.is_alive()
+    finally:
+        may_finish.set()
+        player.join(timeout=5)
 
 
 def test_another_output_name_opens_a_new_stream(library, monkeypatch):

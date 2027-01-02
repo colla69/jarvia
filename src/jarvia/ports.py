@@ -32,3 +32,15 @@ class Speaker(Protocol):
         The text holds no mark of a mood. A speaker that only shows text ignores the mood.
         """
         ...
+
+
+@runtime_checkable
+class PreparingSpeaker(Protocol):
+    """A speaker that can start on a text before it is said, such as the voice."""
+
+    def prepare(self, text: str, mood: Mood = Mood.PLAIN) -> None:
+        """Start to make the sound of a text that `say` gets later, and return at once.
+
+        Nothing is heard or shown until `say`.
+        """
+        ...

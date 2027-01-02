@@ -12,10 +12,19 @@ this machine: no text and no sound leaves it.
   number goes, so `issue #229` is spoken as "issue 229". Other numbers stay as digits, and
   Piper reads them aloud; the window and the threads always show the digits.
 - Jarvia cuts the text into sentences. It plays the first sentence while it makes the next.
-- Jarvia cuts a sentence of more than 60 characters into clauses, after a comma, a semicolon or
+- During an answer, Jarvia reads the helper's text as it arrives, and starts to make the sound
+  of each sentence as soon as the sentence is complete, while an earlier one is still heard. At
+  most 3 sentences are made ahead. The sentences are still said in order, and the window shows a
+  sentence only when its turn comes. So from the second sentence on, you hear no pause for
+  Piper, as long as the helper has already written the sentence.
+- Only a sentence that starts from silence, such as the first of an answer, is cut into
+  clauses. Jarvia cuts such a sentence of more than 30 characters after a comma, a semicolon or
   a colon, and makes the sound of one clause at a time. Piper gives the sound only when the
-  whole text is ready, so a shorter piece is heard sooner. A clause of fewer than 25 characters
-  stays with its neighbour, and a comma in a number such as `1,000` cuts nothing.
+  whole text is ready, so a shorter piece is heard sooner. A clause of fewer than 12 characters
+  stays with its neighbour, and a comma in a number such as `1,000` cuts nothing. A sentence
+  that is made while another one is heard goes to Piper in one piece, which sounds more natural.
+- When the output is missing, such as a headset that is off, Jarvia makes no sound at all: it
+  looks up the output before Piper starts.
 - Jarvia keeps the sound output open for 20 seconds after it spoke. The sentences of one answer
   then follow each other, and a Bluetooth headset stays awake that long instead of waking up for
   each sentence. Jarvia still looks up the output before each sentence; when the output is gone,
@@ -23,7 +32,12 @@ this machine: no text and no sound leaves it.
 - When the first sound of a text comes more than one second after Jarvia got the text, the log
   gets a line `synthesis_slow`, with the seconds and the number of characters, never the text.
   When the sound output takes more than one second to play the start of a sound, the log gets a
-  line `output_slow`, with the seconds.
+  line `output_slow`, with the seconds. When more than 0.3 seconds of silence pass between the
+  end of one sentence and the first sound of the next, the log gets a line `gap_slow`, with the
+  seconds. The silence of a mood does not count, and neither does a wait for the helper: the
+  line comes only when the next sentence was there at once.
+- When Jarvia is cut off, muted, or gets new sound settings, it forgets the sentences it made
+  ahead.
 - Jarvia can be cut off in the middle. The sound then stops at once. By default you just
   speak over it: half a second of your speech stops it, and what you said reaches the helper.
   With a loudspeaker, set `interrupt = "stop word"` under `[hearing]`, and say "stop" or
@@ -153,6 +167,9 @@ The package `sounddevice` needs the PortAudio library. On Debian and Ubuntu it c
     and the voice says the number correctly. Then run
     `jarvia notify "Issue #229 is at 68 % since 11:58, on version 2.4.0, with 1,000 lines."`.
     Jarvia does not say the `#`, and each number sounds right.
+12. With `jarvia run` and the voice on, ask for an answer of three sentences. The second and the
+    third follow the first without a wait. Look in the log: no `gap_slow` line comes for them.
+    Speak over Jarvia during the second sentence: it stops at once, and the third is not heard.
 
 ## What it cannot do
 
@@ -160,9 +177,10 @@ The package `sounddevice` needs the PortAudio library. On Debian and Ubuntu it c
 - It takes no path as a voice, only a Piper voice name.
 - A sentence that it speaks when the settings change ends in the old voice.
 - `jarvia chat` does not speak. Only `jarvia run` with the voice on does.
-- A long sentence without a comma, a semicolon or a colon is still made in one piece, so its
-  first word waits until Piper has made all of it.
-- The 20 seconds and the clause lengths have no setting.
+- A long first sentence without a comma, a semicolon or a colon is still made in one piece, so
+  its first word waits until Piper has made all of it.
+- A sentence that the helper has not written yet cannot be made ahead. Its wait is the helper's.
+- The 20 seconds, the clause lengths and the 3 sentences ahead have no setting.
 - The melody of the voice does not change with the mood, only its pace, liveliness, volume and
   pauses. The values of the moods have no setting each.
 - A headset that falls asleep after the 20 seconds wakes up again for the next answer.

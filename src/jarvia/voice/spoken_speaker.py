@@ -5,7 +5,7 @@ import queue
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from jarvia.mood import Mood
 from jarvia.sentences import split_into_sentences
@@ -20,6 +20,13 @@ STOP_CHECK_SECONDS = 0.05
 # A first sound that comes later than this after the start of `say` leaves a line in the log.
 SLOW_SECONDS = 1.0
 
+# A silence longer than this between two texts that follow each other leaves a line in the log.
+GAP_SLOW_SECONDS = 0.3
+
+# A `say` that starts this soon after the one before it ended follows it in the same answer.
+# A later one waited for something else, such as the helper, and its gap is not the mouth's.
+FOLLOWS_AT_ONCE_SECONDS = 0.1
+
 # Marks the end of the sounds of one text in the queue between synthesis and playback.
 _NO_MORE_SOUND = None
 
@@ -29,6 +36,21 @@ class _Silence:
     """A pause in the queue between synthesis and playback, after the last clause of a sentence."""
 
     seconds: float
+
+
+@dataclass
+class _SpokenText:
+    """One text on its way from the engine to the sink."""
+
+    text: str
+    mood: Mood
+    sentences: list[str]
+    # A text that starts from silence goes to the engine in short clauses, so it is heard sooner.
+    starts_from_silence: bool
+    sounds: queue.Queue[SpokenSound | _Silence | Exception | None] = field(
+        default_factory=queue.Queue
+    )
+    stop_request: threading.Event = field(default_factory=threading.Event)
 
 
 logger = logging.getLogger(__name__)
@@ -41,10 +63,20 @@ def _do_nothing() -> None:
 class SpokenSpeaker:
     """A `Speaker` that speaks through a speech engine and an audio sink.
 
-    A second thread synthesizes the sentences while the first one is played, so the first
-    sentence starts before the last one is ready. A long sentence goes to the engine clause by
-    clause, so its first sound comes sooner. The engine speaks the text in its mood, and the
-    silence of the mood follows each sentence.
+    The sound of a text is made in another thread while it is played, so the first sentence
+    starts before the last one is ready. `prepare` starts that work even before `say`: one
+    thread makes the sounds of the prepared texts in order, while an earlier text is heard.
+
+    A text that starts from silence goes to the engine clause by clause, so its first sound
+    comes sooner. A sentence that is made while another one plays goes in one piece. The
+    engine speaks the text in its mood, and the silence of the mood follows each sentence.
+
+    Example:
+        mouth = SpokenSpeaker(engine, sink)
+        mouth.prepare("First sentence.", Mood.PLAIN)
+        mouth.prepare("Second sentence.", Mood.PLAIN)
+        mouth.say("First sentence.", Mood.PLAIN)  # the second one is made meanwhile
+        mouth.say("Second sentence.", Mood.PLAIN)
     """
 
     def __init__(
@@ -59,6 +91,34 @@ class SpokenSpeaker:
         # One text at a time uses the engine. A cut-off text may still finish its sentence.
         self._engine_lock = threading.Lock()
         self._current_stop_request = threading.Event()
+        # Guards the three fields below.
+        self._prepared_lock = threading.Lock()
+        self._prepared: list[_SpokenText] = []
+        self._is_saying = False
+        self._preparing_thread: threading.Thread | None = None
+        self._to_prepare: queue.Queue[_SpokenText] = queue.Queue()
+        self._last_say_ended_at = -float("inf")
+
+    def prepare(self, text: str, mood: Mood = Mood.PLAIN) -> None:
+        """Start to make the sound of the text now, so that a later `say` of it starts at once.
+
+        Returns at once. The prepared texts are made in the order of the calls.
+        """
+        with self._prepared_lock:
+            starts_from_silence = not (self._is_saying or self._prepared)
+            spoken = _spoken_text(text, mood, starts_from_silence)
+            if spoken is None:
+                return
+            self._prepared.append(spoken)
+            self._start_the_preparing_thread_once()
+        self._to_prepare.put(spoken)
+
+    def forget_prepared(self) -> None:
+        """Drop the texts that are prepared and not yet said. Can be called from any thread."""
+        with self._prepared_lock:
+            dropped, self._prepared = self._prepared, []
+        for spoken in dropped:
+            spoken.stop_request.set()
 
     def say(
         self,
@@ -69,72 +129,111 @@ class SpokenSpeaker:
     ) -> None:
         """Speak the text in the mood, and return when it has ended or `stop` was called.
 
+        A text that was prepared plays the sounds made for it. A prepared text before it that
+        was never said is dropped.
+
         `on_sound_started` is called once, when the first sound of the text plays on an open
         output. After it, `on_sound_ended` is called once when `say` ends: at the end of the
         text, after `stop`, or after an error. When no sound played, neither is called.
         """
         started = self._clock()
-        stop_request = threading.Event()
-        self._current_stop_request = stop_request
-        sentences = list(split_into_sentences([speakable_text(text)]))
-        if not sentences:
+        spoken = self._take_prepared_or_start(text, mood)
+        if spoken is None:
             return
-        sounds: queue.Queue[SpokenSound | Exception | None] = queue.Queue()
-        threading.Thread(
-            target=self._synthesize_sentences,
-            args=(sentences, mood, sounds, stop_request),
-            daemon=True,
-        ).start()
         sound_report = _SoundReport(on_sound_started)
         try:
-            self._play_sounds(sounds, stop_request, started, len(text), sound_report)
+            self._play_sounds(spoken, started, sound_report)
         finally:
             # When the sink fails, `say` ends early. This frees the engine for the next text.
-            stop_request.set()
+            spoken.stop_request.set()
+            with self._prepared_lock:
+                self._is_saying = False
+            self._last_say_ended_at = self._clock()
             if sound_report.has_started:
                 on_sound_ended()
 
     def stop(self) -> None:
-        """End the text being spoken, or its silence. `say` then returns within 0.2 seconds."""
+        """End the text being spoken, or its silence, and forget the prepared texts.
+
+        `say` then returns within 0.2 seconds.
+        """
         self._current_stop_request.set()
+        self.forget_prepared()
         self._sink.stop()
 
-    def _synthesize_sentences(
-        self,
-        sentences: list[str],
-        mood: Mood,
-        sounds: queue.Queue,
-        stop_request: threading.Event,
-    ) -> None:
+    def _take_prepared_or_start(self, text: str, mood: Mood) -> _SpokenText | None:
+        with self._prepared_lock:
+            prepared = self._take_prepared(text, mood)
+            if prepared is not None:
+                self._is_saying = True
+                self._current_stop_request = prepared.stop_request
+                return prepared
+            # Nothing was made ahead for this text, so the owner hears silence until it starts.
+            spoken = _spoken_text(text, mood, starts_from_silence=True)
+            if spoken is None:
+                return None
+            self._is_saying = True
+            # Set before the engine starts, so that a `stop` during synthesis reaches this text.
+            self._current_stop_request = spoken.stop_request
+        threading.Thread(target=self._synthesize, args=(spoken,), daemon=True).start()
+        return spoken
+
+    def _take_prepared(self, text: str, mood: Mood) -> _SpokenText | None:
+        """Call with `_prepared_lock` held."""
+        for index, prepared in enumerate(self._prepared):
+            if prepared.text == text and prepared.mood == mood:
+                skipped = self._prepared[:index]
+                del self._prepared[: index + 1]
+                for never_said in skipped:
+                    never_said.stop_request.set()
+                return prepared
+        return None
+
+    def _start_the_preparing_thread_once(self) -> None:
+        """Call with `_prepared_lock` held."""
+        if self._preparing_thread is not None:
+            return
+        self._preparing_thread = threading.Thread(
+            target=self._prepare_in_order, name="mouth-prepare", daemon=True
+        )
+        self._preparing_thread.start()
+
+    def _prepare_in_order(self) -> None:
+        while True:
+            spoken = self._to_prepare.get()
+            if not spoken.stop_request.is_set():
+                self._synthesize(spoken)
+
+    def _synthesize(self, spoken: _SpokenText) -> None:
         try:
+            # No sound is made for an output that is not there, such as a headset that is off.
+            self._sink.check_output()
             with self._engine_lock:
-                silence_seconds = self._engine.silence_after(mood)
-                for sentence in sentences:
-                    for clause in split_into_clauses(sentence):
-                        for sound in self._engine.synthesize(clause, mood):
-                            if stop_request.is_set():
+                silence_seconds = self._engine.silence_after(spoken.mood)
+                for index, sentence in enumerate(spoken.sentences):
+                    must_start_soon = index == 0 and spoken.starts_from_silence
+                    pieces = split_into_clauses(sentence) if must_start_soon else [sentence]
+                    for piece in pieces:
+                        for sound in self._engine.synthesize(piece, spoken.mood):
+                            if spoken.stop_request.is_set():
                                 return
-                            sounds.put(sound)
+                            spoken.sounds.put(sound)
                     if silence_seconds > 0:
-                        sounds.put(_Silence(silence_seconds))
+                        spoken.sounds.put(_Silence(silence_seconds))
         except Exception as error:
             # The error belongs to `say`, which waits on the other thread.
-            sounds.put(error)
+            spoken.sounds.put(error)
         finally:
-            sounds.put(_NO_MORE_SOUND)
+            spoken.sounds.put(_NO_MORE_SOUND)
 
     def _play_sounds(
-        self,
-        sounds: queue.Queue,
-        stop_request: threading.Event,
-        started: float,
-        text_length: int,
-        sound_report: "_SoundReport",
+        self, spoken: _SpokenText, started: float, sound_report: "_SoundReport"
     ) -> None:
+        stop_request = spoken.stop_request
         waiting_for_the_first_sound = True
         while not stop_request.is_set():
             try:
-                sound = sounds.get(timeout=STOP_CHECK_SECONDS)
+                sound = spoken.sounds.get(timeout=STOP_CHECK_SECONDS)
             except queue.Empty:
                 continue
             if isinstance(sound, Exception):
@@ -146,13 +245,24 @@ class SpokenSpeaker:
                 continue
             if waiting_for_the_first_sound:
                 waiting_for_the_first_sound = False
-                self._log_a_slow_first_sound(self._clock() - started, text_length)
+                first_sound_at = self._clock()
+                self._log_a_slow_first_sound(first_sound_at - started, len(spoken.text))
+                self._log_a_slow_gap(started, first_sound_at)
             self._play_until_done_or_stopped(sound, stop_request, sound_report)
 
     def _log_a_slow_first_sound(self, seconds: float, text_length: int) -> None:
         # Only the length: the text itself never goes into the log.
         if seconds > SLOW_SECONDS:
             logger.warning("synthesis_slow seconds=%.1f characters=%d", seconds, text_length)
+
+    def _log_a_slow_gap(self, started: float, first_sound_at: float) -> None:
+        # The previous `say` ends after the silence of its mood, so that silence is not counted.
+        previous_end = self._last_say_ended_at
+        if started - previous_end > FOLLOWS_AT_ONCE_SECONDS:
+            return
+        gap_seconds = first_sound_at - previous_end
+        if gap_seconds > GAP_SLOW_SECONDS:
+            logger.warning("gap_slow seconds=%.1f", gap_seconds)
 
     def _play_until_done_or_stopped(
         self, sound: SpokenSound, stop_request: threading.Event, sound_report: "_SoundReport"
@@ -182,6 +292,14 @@ class SpokenSpeaker:
             self._sink.play(sound, on_started=sound_report.sound_started)
         except Exception as error:
             playback_errors.append(error)
+
+
+def _spoken_text(text: str, mood: Mood, starts_from_silence: bool) -> _SpokenText | None:
+    """The text on its way to the engine, or `None` when it holds nothing to speak."""
+    sentences = list(split_into_sentences([speakable_text(text)]))
+    if not sentences:
+        return None
+    return _SpokenText(text, mood, sentences, starts_from_silence)
 
 
 class _SoundReport:

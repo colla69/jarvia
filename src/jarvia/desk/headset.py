@@ -110,7 +110,15 @@ class Mouth(Protocol):
         after it `on_sound_ended` when the text has ended, was stopped or failed."""
         ...
 
-    def stop(self) -> None: ...
+    def prepare(self, text: str, mood: Mood) -> None:
+        """Start to make the sound of a text that `say` gets later, and return at once."""
+        ...
+
+    def forget_prepared(self) -> None: ...
+
+    def stop(self) -> None:
+        """End the text spoken now, and forget the prepared ones."""
+        ...
 
 
 class HeardListener(Protocol):
@@ -343,6 +351,7 @@ class Headset:
         mouth = self._speaking_mouth
         if mouth is not None:
             mouth.stop()
+        self._forget_prepared()
 
     def unmute_voice(self) -> None:
         """Speak again, from the next sentence on. Can be called from any thread."""
@@ -381,6 +390,26 @@ class Headset:
             # A mute or the owner's speech may have come during the wait.
             if self._can_speak():
                 self._speak(text, mood)
+
+    def prepare(self, text: str, mood: Mood = Mood.PLAIN) -> None:
+        """Let the mouth start on a text that `say` gets later. Can be called from any thread.
+
+        Nothing shows. While the voice is muted, the mouth is missing or the owner cut the
+        answer off, nothing is prepared.
+        """
+        mouth = self._mouth
+        if mouth is None or not self._can_speak():
+            return
+        mouth.prepare(text, mood)
+        # A cut or a mute in another thread may have forgotten the prepared texts just before
+        # this one was added. Both set their flag before they forget, so a second look catches it.
+        if not self._can_speak():
+            mouth.forget_prepared()
+
+    def _forget_prepared(self) -> None:
+        mouth = self._mouth
+        if mouth is not None:
+            mouth.forget_prepared()
 
     def _say_microphone_line(self, text: str) -> None:
         """Like `say`, without the wait for the owner.
@@ -500,11 +529,14 @@ class Headset:
         except Exception as error:
             # Any problem of the voice leaves Jarvia with text, which still works.
             logger.exception("voice_did_not_start")
+            self._forget_prepared()
             self._mouth = None
             self._window.report_note(VOICE_FAILED_NOTE.format(problem=error))
             return None
         if announced:
             self._window.report_note("")
+        # What the old mouth prepared was made with the old sound settings.
+        self._forget_prepared()
         self._mouth = parts.mouth
         if is_a_change:
             self._window.report_note(varied(NEW_SOUND_SETTINGS_NOTES))
@@ -605,6 +637,8 @@ class Headset:
         if not self._conversation_waits:
             self._rest_of_answer_is_silent = True
         mouth.stop()
+        # New sound settings may have brought a mouth beside the one that was cut off.
+        self._forget_prepared()
 
 
 def _sound_sections(config: Config) -> tuple[object, ...]:
