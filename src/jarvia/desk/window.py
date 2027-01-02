@@ -1,6 +1,5 @@
-"""The window: the orb in the middle, the words under it, one input line below."""
+"""The window: a top bar with a small orb, one chat under it, one input line below."""
 
-import html
 import logging
 import queue
 import threading
@@ -29,9 +28,8 @@ from PySide6.QtWidgets import (
 from jarvia.connection import Connection, answer_line, is_for_the_connection
 from jarvia.desk import style
 from jarvia.desk.button_icons import BUTTON_ICON_SIZE, ButtonIcon, button_icon
-from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView, let_links_open, linked_text
+from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView
 from jarvia.desk.happened_feed import HappenedFeed, thread_chat_line
-from jarvia.desk.heard_words import sure_and_guessed
 from jarvia.desk.orb import OrbWidget
 from jarvia.desk.orb_motion import orb_look
 from jarvia.desk.picture_input import PictureInput
@@ -56,7 +54,6 @@ WAITING_LINES_REFRESH_MILLISECONDS = 5000
 COLUMNS_REFRESH_MILLISECONDS = 2000
 # A narrower window shows only the middle.
 NARROWEST_WIDTH_WITH_COLUMNS = 800
-WHOLE_TALK_BUTTON_TIP = "Whole talk"
 MUTE_VOICE_BUTTON_TIP = "Mute voice"
 VOICE_MUTED_BUTTON_TIP = "Voice off"
 MUTE_MIC_BUTTON_TIP = "Mute mic"
@@ -67,10 +64,7 @@ REMOVE_SCREENSHOT_BUTTON_TEXT = "×"
 SCREENSHOT_NOT_SAVED_NOTE = "I could not save the screenshot."
 # Small enough that a few previews fit in one row above the input line.
 SCREENSHOT_PREVIEW_HEIGHT = 64
-# The look of the last answer: one paragraph for each sentence.
-ANSWER_LINE_HEIGHT_PERCENT = 130
-ANSWER_PARAGRAPH_GAP_PIXELS = 8
-# The word under the orb. A state that is not here shows no word.
+# The word next to the orb. A state that is not here shows no word.
 STATE_WORDS = {
     DeskState.LISTENING: "LISTENING",
     DeskState.THINKING: "THINKING",
@@ -103,8 +97,9 @@ class SessionTextSource(Protocol):
 class ConversationWindow(QWidget):
     """The listener and the speaker of `jarvia run`.
 
-    The orb shows what Jarvia does. Under it stand the owner's words while they speak, and
-    Jarvia's last answer. The button `Whole talk` shows and hides the whole conversation.
+    A top bar shows a small orb, a name and the state word. Under it, one chat takes the rest
+    of the height: the whole talk with Jarvia, or while connected the text of the session. The
+    words the owner is saying now and the answer Jarvia is speaking grow in its last bubble.
 
     The conversation runs in a worker thread. `next_utterance` blocks that thread until the
     owner sends a line, and `say` only sends a signal, so the Qt objects are touched only in
@@ -186,10 +181,6 @@ class ConversationWindow(QWidget):
         self._transcript = Transcript(name)
         self._note = ""
         self._heard_so_far = ""
-        self._sure_owner_words = ""
-        self._guessed_owner_words = ""
-        self._last_answer_sentences: list[str] = []
-        self._answer_is_complete = False
         self._takes_lines = True
         # None in the queue means the conversation must end.
         self._sent_lines: queue.Queue[str | None] = queue.Queue()
@@ -198,13 +189,10 @@ class ConversationWindow(QWidget):
         self.resize(*WINDOW_SIZE)
         self.setStyleSheet(style.WINDOW_STYLE_SHEET)
         self._orb = OrbWidget()
-        self._state_word = _centred_label("stateWord", Qt.TextFormat.PlainText)
-        self._owner_words_label = _centred_label("ownerWords", Qt.TextFormat.RichText)
-        self._last_answer_label = _left_label("lastAnswer", Qt.TextFormat.RichText)
-        let_links_open(self._last_answer_label)
-        self._shown_last_answer = ""
+        # A session name could look like HTML, and must show as it is.
+        self._top_bar_name = _one_line_label("topBarName")
+        self._state_word = _one_line_label("stateWord")
         self._view = ChatView()
-        self._view.setVisible(False)
         self._waiting_lines = waiting_lines
         # A session name could look like HTML, and must show as it is.
         self._waiting_label = _plain_label("waiting")
@@ -218,8 +206,6 @@ class ConversationWindow(QWidget):
         self._input = PictureInput()
         self._input.returnPressed.connect(self._send_typed_line)
         self._input.picture_pasted.connect(self._keep_screenshot)
-        self._whole_talk_button = _icon_toggle_button(ButtonIcon.WHOLE_TALK, WHOLE_TALK_BUTTON_TIP)
-        self._whole_talk_button.toggled.connect(self._view.setVisible)
         self._mute_voice = _do_nothing
         self._unmute_voice = _do_nothing
         self._mute_listening = _do_nothing
@@ -245,20 +231,16 @@ class ConversationWindow(QWidget):
         self._happened_column.thread_chosen.connect(self._open_thread_of)
         self._happened_column.thread_closed.connect(self._close_thread)
         self._happened_column.thread_deleted.connect(self._delete_thread_of)
-        self._connected_label = _plain_label("connectedTo")
         self._back_button = QPushButton(BACK_BUTTON_TEXT)
         self._back_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        # While connected, the state word stands small in the connection row, so the owner sees
-        # that the voice works.
-        self._connected_state_word = _plain_label("connectedStateWord")
-        self._connection_row = QWidget()
-        connection_row_layout = QHBoxLayout(self._connection_row)
-        connection_row_layout.setContentsMargins(0, 0, 0, 0)
-        connection_row_layout.addWidget(self._connected_label)
-        connection_row_layout.addWidget(self._connected_state_word)
-        connection_row_layout.addStretch(1)
-        connection_row_layout.addWidget(self._back_button)
-        self._connection_row.setVisible(False)
+        self._top_bar = QWidget()
+        top_bar_layout = QHBoxLayout(self._top_bar)
+        top_bar_layout.setContentsMargins(0, 0, 0, 0)
+        top_bar_layout.addWidget(self._orb)
+        top_bar_layout.addWidget(self._top_bar_name)
+        top_bar_layout.addWidget(self._state_word)
+        top_bar_layout.addStretch(1)
+        top_bar_layout.addWidget(self._back_button)
         self._session_text = session_text
         self._session_text_is_missing = False
         self._session_view = ChatView(most_lines=MOST_TEXT_LINES)
@@ -267,21 +249,16 @@ class ConversationWindow(QWidget):
         if connection is not None:
             self._follow(connection)
 
+        self._show_connected_session_name(None)
+
         layout = QVBoxLayout()
-        layout.addWidget(self._orb)
-        layout.addWidget(self._state_word)
-        layout.addWidget(self._connection_row)
-        layout.addWidget(self._session_view, stretch=1)
-        layout.addWidget(self._owner_words_label)
-        layout.addWidget(self._last_answer_label)
+        layout.addWidget(self._top_bar)
         layout.addWidget(self._view, stretch=1)
-        # While the whole talk is hidden, this keeps the text right under the orb.
-        layout.addStretch(0)
+        layout.addWidget(self._session_view, stretch=1)
         layout.addWidget(self._waiting_label)
         layout.addWidget(self._screenshot_row)
         input_row = QHBoxLayout()
         at_the_bottom = Qt.AlignmentFlag.AlignBottom
-        input_row.addWidget(self._whole_talk_button, alignment=at_the_bottom)
         input_row.addWidget(self._input, stretch=1)
         input_row.addWidget(self._voice_mute_button, alignment=at_the_bottom)
         input_row.addWidget(self._mic_mute_button, alignment=at_the_bottom)
@@ -343,34 +320,27 @@ class ConversationWindow(QWidget):
         return self._session_view.height()
 
     @property
+    def whole_talk_height(self) -> int:
+        return self._view.height()
+
+    @property
     def shown_parts_of_jarvia(self) -> list[str]:
         """The names of the parts of Jarvia's own talk that are on the screen now."""
         parts = {
             "orb": self._orb,
             "state word": self._state_word,
-            "owner words": self._owner_words_label,
-            "last answer": self._last_answer_label,
             "whole talk": self._view,
-            "whole talk button": self._whole_talk_button,
         }
         return [name for name, widget in parts.items() if widget.isVisibleTo(self)]
 
     @property
-    def shown_connected_state_word(self) -> str:
-        """The small state word in the connection row, or an empty text when it is hidden."""
-        if not self._connected_state_word.isVisibleTo(self):
-            return ""
-        return self._connected_state_word.text()
+    def shown_state_word(self) -> str:
+        """The state word in the top bar, or an empty text when it is hidden."""
+        return self._state_word.text() if self._state_word.isVisibleTo(self) else ""
 
-    @property
-    def shown_owner_words(self) -> str:
-        """The owner's words under the orb, without their colours."""
-        words = (self._sure_owner_words, self._guessed_owner_words)
-        return " ".join(part for part in words if part)
-
-    @property
-    def shown_last_answer(self) -> str:
-        return self._shown_last_answer
+    def shown_top_bar_name(self) -> str:
+        """The window's name, or the name of the connected session."""
+        return self._top_bar_name.text()
 
     @property
     def shown_note(self) -> str:
@@ -387,17 +357,8 @@ class ConversationWindow(QWidget):
         return self._waiting_label.text() if self._waiting_label.isVisibleTo(self) else ""
 
     @property
-    def shown_connection_text(self) -> str:
-        """The line `Connected to NAME`, or an empty text when the owner is not connected."""
-        return self._connected_label.text() if self._connection_row.isVisibleTo(self) else ""
-
-    @property
     def back_button(self) -> QPushButton:
         return self._back_button
-
-    @property
-    def whole_talk_button(self) -> QPushButton:
-        return self._whole_talk_button
 
     @property
     def input_line(self) -> PictureInput:
@@ -593,27 +554,23 @@ class ConversationWindow(QWidget):
 
     def _show_connection(self, session_name: str | None) -> None:
         self._connected_to = session_name
-        self._connected_label.setText(f"Connected to {session_name}")
-        self._connection_row.setVisible(session_name is not None)
+        self._show_connected_session_name(session_name)
         self._cards_column.show_connected(session_name)
         self._follow_session_text(session_name)
         self._refresh_threads()
+
+    def _show_connected_session_name(self, session_name: str | None) -> None:
+        """Show the session in the top bar and its text in the chat, or Jarvia's own talk."""
+        is_connected = session_name is not None
+        self._top_bar_name.setText(self._name if session_name is None else session_name)
+        self._back_button.setVisible(is_connected)
+        self._view.setVisible(not is_connected)
+        self._session_view.setVisible(is_connected)
 
     def _follow_session_text(self, session_name: str | None) -> None:
         """Let the connected session fill the middle, in place of Jarvia's own talk."""
         if self._session_text is not None:
             self._session_text.stop()
-        is_connected = session_name is not None
-        self._session_view.setVisible(is_connected)
-        for widget_of_jarvia in (
-            self._orb,
-            self._state_word,
-            self._owner_words_label,
-            self._last_answer_label,
-            self._whole_talk_button,
-        ):
-            widget_of_jarvia.setVisible(not is_connected)
-        self._view.setVisible(not is_connected and self._whole_talk_button.isChecked())
         self._session_text_is_missing = False
         self._session_view.show_lines([])
         if session_name is None:
@@ -725,8 +682,6 @@ class ConversationWindow(QWidget):
         if not self._takes_lines:
             return
         self._heard_so_far = ""
-        self._sure_owner_words, self._guessed_owner_words = shown_text, ""
-        self._last_answer_sentences = []
         session_name = self._connected_to if is_for_the_connection(line) else None
         self._transcript.add_owner_line(shown_text, session_name)
         self._refresh()
@@ -784,19 +739,12 @@ class ConversationWindow(QWidget):
     def _show_jarvia_line(self, text: str) -> None:
         self._transcript.add_jarvia_line(text)
         self._status.jarvia_said(window_is_visible=self.isVisible())
-        # A line after the owner was awaited, such as a notice, starts a new answer.
-        if self._answer_is_complete:
-            self._last_answer_sentences = []
-        self._last_answer_sentences.append(text)
-        self._answer_is_complete = False
-        self._sure_owner_words, self._guessed_owner_words = "", ""
         self._refresh()
         if not self.isVisible():
             self.said_while_hidden.emit(notification_text(text))
 
     def _wait_for_owner(self) -> None:
         self._transcript.close_block()
-        self._answer_is_complete = True
         self._status.owner_awaited()
         self._refresh()
 
@@ -809,15 +757,11 @@ class ConversationWindow(QWidget):
         self._refresh()
 
     def _show_heard_so_far(self, text: str) -> None:
-        sure, guessed = sure_and_guessed(self._heard_so_far, text)
-        self._sure_owner_words, self._guessed_owner_words = sure, guessed
         self._heard_so_far = text
         self._refresh()
 
     def _show_listening(self) -> None:
         # What is left from an utterance that came to nothing.
-        if self._heard_so_far:
-            self._sure_owner_words, self._guessed_owner_words = "", ""
         self._heard_so_far = ""
         self._status.listening_started()
         self._refresh()
@@ -853,25 +797,20 @@ class ConversationWindow(QWidget):
         self.show_note(note)
 
     def _refresh(self) -> None:
-        self._owner_words_label.setText(
-            _coloured_words(self._sure_owner_words, self._guessed_owner_words)
-        )
-        self._shown_last_answer = " ".join(self._last_answer_sentences)
-        self._last_answer_label.setText(_answer_paragraphs(self._last_answer_sentences))
         self._cards_column.show_note(self._note)
         self._refresh_transcript()
         state = self._status.state
         self._orb.show_state(state)
-        state_colour = f"color: {orb_look(state, 0.0, 0.0).colour};"
-        for state_word in (self._state_word, self._connected_state_word):
-            state_word.setText(STATE_WORDS.get(state, ""))
-            state_word.setStyleSheet(state_colour)
+        self._state_word.setText(STATE_WORDS.get(state, ""))
+        self._state_word.setStyleSheet(f"color: {orb_look(state, 0.0, 0.0).colour};")
         self.state_changed.emit(state)
 
     def _refresh_transcript(self) -> None:
-        lines = [_chat_line_of(talk_line) for talk_line in self._transcript.talk_lines]
+        # Each sentence Jarvia speaks is a line of the transcript already, so the answer grows
+        # in one bubble and never shows twice.
+        lines = _chat_lines_of(self._transcript.talk_lines)
         if self._heard_so_far:
-            lines.append(ChatLine(ChatSide.OWNER, "", "", f"{self._heard_so_far} …"))
+            lines.append(ChatLine(ChatSide.OWNER_SPEAKING, "", "", f"{self._heard_so_far} …"))
         if self._status.state == DeskState.THINKING:
             lines.append(ChatLine(ChatSide.NOTE, "", "", self._thinking_text()))
         self._view.show_lines(lines)
@@ -886,6 +825,27 @@ class ConversationWindow(QWidget):
 
     def _thinking_text(self) -> str:
         return f"{self._name} is thinking …"
+
+
+def _chat_lines_of(talk_lines: list[TalkLine]) -> list[ChatLine]:
+    """One chat line for each line of the owner, and one for each block of Jarvia.
+
+    The sentences of one answer of Jarvia stand in one bubble, one sentence on each line.
+    """
+    chat_lines: list[ChatLine] = []
+    for talk_line in talk_lines:
+        continues_an_answer = chat_lines and not talk_line.is_owner and not talk_line.starts_a_block
+        if continues_an_answer and chat_lines[-1].side == ChatSide.OTHER:
+            answer_so_far = chat_lines[-1]
+            chat_lines[-1] = ChatLine(
+                ChatSide.OTHER,
+                answer_so_far.name,
+                answer_so_far.time_text,
+                f"{answer_so_far.text}\n{talk_line.text}",
+            )
+        else:
+            chat_lines.append(_chat_line_of(talk_line))
+    return chat_lines
 
 
 def _chat_line_of(talk_line: TalkLine) -> ChatLine:
@@ -912,17 +872,12 @@ def _do_nothing() -> None:
 
 
 def _hidden_toggle_button(icon: ButtonIcon, tip: str) -> QPushButton:
-    button = _icon_toggle_button(icon, tip)
-    button.setVisible(False)
-    return button
-
-
-def _icon_toggle_button(icon: ButtonIcon, tip: str) -> QPushButton:
     button = QPushButton()
     button.setCheckable(True)
     button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     button.setIconSize(QSize(BUTTON_ICON_SIZE, BUTTON_ICON_SIZE))
     _show_icon(button, icon, tip)
+    button.setVisible(False)
     return button
 
 
@@ -940,44 +895,8 @@ def _plain_label(object_name: str) -> QLabel:
     return label
 
 
-def _centred_label(object_name: str, text_format: Qt.TextFormat) -> QLabel:
-    label = _plain_label(object_name)
-    label.setTextFormat(text_format)
-    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+def _one_line_label(object_name: str) -> QLabel:
+    label = QLabel()
+    label.setObjectName(object_name)
+    label.setTextFormat(Qt.TextFormat.PlainText)
     return label
-
-
-def _left_label(object_name: str, text_format: Qt.TextFormat) -> QLabel:
-    label = _plain_label(object_name)
-    label.setTextFormat(text_format)
-    label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-    return label
-
-
-def _answer_paragraphs(sentences: list[str]) -> str:
-    """The sentences as rich text: one paragraph each, with a gap only between two of them."""
-    paragraphs = []
-    for index, sentence in enumerate(sentences):
-        is_last = index == len(sentences) - 1
-        gap_below = 0 if is_last else ANSWER_PARAGRAPH_GAP_PIXELS
-        paragraphs.append(
-            f'<p style="margin-top: 0px; margin-bottom: {gap_below}px; '
-            f'line-height: {ANSWER_LINE_HEIGHT_PERCENT}%;">{linked_text(sentence)}</p>'
-        )
-    return "".join(paragraphs)
-
-
-def _coloured_words(sure: str, guessed: str) -> str:
-    """The words as rich text: the sure ones white, the guessed ones grey."""
-    parts = []
-    if sure:
-        parts.append(_span(sure, style.SURE_WORDS))
-    if guessed:
-        parts.append(_span(guessed, style.GUESSED_WORDS))
-    return " ".join(parts)
-
-
-def _span(words: str, colour: str) -> str:
-    # Rich text joins lines, so each line break of the owner's words becomes a <br>.
-    shown_words = html.escape(words).replace("\n", "<br>")
-    return '<span style="color: ' + colour + ';">' + shown_words + "</span>"

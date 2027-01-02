@@ -12,10 +12,10 @@ from PySide6.QtGui import (
     QTextCursor,
     QTextFormat,
 )
-from PySide6.QtWidgets import QFrame, QLabel, QTextBrowser
+from PySide6.QtWidgets import QFrame, QTextBrowser
 
 from jarvia.desk import style
-from jarvia.desk.link_text import text_pieces, text_with_links
+from jarvia.desk.link_text import text_pieces
 
 MOST_CHAT_LINES = 200
 # Qt lays out a document in the main thread. A build of more lines than this draws the newest
@@ -33,6 +33,8 @@ LINE_SEPARATOR = " "
 
 class ChatSide(Enum):
     OWNER = "owner"
+    # What the owner is saying right now, before the sentence is done.
+    OWNER_SPEAKING = "owner speaking"
     OTHER = "other"
     NOTE = "note"
 
@@ -49,10 +51,13 @@ class ChatLine:
 
 BUBBLE_COLOURS = {
     ChatSide.OWNER: style.CHAT_OWNER_BUBBLE,
+    ChatSide.OWNER_SPEAKING: style.CHAT_OWNER_SPEAKING_BUBBLE,
     ChatSide.OTHER: style.CHAT_OTHER_BUBBLE,
 }
+OWNER_SIDES = (ChatSide.OWNER, ChatSide.OWNER_SPEAKING)
 SIDE_ALIGNMENTS = {
     ChatSide.OWNER: Qt.AlignmentFlag.AlignRight,
+    ChatSide.OWNER_SPEAKING: Qt.AlignmentFlag.AlignRight,
     ChatSide.OTHER: Qt.AlignmentFlag.AlignLeft,
     ChatSide.NOTE: Qt.AlignmentFlag.AlignHCenter,
 }
@@ -254,6 +259,9 @@ def _write_line(cursor: QTextCursor, line: ChatLine, line_before: ChatLine | Non
         # The owner's words show as they are, without links.
         _write_block(cursor, _bubble_block_format(line.side), QTextCharFormat(), line.text)
         return
+    if line.side == ChatSide.OWNER_SPEAKING:
+        _write_block(cursor, _bubble_block_format(line.side), _italic_char_format(), line.text)
+        return
     for is_code, part_lines in _code_and_text_parts(line.text):
         part = "\n".join(part_lines)
         if is_code:
@@ -283,7 +291,7 @@ def _bubble_block_format(side: ChatSide) -> QTextBlockFormat:
     block_format = QTextBlockFormat()
     block_format.setAlignment(SIDE_ALIGNMENTS[side])
     block_format.setBackground(QColor(BUBBLE_COLOURS[side]))
-    if side == ChatSide.OWNER:
+    if side in OWNER_SIDES:
         block_format.setLeftMargin(BUBBLE_INDENT)
     else:
         block_format.setRightMargin(BUBBLE_INDENT)
@@ -301,6 +309,12 @@ def _small_char_format() -> QTextCharFormat:
     char_format = QTextCharFormat()
     char_format.setForeground(QColor(style.LAST_ANSWER))
     char_format.setProperty(QTextFormat.Property.FontPixelSize, SMALL_TEXT_PIXELS)
+    return char_format
+
+
+def _italic_char_format() -> QTextCharFormat:
+    char_format = QTextCharFormat()
+    char_format.setFontItalic(True)
     return char_format
 
 
@@ -344,34 +358,5 @@ def _code_and_text_parts(text: str) -> list[tuple[bool, list[str]]]:
     return parts
 
 
-def let_links_open(label: QLabel) -> None:
-    """Make the label show rich text whose links open the browser on a click.
-
-    Give the label its text through `linked_text`.
-
-    Example:
-        let_links_open(label)
-        label.setText(linked_text("See [issue 42](https://example.org/42)."))
-    """
-    label.setTextFormat(Qt.TextFormat.RichText)
-    label.setTextInteractionFlags(
-        Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.LinksAccessibleByMouse
-    )
-    # The flags above give the label focus on a click. The input line must keep it.
-    label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-    label.linkActivated.connect(_open_in_browser)
-    # Qt hands over an empty address when the mouse leaves the link, which clears the tip.
-    label.linkHovered.connect(label.setToolTip)
-
-
-def linked_text(text: str) -> str:
-    """The text as rich text, with each web address as a link in the colour of links."""
-    return text_with_links(text, style.LINK)
-
-
 def _open_url_in_browser(address: QUrl) -> None:
     QDesktopServices.openUrl(address)
-
-
-def _open_in_browser(address: str) -> None:
-    QDesktopServices.openUrl(QUrl(address))

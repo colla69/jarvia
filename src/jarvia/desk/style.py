@@ -2,8 +2,6 @@
 
 BACKGROUND = "#0d1117"
 TEXT = "#c9d1d9"
-SURE_WORDS = "#ffffff"
-GUESSED_WORDS = "#5d6773"
 LAST_ANSWER = "#8b949e"
 FIELD_BACKGROUND = "#161b22"
 BORDER = "#30363d"
@@ -26,6 +24,8 @@ EMPTY_LINE = CARD_IDLE
 CONNECTED = ORB_RESTING
 
 CHAT_OWNER_BUBBLE = "#1f3a5f"
+# The owner's bubble at half opacity, as #AARRGGBB, for the words the owner is saying now.
+CHAT_OWNER_SPEAKING_BUBBLE = "#801f3a5f"
 CHAT_OTHER_BUBBLE = FIELD_BACKGROUND
 
 BUTTON_ICON = TEXT
@@ -46,16 +46,10 @@ QWidget {{
     background-color: {BACKGROUND};
     color: {TEXT};
 }}
-QLabel#ownerWords {{
-    font-size: 22px;
+QLabel#topBarName {{
+    font-weight: bold;
 }}
-QLabel#lastAnswer {{
-    color: {TEXT};
-    font-size: 15px;
-    padding-left: 24px;
-    padding-right: 24px;
-}}
-QLabel#stateWord, QLabel#connectedStateWord {{
+QLabel#stateWord {{
     font-size: 11px;
 }}
 QPlainTextEdit, QLineEdit, QPushButton {{
@@ -91,9 +85,6 @@ QFrame#sessionCard[asks="true"] {{
 }}
 QFrame#sessionCard[connected="true"] {{
     border: 2px solid {CONNECTED};
-}}
-QLabel#connectedTo {{
-    color: {CONNECTED};
 }}
 QFrame#sessionCard QLabel {{
     border: none;
