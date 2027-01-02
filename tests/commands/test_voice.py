@@ -1,5 +1,7 @@
 from jarvia.cli import main
+from jarvia.mood import Mood
 from jarvia.voice.audio_source import AudioSourceError
+from jarvia.voice.piper_engine import VoiceMissing
 from jarvia.voice.sound_library import PortAudioMissing, SoundDevices
 from jarvia.voice.system_devices import SystemDevices
 from jarvia.voice.voice_parts import VoicePartFailed
@@ -8,9 +10,11 @@ from jarvia.voice.voice_parts import VoicePartFailed
 class FakeMouth:
     def __init__(self):
         self.said = []
+        self.moods = []
 
-    def say(self, text):
+    def say(self, text, mood=None):
         self.said.append(text)
+        self.moods.append(mood)
 
     def stop(self):
         pass
@@ -200,3 +204,27 @@ def test_voice_without_an_action_prints_help(capsys):
     assert main(["voice"]) == 0
 
     assert "voice" in capsys.readouterr().out
+
+
+def test_voice_moods_speaks_one_sentence_in_each_mood_and_names_it_first(
+    config_path, monkeypatch, capsys
+):
+    mouth = FakeMouth()
+    monkeypatch.setattr("jarvia.voice.voice_parts.build_mouth", lambda config, announce: mouth)
+
+    assert main(["voice", "moods"]) == 0
+
+    assert capsys.readouterr().out == "plain:\nlight:\ngrave:\nurgent:\n"
+    assert mouth.moods == list(Mood)
+    assert len(set(mouth.said)) == 1
+
+
+def test_voice_moods_without_a_voice_prints_the_problem(config_path, monkeypatch, capsys):
+    def missing(config, announce):
+        raise VoiceMissing("The voice is missing.")
+
+    monkeypatch.setattr("jarvia.voice.voice_parts.build_mouth", missing)
+
+    assert main(["voice", "moods"]) == 1
+
+    assert "The mouth does not work: The voice is missing." in capsys.readouterr().err

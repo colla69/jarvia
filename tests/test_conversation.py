@@ -6,6 +6,7 @@ import pytest
 from fakes import FakeBrain, FakeClock, FakeListener, FakeSpeaker
 from jarvia.attention import Attention
 from jarvia.conversation import FAILED_ANSWERS, run_conversation
+from jarvia.mood import Mood
 
 # Stands for any wording of the apology, which varies.
 APOLOGY = "<apology>"
@@ -41,7 +42,7 @@ def test_the_window_for_a_follow_up_starts_after_the_last_sentence():
     clock = FakeClock()
 
     class SlowSpeaker(FakeSpeaker):
-        def say(self, text):
+        def say(self, text, mood=None):
             super().say(text)
             clock.now += 15
 
@@ -128,7 +129,7 @@ def test_apologises_when_the_brain_fails_before_it_returns_an_iterator():
 
 def test_a_broken_speaker_is_not_reported_as_a_failed_answer():
     class BrokenSpeaker:
-        def say(self, text):
+        def say(self, text, mood=None):
             raise OSError("made-up speaker failure")
 
     with pytest.raises(OSError, match="made-up speaker failure"):
@@ -154,7 +155,7 @@ class ReleasingSpeaker(FakeSpeaker):
         super().__init__()
         self._brain = brain
 
-    def say(self, text):
+    def say(self, text, mood=None):
         super().say(text)
         self._brain.may_answer.set()
 
@@ -187,7 +188,7 @@ def test_the_acknowledgement_is_asked_for_a_wording_each_time_it_is_spoken():
             yield "Done."
 
     class SpeakerThatReleasesOnAcknowledgement(FakeSpeaker):
-        def say(self, text):
+        def say(self, text, mood=None):
             super().say(text)
             if text != "Done.":
                 brain.may_answer.set()
@@ -254,7 +255,7 @@ def test_a_speaker_that_breaks_on_the_acknowledgement_is_not_a_failed_answer(cap
     brain = WaitingBrain(["Done."])
 
     class BrokenSpeaker:
-        def say(self, text):
+        def say(self, text, mood=None):
             brain.may_answer.set()
             raise OSError("made-up speaker failure")
 
@@ -272,7 +273,7 @@ class LockWatchingSpeaker(FakeSpeaker):
         self._speaking = speaking
         self.lock_was_held = []
 
-    def say(self, text):
+    def say(self, text, mood=None):
         super().say(text)
         self.lock_was_held.append(self._speaking.locked())
 
@@ -310,7 +311,7 @@ def test_the_lock_is_held_from_the_acknowledgement_to_the_failure_message():
             raise RuntimeError("made-up failure")
 
     class AcknowledgingSpeaker(LockWatchingSpeaker):
-        def say(self, text):
+        def say(self, text, mood=None):
             super().say(text)
             acknowledged.set()
 
@@ -369,7 +370,7 @@ def test_a_slow_opening_is_acknowledged_and_holds_the_lock():
             yield "Done."
 
     class AcknowledgingSpeaker(LockWatchingSpeaker):
-        def say(self, text):
+        def say(self, text, mood=None):
             super().say(text)
             acknowledged.set()
 
@@ -464,7 +465,7 @@ def test_a_broken_speaker_releases_the_lock():
     speaking = threading.Lock()
 
     class BrokenSpeaker:
-        def say(self, text):
+        def say(self, text, mood=None):
             raise OSError("made-up speaker failure")
 
     with pytest.raises(OSError, match="made-up speaker failure"):
@@ -473,3 +474,32 @@ def test_a_broken_speaker_releases_the_lock():
         )
 
     assert not speaking.locked()
+
+
+def test_a_mark_cut_in_two_between_pieces_reaches_the_speaker_as_a_mood():
+    brain = FakeBrain([["It worked. [gr", "ave] But the ", "tests broke."]])
+    speaker = FakeSpeaker()
+
+    run_conversation(FakeListener(["Run it"]), brain, speaker)
+
+    assert speaker.spoken == ["It worked.", "But the tests broke."]
+    assert speaker.moods == [Mood.PLAIN, Mood.GRAVE]
+
+
+def test_a_sentence_that_is_only_a_mark_is_not_said():
+    brain = FakeBrain([["Done. ", "[light]"]])
+    speaker = FakeSpeaker()
+
+    run_conversation(FakeListener(["Run it"]), brain, speaker)
+
+    assert speaker.spoken == ["Done."]
+
+
+def test_the_apology_for_a_failed_answer_is_grave():
+    brain = FakeBrain([[RuntimeError("made-up failure")]])
+    speaker = FakeSpeaker()
+
+    run_conversation(FakeListener(["Tell me"]), brain, speaker)
+
+    assert with_apologies_named(speaker.spoken) == [APOLOGY]
+    assert speaker.moods == [Mood.GRAVE]

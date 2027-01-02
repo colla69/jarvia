@@ -3,6 +3,7 @@ import time
 
 import pytest
 
+from jarvia.mood import Mood
 from jarvia.voice.spoken_speaker import SpokenSpeaker
 from voice.voice_fakes import FakeEngine, FakeSink
 
@@ -127,8 +128,8 @@ def test_an_empty_text_plays_nothing(text):
 
 
 def test_an_engine_error_reaches_say():
-    class BrokenEngine:
-        def synthesize(self, text):
+    class BrokenEngine(FakeEngine):
+        def synthesize(self, text, mood=Mood.PLAIN):
             raise RuntimeError("the voice broke")
             yield
 
@@ -193,3 +194,51 @@ def test_a_quick_first_sound_logs_nothing(caplog):
         speaker.say("Quick.")
 
     assert caplog.messages == []
+
+
+def test_the_engine_gets_the_mood_for_each_clause():
+    engine = FakeEngine()
+    clauses = ["First we look at the whole plan,", "then we pick the parts we need."]
+
+    SpokenSpeaker(engine, FakeSink(engine)).say(" ".join(clauses), Mood.GRAVE)
+
+    assert engine.synthesized_texts == clauses
+    assert engine.synthesized_moods == [Mood.GRAVE, Mood.GRAVE]
+
+
+def test_the_silence_of_the_mood_follows_the_last_clause_and_not_the_first():
+    engine = FakeEngine(silences={Mood.GRAVE: 0.3})
+    sink = FakeSink(engine)
+    play_times = []
+    sink.just_before_playing = lambda: play_times.append(time.monotonic())
+    clauses = ["First we look at the whole plan,", "then we pick the parts we need."]
+
+    started = time.monotonic()
+    SpokenSpeaker(engine, sink).say(" ".join(clauses), Mood.GRAVE)
+    ended = time.monotonic()
+
+    assert play_times[0] - started < 0.2
+    assert play_times[1] - play_times[0] < 0.2
+    assert ended - play_times[1] >= 0.3
+
+
+def test_a_plain_sentence_has_no_silence():
+    engine = FakeEngine(silences={Mood.GRAVE: 5.0})
+
+    thread = say_in_background(SpokenSpeaker(engine, FakeSink(engine)), "Quick.")
+
+    assert seconds_until_done(thread) < STOP_LIMIT_SECONDS
+
+
+def test_stop_during_the_silence_ends_say_at_once():
+    engine = FakeEngine(silences={Mood.GRAVE: 5.0})
+    sink = FakeSink(engine)
+    speaker = SpokenSpeaker(engine, sink)
+
+    thread = threading.Thread(target=speaker.say, args=("Bad news.", Mood.GRAVE), daemon=True)
+    thread.start()
+    assert sink.playing.wait(timeout=5)
+    time.sleep(0.1)
+    speaker.stop()
+
+    assert seconds_until_done(thread) < STOP_LIMIT_SECONDS

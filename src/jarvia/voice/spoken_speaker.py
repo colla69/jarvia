@@ -5,7 +5,9 @@ import queue
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 
+from jarvia.mood import Mood
 from jarvia.sentences import split_into_sentences
 from jarvia.voice.audio_sink import AudioSink
 from jarvia.voice.clauses import split_into_clauses
@@ -21,6 +23,13 @@ SLOW_SECONDS = 1.0
 # Marks the end of the sounds of one text in the queue between synthesis and playback.
 _NO_MORE_SOUND = None
 
+
+@dataclass(frozen=True)
+class _Silence:
+    """A pause in the queue between synthesis and playback, after the last clause of a sentence."""
+
+    seconds: float
+
 logger = logging.getLogger(__name__)
 
 
@@ -29,7 +38,8 @@ class SpokenSpeaker:
 
     A second thread synthesizes the sentences while the first one is played, so the first
     sentence starts before the last one is ready. A long sentence goes to the engine clause by
-    clause, so its first sound comes sooner.
+    clause, so its first sound comes sooner. The engine speaks the text in its mood, and the
+    silence of the mood follows each sentence.
     """
 
     def __init__(
@@ -45,7 +55,7 @@ class SpokenSpeaker:
         self._engine_lock = threading.Lock()
         self._current_stop_request = threading.Event()
 
-    def say(self, text: str) -> None:
+    def say(self, text: str, mood: Mood = Mood.PLAIN) -> None:
         started = self._clock()
         stop_request = threading.Event()
         self._current_stop_request = stop_request
@@ -55,7 +65,7 @@ class SpokenSpeaker:
         sounds: queue.Queue[SpokenSound | Exception | None] = queue.Queue()
         threading.Thread(
             target=self._synthesize_sentences,
-            args=(sentences, sounds, stop_request),
+            args=(sentences, mood, sounds, stop_request),
             daemon=True,
         ).start()
         try:
@@ -65,21 +75,28 @@ class SpokenSpeaker:
             stop_request.set()
 
     def stop(self) -> None:
-        """End the text being spoken. `say` then returns within 0.2 seconds."""
+        """End the text being spoken, or its silence. `say` then returns within 0.2 seconds."""
         self._current_stop_request.set()
         self._sink.stop()
 
     def _synthesize_sentences(
-        self, sentences: list[str], sounds: queue.Queue, stop_request: threading.Event
+        self,
+        sentences: list[str],
+        mood: Mood,
+        sounds: queue.Queue,
+        stop_request: threading.Event,
     ) -> None:
         try:
             with self._engine_lock:
+                silence_seconds = self._engine.silence_after(mood)
                 for sentence in sentences:
                     for clause in split_into_clauses(sentence):
-                        for sound in self._engine.synthesize(clause):
+                        for sound in self._engine.synthesize(clause, mood):
                             if stop_request.is_set():
                                 return
                             sounds.put(sound)
+                    if silence_seconds > 0:
+                        sounds.put(_Silence(silence_seconds))
         except Exception as error:
             # The error belongs to `say`, which waits on the other thread.
             sounds.put(error)
@@ -103,6 +120,9 @@ class SpokenSpeaker:
                 raise sound
             if sound is _NO_MORE_SOUND or stop_request.is_set():
                 return
+            if isinstance(sound, _Silence):
+                stop_request.wait(sound.seconds)
+                continue
             if waiting_for_the_first_sound:
                 waiting_for_the_first_sound = False
                 self._log_a_slow_first_sound(self._clock() - started, text_length)

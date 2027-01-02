@@ -3,9 +3,11 @@
 import contextlib
 import shlex
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
+from jarvia.mood import Mood
 from jarvia.voice.model_files import create_models_folder, fetch_model_file, models_folder
 from jarvia.voice.speech_engine import SpokenSound
 
@@ -58,13 +60,52 @@ def ensure_voice(voice: str, announce: Callable[[str], None]) -> Path:
     return model_path
 
 
+@dataclass(frozen=True)
+class MoodVoice:
+    """How one mood changes the voice. Each factor multiplies the value of a plain sentence."""
+
+    speed: float
+    # How lively the sound of each part of a word is.
+    noise_scale: float
+    # How much the length of each part of a word varies.
+    noise_w_scale: float
+    volume: float
+    silence_after_seconds: float
+
+
+_PLAIN_VOICE = MoodVoice(
+    speed=1.0, noise_scale=1.0, noise_w_scale=1.0, volume=1.0, silence_after_seconds=0.0
+)
+# Nobody has listened to these values yet. `jarvia voice moods` speaks each row.
+MOOD_VOICES = {
+    Mood.PLAIN: _PLAIN_VOICE,
+    Mood.LIGHT: MoodVoice(
+        speed=1.08, noise_scale=1.4, noise_w_scale=1.8, volume=1.0, silence_after_seconds=0.1
+    ),
+    Mood.GRAVE: MoodVoice(
+        speed=0.82, noise_scale=0.8, noise_w_scale=0.8, volume=0.85, silence_after_seconds=0.4
+    ),
+    Mood.URGENT: MoodVoice(
+        speed=1.15, noise_scale=1.0, noise_w_scale=0.7, volume=1.0, silence_after_seconds=0.0
+    ),
+}
+# With `mouth.moods = false`, every mood sounds plain.
+PLAIN_VOICE_FOR_EVERY_MOOD = {mood: _PLAIN_VOICE for mood in Mood}
+
+
 class PiperEngine:
     """Speaks with one Piper voice, which it loads once and keeps.
 
-    `speed` 1.0 is the voice's own speed; 1.15 speaks a little faster.
+    `speed` 1.0 is the voice's own speed; 1.15 speaks a little faster. `mood_voices` changes
+    the voice for each mood.
     """
 
-    def __init__(self, model_path: Path, speed: float = DEFAULT_SPEED) -> None:
+    def __init__(
+        self,
+        model_path: Path,
+        speed: float = DEFAULT_SPEED,
+        mood_voices: Mapping[Mood, MoodVoice] = MOOD_VOICES,
+    ) -> None:
         # Piper needs the voice and its settings, which lie beside it as `<voice>.onnx.json`.
         settings_path = model_path.with_name(f"{model_path.name}.json")
         if not model_path.is_file() or not settings_path.is_file():
@@ -73,12 +114,26 @@ class PiperEngine:
         from piper_tts import PiperVoice, SynthesisConfig
 
         self._voice = PiperVoice.load(model_path)
-        # Piper counts the length of each sound, so a faster speed is a shorter length.
-        self._synthesis_config = SynthesisConfig(length_scale=1.0 / speed)
+        self._mood_voices = mood_voices
+        voice_settings = self._voice.config
+        self._synthesis_configs = {
+            mood: SynthesisConfig(
+                # Piper counts the length of each sound, so a faster speed is a shorter length.
+                length_scale=1.0 / (speed * mood_voice.speed),
+                noise_scale=voice_settings.noise_scale * mood_voice.noise_scale,
+                noise_w_scale=voice_settings.noise_w_scale * mood_voice.noise_w_scale,
+                volume=mood_voice.volume,
+            )
+            for mood, mood_voice in mood_voices.items()
+        }
 
-    def synthesize(self, text: str) -> Iterator[SpokenSound]:
-        for chunk in self._voice.synthesize(text, syn_config=self._synthesis_config):
+    def synthesize(self, text: str, mood: Mood = Mood.PLAIN) -> Iterator[SpokenSound]:
+        config = self._synthesis_configs[mood]
+        for chunk in self._voice.synthesize(text, syn_config=config):
             yield SpokenSound(samples=chunk.audio_float_array, sample_rate=chunk.sample_rate)
+
+    def silence_after(self, mood: Mood) -> float:
+        return self._mood_voices[mood].silence_after_seconds
 
 
 def _how_to_fetch(model_path: Path) -> str:

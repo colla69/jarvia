@@ -41,7 +41,7 @@ def fake_parts(monkeypatch, *, listener_error=None, mouth_error=None):
         return "the mouth"
 
     monkeypatch.setattr(voice_parts, "_listener", build_listener)
-    monkeypatch.setattr(voice_parts, "_mouth", build_mouth)
+    monkeypatch.setattr(voice_parts, "build_mouth", build_mouth)
     return built
 
 

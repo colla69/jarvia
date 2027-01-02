@@ -1,4 +1,4 @@
-"""`jarvia voice`: tries the microphone and the mouth, and lists the sound devices."""
+"""`jarvia voice`: tries the microphone and the mouth, speaks the moods, and lists the devices."""
 
 import argparse
 import sys
@@ -13,7 +13,8 @@ from jarvia.settings.character import CharacterConfig
 EXIT_VOICE_ERROR = 1
 
 TEST_SENTENCE = "This is {name}. Say one sentence, and I write down what I heard."
-LISTENING_LINE = "Listening …"
+MOODS_SENTENCE = "The build on the test branch has finished, and it took four minutes."
+LISTENING_LINE ="Listening …"
 MOUTH_FAILED_LINE = "The mouth does not work: {problem}"
 HEARING_FAILED_LINE = "The hearing does not work: {problem}"
 SYSTEM_DEVICE_HINT = (
@@ -30,6 +31,8 @@ def register(subcommands: argparse._SubParsersAction) -> None:
     )
     add_config_option(testing)
     actions.add_parser("devices", help="list the sound inputs and outputs by name")
+    moods = actions.add_parser("moods", help="speak one sentence in each mood of the voice")
+    add_config_option(moods)
 
 
 def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
@@ -38,7 +41,35 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         return EXIT_OK
     if arguments.action == "devices":
         return _list_devices()
+    if arguments.action == "moods":
+        return _speak_each_mood(arguments)
     return _test_the_voice(arguments)
+
+
+def _speak_each_mood(arguments: argparse.Namespace) -> int:
+    """Speak the same sentence in each mood, so the owner can hear how they differ."""
+    from jarvia.mood import Mood
+    from jarvia.settings.mouth import MouthConfig
+    from jarvia.voice.voice_parts import PART_PROBLEMS, build_mouth
+
+    try:
+        start = ready_start(arguments.config)
+    except StartFailed as failure:
+        print(failure.message, end="", file=sys.stderr)
+        return failure.exit_code
+    try:
+        mouth = build_mouth(start.config.section(MouthConfig), print)
+    except PART_PROBLEMS as error:
+        print(MOUTH_FAILED_LINE.format(problem=error), file=sys.stderr)
+        return EXIT_VOICE_ERROR
+    for mood in Mood:
+        print(f"{mood.value}:", flush=True)
+        try:
+            mouth.say(MOODS_SENTENCE, mood)
+        except Exception as error:
+            print(MOUTH_FAILED_LINE.format(problem=error), file=sys.stderr)
+            return EXIT_VOICE_ERROR
+    return EXIT_OK
 
 
 def _list_devices() -> int:

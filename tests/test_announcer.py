@@ -7,6 +7,7 @@ import pytest
 from fakes import FakeNoticeSource
 from jarvia import announcer as announcer_module
 from jarvia.announcer import Announcer
+from jarvia.mood import Mood
 
 
 class QueueSpeaker:
@@ -14,9 +15,11 @@ class QueueSpeaker:
 
     def __init__(self):
         self.spoken = queue.Queue()
+        self.moods = queue.Queue()
 
-    def say(self, text):
+    def say(self, text, mood=None):
         self.spoken.put(text)
+        self.moods.put(mood)
 
 
 @pytest.fixture
@@ -65,7 +68,7 @@ def test_holds_the_lock_while_it_speaks(start_announcer, speaking):
     lock_states = queue.Queue()
 
     class LockWatchingSpeaker:
-        def say(self, text):
+        def say(self, text, mood=None):
             lock_states.put(speaking.locked())
 
     start_announcer(FakeNoticeSource(["The build is done."]), LockWatchingSpeaker())
@@ -79,7 +82,7 @@ def test_a_speaker_error_is_logged_without_the_notice_and_the_next_one_is_spoken
     class SpeakerThatFailsOnce(QueueSpeaker):
         has_failed = False
 
-        def say(self, text):
+        def say(self, text, mood=None):
             if not self.has_failed:
                 self.has_failed = True
                 raise OSError("made-up speaker failure")
@@ -122,3 +125,23 @@ def test_stop_ends_a_thread_that_waits_for_the_lock_and_drops_its_notice(start_a
 
         assert not announcer._thread.is_alive()
     assert speaker.spoken.empty()
+
+
+def test_a_marked_notice_is_said_sentence_by_sentence_without_its_marks(start_announcer):
+    speaker = QueueSpeaker()
+
+    start_announcer(FakeNoticeSource(["The job ended. [grave] Two tests failed."]), speaker)
+
+    assert [speaker.spoken.get(timeout=5) for _ in range(2)] == [
+        "The job ended.",
+        "Two tests failed.",
+    ]
+    assert [speaker.moods.get(timeout=5) for _ in range(2)] == [Mood.PLAIN, Mood.GRAVE]
+
+
+def test_a_notice_without_a_mark_is_said_in_one_piece(start_announcer):
+    speaker = QueueSpeaker()
+
+    start_announcer(FakeNoticeSource(["The job ended. All tests pass."]), speaker)
+
+    assert speaker.spoken.get(timeout=5) == "The job ended. All tests pass."

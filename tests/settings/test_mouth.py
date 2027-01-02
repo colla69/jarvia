@@ -18,7 +18,13 @@ def test_the_mouth_settings_have_defaults(config_path, mouth_section):
 
     mouth = load_config(config_path).section(MouthConfig)
 
-    assert mouth == MouthConfig(voice="en_GB-alan-medium", speed=1.15, device="")
+    assert mouth == MouthConfig(voice="en_GB-alan-medium", speed=1.15, device="", moods=True)
+
+
+def test_the_moods_can_be_switched_off(config_path):
+    config_path.write_text("[mouth]\nmoods = false\n")
+
+    assert load_config(config_path).section(MouthConfig).moods is False
 
 
 @pytest.mark.parametrize(
@@ -36,6 +42,8 @@ def test_the_mouth_settings_have_defaults(config_path, mouth_section):
         ("speed = true", "mouth.speed must be a number above 0"),
         ("speed = nan", "mouth.speed must be a number above 0"),
         ("device = 2", "mouth.device must be a text"),
+        ('moods = "yes"', "mouth.moods must be true or false"),
+        ("moods = 1", "mouth.moods must be true or false"),
     ],
 )
 def test_a_wrong_mouth_setting_is_an_error_that_names_the_key(config_path, mouth_line, problem):

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from jarvia.mood import without_moods
 from jarvia.ports import Brain, NoticeSource
 from jarvia.sessions import same_name
 from jarvia.thread_choice import TALK_LINES_SHOWN
@@ -99,7 +100,8 @@ class ThreadedBrain:
         for piece in self._brain.ask(_with_context(filed_line, text)):
             answer_pieces.append(piece)
             yield piece
-        self._file_answer(filed_line.title, "".join(answer_pieces))
+        # The pieces keep the marks of their moods for the mouth. The thread gets none.
+        self._file_answer(filed_line.title, without_moods("".join(answer_pieces)))
 
     def _file_owner_line(self, text: str) -> _FiledLine | None:
         """The thread of the line and what comes before it. None if the store failed."""

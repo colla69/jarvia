@@ -3,7 +3,9 @@
 import logging
 import threading
 
+from jarvia.mood import split_mood, without_moods
 from jarvia.ports import NoticeSource, Speaker
+from jarvia.sentences import split_into_sentences
 
 STOP_TIMEOUT_SECONDS = 2
 # How long the thread waits for a notice or for the lock before it looks whether it must stop.
@@ -44,9 +46,22 @@ class Announcer:
                 return
         try:
             if not self._must_stop.is_set():
-                self._speaker.say(notice)
+                self._say_in_moods(notice)
         except Exception:
             # The notice stays out of the log, because it can hold private text.
             logger.exception("announcement_failed")
         finally:
             self._speaking.release()
+
+    def _say_in_moods(self, notice: str) -> None:
+        """Say a notice without marks. The helper writes some notices, and may mark a mood.
+
+        A notice without a mark is said in one piece, as it was written.
+        """
+        if without_moods(notice) == notice:
+            self._speaker.say(notice)
+            return
+        for marked_sentence in split_into_sentences([notice]):
+            mood, sentence = split_mood(marked_sentence)
+            if sentence.strip():
+                self._speaker.say(without_moods(sentence), mood)

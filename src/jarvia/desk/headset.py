@@ -21,6 +21,7 @@ from jarvia.heard_log import (
     PASSED_ON,
     STOPPED_JARVIA,
 )
+from jarvia.mood import Mood
 from jarvia.phrases import varied
 from jarvia.ports import Listener, Speaker
 from jarvia.settings.ears import EarsConfig
@@ -92,7 +93,7 @@ class HeadsetWindow(Listener, Speaker, Protocol):
 
 
 class Mouth(Protocol):
-    def say(self, text: str) -> None: ...
+    def say(self, text: str, mood: Mood = Mood.PLAIN) -> None: ...
 
     def stop(self) -> None: ...
 
@@ -351,10 +352,10 @@ class Headset:
         finally:
             self._conversation_waits = False
 
-    def say(self, text: str) -> None:
+    def say(self, text: str, mood: Mood = Mood.PLAIN) -> None:
         """Can be called from any thread. A second text waits until the first one is spoken.
 
-        The text shows at once. The mouth waits while the owner speaks.
+        The text shows at once. The mouth waits while the owner speaks, and speaks in the mood.
         """
         with self._speech_lock:
             self._window.say(text)
@@ -364,7 +365,7 @@ class Headset:
                 self._owner_is_silent.wait(WAIT_FOR_THE_OWNER_SECONDS)
             # A mute or the owner's speech may have come during the wait.
             if self._can_speak():
-                self._speak(text)
+                self._speak(text, mood)
 
     def _say_microphone_line(self, text: str) -> None:
         """Like `say`, without the wait for the owner.
@@ -374,14 +375,14 @@ class Headset:
         with self._speech_lock:
             self._window.say(text)
             if self._can_speak():
-                self._speak(text)
+                self._speak(text, Mood.PLAIN)
 
     def _can_speak(self) -> bool:
         if self._mouth is None:
             return False
         return not (self._rest_of_answer_is_silent or self._voice_is_muted)
 
-    def _speak(self, text: str) -> None:
+    def _speak(self, text: str, mood: Mood) -> None:
         mouth = self._mouth
         if mouth is None:
             return
@@ -389,7 +390,7 @@ class Headset:
         # still reach this one.
         self._speaking_mouth = mouth
         try:
-            mouth.say(text)
+            mouth.say(text, mood)
         except Exception as error:
             # The mouth stays, so that the next sentence tries again: a headset that was
             # switched off may be back by then.

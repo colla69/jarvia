@@ -3,6 +3,7 @@
 import queue
 from collections.abc import Iterator
 
+from jarvia.mood import Mood
 from jarvia.router import Route
 from jarvia.screen_control import ScreenArea
 
@@ -41,13 +42,15 @@ class FakeListener:
 
 
 class FakeSpeaker:
-    """Keeps what it was asked to say in `spoken`."""
+    """Keeps what it was asked to say in `spoken`, and the mood of each text in `moods`."""
 
     def __init__(self) -> None:
         self.spoken: list[str] = []
+        self.moods: list[Mood] = []
 
-    def say(self, text: str) -> None:
+    def say(self, text: str, mood: Mood = Mood.PLAIN) -> None:
         self.spoken.append(text)
+        self.moods.append(mood)
 
 
 class FakeBrain:

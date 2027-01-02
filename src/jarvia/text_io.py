@@ -2,6 +2,8 @@
 
 from typing import TextIO
 
+from jarvia.mood import Mood
+
 PROMPT = "> "
 
 
@@ -21,7 +23,7 @@ class LineListener:
 
 
 class PrintSpeaker:
-    """Prints each text on a line of its own."""
+    """Prints each text on a line of its own. The mood does not show."""
 
-    def say(self, text: str) -> None:
+    def say(self, text: str, mood: Mood = Mood.PLAIN) -> None:
         print(text, flush=True)

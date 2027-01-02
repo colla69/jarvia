@@ -3,6 +3,8 @@
 from collections.abc import Iterator
 from typing import Protocol, runtime_checkable
 
+from jarvia.mood import Mood
+
 
 class Listener(Protocol):
     def next_utterance(self) -> str | None:
@@ -24,6 +26,9 @@ class NoticeSource(Protocol):
 
 
 class Speaker(Protocol):
-    def say(self, text: str) -> None:
-        """Speak one piece of text and return when it is done."""
+    def say(self, text: str, mood: Mood = Mood.PLAIN) -> None:
+        """Speak one piece of text in the mood and return when it is done.
+
+        The text holds no mark of a mood. A speaker that only shows text ignores the mood.
+        """
         ...

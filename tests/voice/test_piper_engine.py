@@ -1,13 +1,17 @@
 import hashlib
 import shlex
 import sys
+from types import SimpleNamespace
 
+import numpy
 import pytest
 
+from jarvia.mood import Mood
 from jarvia.voice import piper_engine
 from jarvia.voice.model_files import ModelFileError
 from jarvia.voice.piper_engine import (
     DEFAULT_VOICE,
+    PLAIN_VOICE_FOR_EVERY_MOOD,
     PiperEngine,
     VoiceMissing,
     ensure_voice,
@@ -141,3 +145,84 @@ def test_a_voice_without_its_settings_file_is_missing(helper):
 
     with pytest.raises(VoiceMissing, match="en_GB-alan-medium"):
         PiperEngine(path)
+
+
+class FakeSynthesisConfig:
+    def __init__(self, **values):
+        self.values = values
+
+
+class FakePiperVoice:
+    """Stands in for a loaded Piper voice, and keeps the settings of each synthesis."""
+
+    config = SimpleNamespace(noise_scale=0.667, noise_w_scale=0.8)
+
+    def __init__(self):
+        self.used_configs = []
+
+    @classmethod
+    def load(cls, model_path):
+        return cls()
+
+    def synthesize(self, text, syn_config):
+        self.used_configs.append(syn_config.values)
+        yield SimpleNamespace(
+            audio_float_array=numpy.zeros(len(text), dtype=numpy.float32), sample_rate=22050
+        )
+
+
+@pytest.fixture
+def fake_piper(monkeypatch, helper):
+    piper_module = SimpleNamespace(PiperVoice=FakePiperVoice, SynthesisConfig=FakeSynthesisConfig)
+    monkeypatch.setitem(sys.modules, "piper_tts", piper_module)
+    models = helper / "models"
+    models.mkdir()
+    for name, content in MADE_UP_FILES.items():
+        (models / name).write_bytes(content)
+    return voice_model_path(DEFAULT_VOICE)
+
+
+def synthesis_values(engine, mood):
+    list(engine.synthesize("A made-up sentence.", mood))
+    return engine._voice.used_configs[-1]
+
+
+def test_a_plain_sentence_gets_the_values_of_a_voice_without_moods(fake_piper):
+    engine = PiperEngine(fake_piper, speed=1.25)
+
+    assert synthesis_values(engine, Mood.PLAIN) == {
+        "length_scale": 0.8,
+        "noise_scale": 0.667,
+        "noise_w_scale": 0.8,
+        "volume": 1.0,
+    }
+    assert engine.silence_after(Mood.PLAIN) == 0
+
+
+def test_a_grave_sentence_is_slower_quieter_and_followed_by_silence(fake_piper):
+    engine = PiperEngine(fake_piper, speed=1.25)
+
+    grave = synthesis_values(engine, Mood.GRAVE)
+    plain = synthesis_values(engine, Mood.PLAIN)
+
+    assert grave["length_scale"] > plain["length_scale"]
+    assert grave["volume"] < plain["volume"]
+    assert engine.silence_after(Mood.GRAVE) > 0
+
+
+def test_each_mood_sounds_different(fake_piper):
+    engine = PiperEngine(fake_piper)
+
+    values = [synthesis_values(engine, mood) for mood in Mood]
+
+    assert len({tuple(sorted(value.items())) for value in values}) == len(Mood)
+
+
+def test_without_moods_every_mood_sounds_plain(fake_piper):
+    engine = PiperEngine(fake_piper, mood_voices=PLAIN_VOICE_FOR_EVERY_MOOD)
+
+    plain = synthesis_values(engine, Mood.PLAIN)
+
+    for mood in Mood:
+        assert synthesis_values(engine, mood) == plain
+        assert engine.silence_after(mood) == 0
