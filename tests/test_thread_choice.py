@@ -9,7 +9,7 @@ from jarvia.thread_choice import (
     thread_prompt,
     thread_question,
 )
-from jarvia.threads import LineAuthor, Thread, ThreadLine
+from jarvia.threads import LineAuthor, TalkLine, Thread, ThreadLine
 
 TITLES = ["mail", "session alpha", "holiday plan"]
 
@@ -75,6 +75,43 @@ def test_the_question_shows_at_most_twelve_threads():
 
 def test_the_mail_can_be_chosen_before_its_first_line():
     assert parse_thread_choice('{"thread": "mail"}', choosable_titles([])) == "mail"
+
+
+def a_talk_line(title: str, author: LineAuthor, text: str, minute: int) -> TalkLine:
+    return TalkLine(title, ThreadLine(datetime(2030, 5, 1, 10, minute), author, text))
+
+
+def test_the_question_shows_the_last_four_lines_of_the_talk_in_order_of_time():
+    talk = [
+        a_talk_line("mail", LineAuthor.OWNER, "Read me the mail.", 1),
+        a_talk_line("mail", LineAuthor.JARVIA, "Ada asks for the figures.", 1),
+        a_talk_line("printer access", LineAuthor.OWNER, "Can you reach the printer?", 16),
+        a_talk_line("printer access", LineAuthor.JARVIA, "Yes, it is online.", 16),
+        a_talk_line("printer access", LineAuthor.OWNER, "No thanks. One thing though.", 17),
+    ]
+
+    question = thread_question("Where is the answer to my question?", [], talk)
+
+    assert question.endswith(
+        "Talk so far:\n"
+        "- [mail] Jarvia: Ada asks for the figures.\n"
+        "- [printer access] owner: Can you reach the printer?\n"
+        "- [printer access] Jarvia: Yes, it is online.\n"
+        "- [printer access] owner: No thanks. One thing though.\n"
+        "Line: Where is the answer to my question?"
+    )
+
+
+def test_the_question_without_talk_has_no_talk_part():
+    assert "Talk so far:" not in thread_question("hello", [], [])
+
+
+def test_the_prompt_sends_a_line_that_points_back_to_the_topic_of_the_moment():
+    prompt = thread_prompt()
+
+    assert '"my question"' in prompt
+    assert "When you are unsure, pick the thread of the newest line of the talk." in prompt
+    assert 'When you are unsure, pick "general"' not in prompt
 
 
 def test_the_prompt_names_the_three_answers():

@@ -10,6 +10,7 @@ from jarvia.threads import (
     delete_thread,
     lines_of,
     move_lines,
+    newest_talk,
     remove_old_threads,
     rename_thread,
     renamed_title,
@@ -23,6 +24,27 @@ SOME_TIME = datetime(2027, 1, 1, 10, 15, 0)
 @pytest.fixture
 def folder(tmp_path):
     return tmp_path / "threads"
+
+
+def test_newest_talk_holds_the_owner_and_jarvia_over_all_threads_in_order_of_time(folder):
+    add_line(folder, "mail", LineAuthor.OWNER, "Read me the mail.", SOME_TIME)
+    add_line(folder, "mail", LineAuthor.JARVIA, "Ada asks for the figures.", SOME_TIME)
+    add_line(folder, "updates", LineAuthor.NOTICE, "The backup is done.", SOME_TIME)
+    later = SOME_TIME + timedelta(minutes=5)
+    add_line(folder, "printer access", LineAuthor.OWNER, "Can you reach the printer?", later)
+    add_line(folder, "printer access", LineAuthor.JARVIA, "Yes.", later)
+
+    talk = newest_talk(folder, 3)
+
+    assert [(talk_line.title, talk_line.line.text) for talk_line in talk] == [
+        ("mail", "Ada asks for the figures."),
+        ("printer access", "Can you reach the printer?"),
+        ("printer access", "Yes."),
+    ]
+
+
+def test_newest_talk_of_an_empty_folder_is_empty(folder):
+    assert newest_talk(folder, 4) == []
 
 
 def test_add_line_then_lines_of_returns_it(folder):
