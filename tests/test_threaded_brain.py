@@ -154,6 +154,10 @@ def test_three_lines_of_mixed_talk_reach_the_helper_by_context(folder):
     assert "you: What does alpha do?" in last_exchange
     assert "you: Read me the mail from Ada." in mail_context
     assert "What does alpha do?" not in mail_context
+    assert [text for _, text in said(folder, "session alpha")] == [
+        "What does alpha do?",
+        "Alpha runs the tests.",
+    ]
 
 
 def an_exchange(folder, title, minutes_ago):
@@ -216,8 +220,4 @@ def test_the_chooser_gets_the_newest_talk(folder):
     assert [(talk.title, talk.line.text) for talk in router.thread_talks[0]] == [
         ("printer access", "Can you reach the printer?"),
         ("printer access", "Yes, it is online."),
-    ]
-    assert [text for _, text in said(folder, "session alpha")] == [
-        "What does alpha do?",
-        "Alpha runs the tests.",
     ]
