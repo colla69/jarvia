@@ -44,6 +44,9 @@ SPEAKABLE_TEXT_RULES: list[tuple[re.Pattern, str | Callable[[re.Match], str]]] =
     (re.compile(r"\*\*(.+?)\*\*|__(.+?)__"), _marked_words),
     # Italic: *word* or _word_, but not snake_case
     (re.compile(r"(?<![\w*])\*(\S.*?)\*(?![\w*])|(?<!\w)_(\S.*?)_(?!\w)"), _marked_words),
+    # The # before a number: issue #229. Other numbers, such as 11:58, 68 %, 2.4.0 and 1,000,
+    # stay as digits, because Piper reads them aloud by itself.
+    (re.compile(r"(?<![\w#&])#(?=\d)"), ""),
     # A heading: ## Title
     (re.compile(r"^\s*#{1,6}\s+", re.MULTILINE), ""),
     # A list item or a quote: - item, * item, 1. item, > quote

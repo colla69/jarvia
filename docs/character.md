@@ -12,7 +12,8 @@ sets the name and the form of address.
 | Rule | Reason |
 |---|---|
 | It uses one sentence if that is enough, and three at most. | You cannot skim a voice. |
-| It uses no markdown, lists or code, and says numbers as a person does. | Symbols make no sense when a voice reads them out. |
+| It uses no markdown, lists or code. | Symbols make no sense when a voice reads them out. |
+| It writes every number in digits, such as `issue 229`, `11:58` or `68 %`, with no `#` before it. | The window shows the text, and numbers in words, such as "issue two twenty-nine", are hard to read. The voice reads digits aloud by itself. |
 | It writes the name of an issue, a pull request or a site as a Markdown link when it knows the address, and never says or guesses an address. | The window shows the name as a link that you can click, and the voice speaks only the name, so you do not have to look the page up by hand. |
 | It gives the answer first, without a greeting or an introduction. | You wait for every word that comes before the answer. |
 | It does not repeat the question or announce what it will say. | You know what you asked. |
