@@ -2,9 +2,9 @@
 `jarvia.terminal_typing`.
 
 Jarvia goes from the process of the session up to the Konsole process, and asks that Konsole
-which of its tabs has the process group of the session in front. The title of a tab is no proof, so it is never
-read. The text goes straight into that tab with `sendText`, so no key reaches another window and
-the focus of the desktop does not move.
+which of its tabs has the process group of the session in front. The title of a tab is no
+proof, so it is never read. The text goes straight into that tab with `sendText`, so no key
+reaches another window and the focus of the desktop does not move.
 """
 
 import re
