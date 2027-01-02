@@ -2,7 +2,7 @@
 `jarvia.terminal_typing`.
 
 Jarvia goes from the process of the session up to the Konsole process, and asks that Konsole
-which of its tabs runs the session in front. The title of a tab is no proof, so it is never
+which of its tabs has the process group of the session in front. The title of a tab is no proof, so it is never
 read. The text goes straight into that tab with `sendText`, so no key reaches another window and
 the focus of the desktop does not move.
 """
@@ -44,11 +44,11 @@ class KonsoleTerminals:
                 "The session does not run in Konsole, the only terminal that I can type into."
             )
         service = f"org.kde.konsole-{konsoles[0]}"
-        chain_ids = {pid for pid, _ in chain}
+        session_group = self._process_group_of(process_id)
         tabs = [
             TerminalTab(service, path)
             for path in self._tab_paths(service)
-            if self._runs_the_session_in_front(service, path, chain_ids)
+            if self._process_in_front(service, path) == session_group
         ]
         if len(tabs) != 1:
             count = "no tab" if not tabs else f"{len(tabs)} tabs"
@@ -68,11 +68,19 @@ class KonsoleTerminals:
         paths = self._qdbus(service).split()
         return [path for path in paths if _TAB_PATH.fullmatch(path)]
 
-    def _runs_the_session_in_front(self, service: str, path: str, chain_ids: set[int]) -> bool:
-        shell = _number(self._qdbus(service, path, "processId"))
-        in_front = _number(self._qdbus(service, path, "foregroundProcessId"))
-        # While the session is paused, the shell is in front, and the text would go to the shell.
-        return in_front in chain_ids and in_front != shell
+    def _process_in_front(self, service: str, path: str) -> int | None:
+        """The process group that the keyboard of the tab reaches.
+
+        While the session is paused, a shell is in front, with a group of its own, so the text
+        cannot reach a shell.
+        """
+        return _number(self._qdbus(service, path, "foregroundProcessId"))
+
+    def _process_group_of(self, process_id: int) -> int:
+        group = _number(self._program(["ps", "-o", "pgid=", "-p", str(process_id)]))
+        if group is None:
+            raise TypingRefused("I cannot read the process of the session, so I typed nothing.")
+        return group
 
     def _process_chain(self, process_id: int) -> list[tuple[int, str]]:
         """The process and its parents, each with its name, up to the first process."""
