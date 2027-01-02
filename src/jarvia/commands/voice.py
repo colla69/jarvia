@@ -1,4 +1,5 @@
-"""`jarvia voice`: tries the microphone and the mouth, speaks the moods, and lists the devices."""
+"""`jarvia voice`: tries the microphone and the mouth, speaks the moods, times the making of
+speech, and lists the devices."""
 
 import argparse
 import sys
@@ -14,7 +15,22 @@ EXIT_VOICE_ERROR = 1
 
 TEST_SENTENCE = "This is {name}. Say one sentence, and I write down what I heard."
 MOODS_SENTENCE = "The build on the test branch has finished, and it took 4 minutes."
-LISTENING_LINE = "Listening …"
+# A made-up answer of 3 sentences, for `jarvia voice speed`.
+SPEED_SENTENCES = [
+    "The tests on the branch have finished, and two of them failed.",
+    "Both failures are in the part that reads the settings file.",
+    "I can open a session for it, or we look at it tomorrow.",
+]
+SPEED_CHUNKS_AT_ONCE = (1, 2, 3)
+SPEED_LINE = (
+    "{chunks} at a time: first chunk ready after {first:.2f} s, "
+    "all chunks after {all:.2f} s, {speech:.1f} s of speech."
+)
+SPEED_HINT = (
+    "Put the number with the shortest times into mouth.parallel_chunks. "
+    "The first chunk counts most: it is the silence before Jarvia speaks."
+)
+LISTENING_LINE ="Listening …"
 MOUTH_FAILED_LINE = "The mouth does not work: {problem}"
 HEARING_FAILED_LINE = "The hearing does not work: {problem}"
 SYSTEM_DEVICE_HINT = (
@@ -33,6 +49,10 @@ def register(subcommands: argparse._SubParsersAction) -> None:
     actions.add_parser("devices", help="list the sound inputs and outputs by name")
     moods = actions.add_parser("moods", help="speak one sentence in each mood of the voice")
     add_config_option(moods)
+    speed = actions.add_parser(
+        "speed", help="time how fast the voice is made with 1, 2 and 3 chunks at a time"
+    )
+    add_config_option(speed)
 
 
 def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
@@ -43,7 +63,41 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         return _list_devices()
     if arguments.action == "moods":
         return _speak_each_mood(arguments)
+    if arguments.action == "speed":
+        return _time_the_synthesis(arguments)
     return _test_the_voice(arguments)
+
+
+def _time_the_synthesis(arguments: argparse.Namespace) -> int:
+    """Make a fixed answer with 1, 2 and 3 chunks at a time, play nothing, and print the times."""
+    from jarvia.settings.mouth import MouthConfig
+    from jarvia.voice import voice_parts
+    from jarvia.voice.synthesis_speed import measure_synthesis
+
+    try:
+        start = ready_start(arguments.config)
+    except StartFailed as failure:
+        print(failure.message, end="", file=sys.stderr)
+        return failure.exit_code
+    mouth = start.config.section(MouthConfig)
+    for chunks_at_once in SPEED_CHUNKS_AT_ONCE:
+        try:
+            engine = voice_parts.build_speech_engine(mouth, print, chunks_at_once)
+            times = measure_synthesis(engine, SPEED_SENTENCES, chunks_at_once)
+        except Exception as error:
+            print(MOUTH_FAILED_LINE.format(problem=error), file=sys.stderr)
+            return EXIT_VOICE_ERROR
+        print(
+            SPEED_LINE.format(
+                chunks=chunks_at_once,
+                first=times.first_chunk_seconds,
+                all=times.all_chunks_seconds,
+                speech=times.speech_seconds,
+            ),
+            flush=True,
+        )
+    print(SPEED_HINT)
+    return EXIT_OK
 
 
 def _speak_each_mood(arguments: argparse.Namespace) -> int:

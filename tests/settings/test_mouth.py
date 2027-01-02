@@ -27,6 +27,14 @@ def test_the_moods_can_be_switched_off(config_path):
     assert load_config(config_path).section(MouthConfig).moods is False
 
 
+def test_the_chunks_made_at_the_same_time_default_to_1_and_can_be_set(config_path):
+    config_path.write_text("")
+    assert load_config(config_path).section(MouthConfig).parallel_chunks == 1
+
+    config_path.write_text("[mouth]\nparallel_chunks = 3\n")
+    assert load_config(config_path).section(MouthConfig).parallel_chunks == 3
+
+
 @pytest.mark.parametrize(
     ("mouth_line", "problem"),
     [
@@ -44,6 +52,11 @@ def test_the_moods_can_be_switched_off(config_path):
         ("device = 2", "mouth.device must be a text"),
         ('moods = "yes"', "mouth.moods must be true or false"),
         ("moods = 1", "mouth.moods must be true or false"),
+        ("parallel_chunks = 0", "mouth.parallel_chunks must be a whole number from 1 to 4"),
+        ("parallel_chunks = 5", "mouth.parallel_chunks must be a whole number from 1 to 4"),
+        ("parallel_chunks = 1.5", "mouth.parallel_chunks must be a whole number from 1 to 4"),
+        ('parallel_chunks = "2"', "mouth.parallel_chunks must be a whole number from 1 to 4"),
+        ("parallel_chunks = true", "mouth.parallel_chunks must be a whole number from 1 to 4"),
     ],
 )
 def test_a_wrong_mouth_setting_is_an_error_that_names_the_key(config_path, mouth_line, problem):

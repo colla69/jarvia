@@ -43,7 +43,9 @@ With the voice off, nothing changes, and Jarvia loads none of the voice packages
 and how long hearing took. The time runs from the end of your utterance to the text.
 
 `jarvia voice moods` speaks one sentence in each mood of the voice; see
-[the mouth](mouth.md#moods).
+[the mouth](mouth.md#moods). `jarvia voice speed` times how fast the voice is made with 1, 2
+and 3 chunks at a time, and plays nothing; see
+[the mouth](mouth.md#choosing-parallel_chunks).
 
 `jarvia voice devices` lists the sound inputs and outputs by name. Use a name from this list
 for `ears.device` or `mouth.device`, or the name that the sound settings of the system show.

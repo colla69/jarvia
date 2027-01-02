@@ -17,6 +17,9 @@ speed = {DEFAULT_SPEED}
 device = ""
 # Whether the pace, liveliness, volume and pauses follow the mood of a sentence.
 moods = true
+# How many chunks of speech Piper makes at the same time, from 1 to 4.
+# `jarvia voice speed` shows which number is the fastest on this machine.
+parallel_chunks = 1
 """
 
 
@@ -26,16 +29,32 @@ class MouthConfig:
     speed: float
     device: str
     moods: bool = True
+    parallel_chunks: int = 1
 
 
 def from_table(table: dict) -> MouthConfig:
-    reject_unknown_keys(table, known_keys={"voice", "speed", "device", "moods"}, prefix="mouth.")
+    reject_unknown_keys(
+        table,
+        known_keys={"voice", "speed", "device", "moods", "parallel_chunks"},
+        prefix="mouth.",
+    )
     return MouthConfig(
         voice=_name_without_path(table.get("voice", DEFAULT_VOICE), key="mouth.voice"),
         speed=_positive_number(table.get("speed", DEFAULT_SPEED), key="mouth.speed"),
         device=_text(table.get("device", ""), key="mouth.device"),
         moods=_true_or_false(table.get("moods", True), key="mouth.moods"),
+        parallel_chunks=_whole_number_from_1_to_4(
+            table.get("parallel_chunks", 1), key="mouth.parallel_chunks"
+        ),
     )
+
+
+def _whole_number_from_1_to_4(setting: object, key: str) -> int:
+    # In Python, true and false count as whole numbers too.
+    is_whole_number = isinstance(setting, int) and not isinstance(setting, bool)
+    if not is_whole_number or not 1 <= setting <= 4:
+        raise ConfigError(f"{key} must be a whole number from 1 to 4")
+    return setting
 
 
 def _true_or_false(setting: object, key: str) -> bool:
