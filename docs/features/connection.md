@@ -53,14 +53,21 @@ While you are connected, the two menus in the top bar belong to that session, no
 model menu shows the model of the newest answer in the conversation, such as
 `claude-sonnet-5-5`. Before the first answer, or for a session whose text is not on this machine,
 it shows `?`. The conversation does not say how hard the session thinks, so the effort menu
-always shows `?`. Jarvia never guesses.
+shows `?`. Jarvia never guesses.
 
-Both menus are greyed out, and their tooltip names `/model` in the terminal and the model menu
-of the Claude app. This is where you change the model and the effort:
+For a session in a Konsole tab of this machine, on Linux, you can choose from both menus. The
+first entry is what the session has now. Below it stand `opus` to `fable`, and `low` to `max`.
+A choice types `/model` or `/effort` into that tab, with the same checks as "use sonnet here",
+and the window shows Jarvia's line about it. A chosen model shows with `…` behind it, such as
+`sonnet …`, until the next answer of the session names its model. A chosen effort keeps its `…`,
+because no answer names the effort. While Jarvia types, both menus are greyed out.
+
+For every other session, both menus are greyed out, and their tooltip names `/model` in the
+terminal and the model menu of the Claude app. This is where you change the model and the effort:
 
 | Kind of session | Where you change the model and the effort |
 |---|---|
-| a session in a Konsole tab of this machine, on Linux | say "use sonnet here" or "think harder here", and Jarvia types `/model` or `/effort` into that tab; see [sessions](sessions.md#the-model-and-the-effort-of-a-session) |
+| a session in a Konsole tab of this machine, on Linux | the menus, or say "use sonnet here" or "think harder here"; Jarvia types `/model` or `/effort` into that tab; see [sessions](sessions.md#the-model-and-the-effort-of-a-session) |
 | a session in another terminal of this machine | `/model` and `/effort` in that terminal |
 | a Remote Control session that you started in a terminal | the model menu of the Claude app, or `/model` in its terminal |
 | a session that Jarvia opened | the model menu of the Claude app; the session has no terminal |
@@ -179,10 +186,10 @@ A connection does not survive a restart of Jarvia.
 17. Start a background session and connect to it. The middle says
     `The full text of NAME is not on this machine. This is what went through Jarvia.`, with the
     lines of its thread below, over the whole height.
-18. Connect to `alpha`. Before it has answered, both menus in the top bar show `?`, greyed out.
-    Once the conversation shows an answer, the model menu shows its model, such as
-    `claude-opus-5-5`. Hold the mouse over it: the tooltip says that Jarvia cannot change it,
-    and where you can.
+18. Run `alpha` in a terminal that is not Konsole, or on macOS, and connect to it. Before it has
+    answered, both menus in the top bar show `?`, greyed out. Once the conversation shows an
+    answer, the model menu shows its model, such as `claude-opus-5-5`. Hold the mouse over it:
+    the tooltip says that Jarvia cannot change it, and where you can.
 19. In the terminal of `alpha`, type `/model sonnet` and ask it something. Within a few seconds
     of the answer, the model menu shows a Sonnet model.
 20. Click `Back to Jarvia`. The menus show Jarvia's own model and effort again, and you can
@@ -190,6 +197,15 @@ A connection does not survive a restart of Jarvia.
 21. On Linux, run `alpha` in a Konsole tab, connect to it, and say "use haiku here" while it
     waits. Jarvia types `/model haiku` into that tab, and after the next answer the model menu
     shows a Haiku model.
+22. Still connected to `alpha` in Konsole, open the model menu. It starts with the model of the
+    newest answer, then `opus` to `fable`. Choose `sonnet` while `alpha` waits. The window says
+    that Jarvia typed `/model sonnet` into alpha, and the menu shows `sonnet …`. Ask `alpha`
+    something: after the answer, the menu shows a Sonnet model without `…`.
+23. Choose `high` in the effort menu. The menu shows `high …`, and the tab of `alpha` shows
+    `/effort high`.
+24. Type `hello` into the input line of `alpha` without Enter, and choose `haiku`. The window says
+    that the input line holds text, the menu keeps its model, and the line still reads `hello`.
+25. Connect to a session that Jarvia opened. Both menus are greyed out.
 
 ## What it cannot do
 
@@ -211,8 +227,8 @@ A connection does not survive a restart of Jarvia.
   session and a session of another machine, the window shows what went through Jarvia.
 - It shows the last 500 lines.
 - It cannot stop a running answer, run a slash command, or send a picture to the session. It
-  changes the model or the effort only by voice, and only of a session in a Konsole tab on Linux.
-  The menus in the top bar stay greyed out.
+  changes the model or the effort only of a session in a Konsole tab on Linux. For every other
+  session, the menus in the top bar stay greyed out.
 - It cannot see the effort of the connected session, and it sees its model only in an answer
   whose text is on this machine. A change with `/model` shows after the next answer.
 - Only code blocks are formatted; other Markdown shows as typed.
