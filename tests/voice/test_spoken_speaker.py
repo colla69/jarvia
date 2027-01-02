@@ -600,9 +600,7 @@ def test_an_error_in_one_chunk_is_raised_by_the_say_of_its_sentence():
 
 
 @pytest.mark.parametrize(("parallel_chunks", "most_at_once"), [(1, 1), (2, 2)])
-def test_the_engine_gets_as_many_texts_at_once_as_the_setting_allows(
-    parallel_chunks, most_at_once
-):
+def test_the_engine_gets_as_many_texts_at_once_as_the_setting_allows(parallel_chunks, most_at_once):
     engine = SlowFirstEngine(slow_text="never spoken")
     sink = FakeSink(engine)
     speaker = SpokenSpeaker(engine, sink, parallel_chunks=parallel_chunks)

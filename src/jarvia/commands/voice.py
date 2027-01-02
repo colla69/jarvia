@@ -30,7 +30,7 @@ SPEED_HINT = (
     "Put the number with the shortest times into mouth.parallel_chunks. "
     "The first chunk counts most: it is the silence before Jarvia speaks."
 )
-LISTENING_LINE ="Listening …"
+LISTENING_LINE = "Listening …"
 MOUTH_FAILED_LINE = "The mouth does not work: {problem}"
 HEARING_FAILED_LINE = "The hearing does not work: {problem}"
 SYSTEM_DEVICE_HINT = (

@@ -26,8 +26,8 @@ def measure_synthesis(
 ) -> SynthesisTimes:
     """Make the sound of each sentence, up to `chunks_at_once` at the same time, and play none.
 
-        times = measure_synthesis(engine, ["One.", "Two.", "Three."], chunks_at_once=2)
-        print(times.first_chunk_seconds)
+    times = measure_synthesis(engine, ["One.", "Two.", "Three."], chunks_at_once=2)
+    print(times.first_chunk_seconds)
     """
     started = clock()
     with ThreadPoolExecutor(max_workers=chunks_at_once) as pool:
