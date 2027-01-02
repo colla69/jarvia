@@ -94,7 +94,7 @@ what they can:
 |---|---|---|
 | Jarvia itself, not connected | the menus in the top bar | "use sonnet", "think harder", or the menus; see [settings](settings.md) |
 | a new session that Jarvia opens | the menus, once connected | "open a session in alpha with sonnet" |
-| a session that Jarvia opened and that runs | the menus, once connected | in the session: `/model` in its terminal, or the model menu of the Claude app |
+| a session that Jarvia opened and that runs | the menus, once connected | the model menu of the Claude app; the session has no terminal |
 | a session in a terminal of this machine | the menus, once connected | `/model` and `/effort` in that terminal |
 | a session of the Claude app or the desktop program | the menus, once connected, when its text is on this machine | in the Claude app or the desktop program |
 
@@ -191,7 +191,7 @@ nothing of the old one.
 13. Say "open a session in beta with max effort". Jarvia says that a session it opens takes the
     effort low, medium, high or xhigh, and opens nothing.
 14. While connected to alpha, say "use haiku here". The helper says that it cannot change the
-    model of alpha and that you change it with `/model` in alpha or in the Claude app. Jarvia's
+    model of alpha and that you change it in the model menu of the Claude app. Jarvia's
     own menus do not change after `Back to Jarvia`.
 
 ## What it cannot do

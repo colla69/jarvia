@@ -61,7 +61,8 @@ where you change it:
 | Kind of session | Where you change the model and the effort |
 |---|---|
 | a session in a terminal of this machine | `/model` and `/effort` in that terminal |
-| a Remote Control session, also one that Jarvia opened | the model menu of the Claude app, or `/model` in its terminal |
+| a Remote Control session that you started in a terminal | the model menu of the Claude app, or `/model` in its terminal |
+| a session that Jarvia opened | the model menu of the Claude app; the session has no terminal |
 | a session of the Claude app or the desktop program | the Claude app or the desktop program |
 
 To give a new session a model, open it with one; see
