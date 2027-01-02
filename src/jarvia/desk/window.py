@@ -171,9 +171,8 @@ class ConversationWindow(QWidget):
         empty text.
 
         With a `connection`, a click on a card connects the owner to that session, and the
-        button `Back to Jarvia` or a click on the orb goes back. While connected, the middle
-        shows the text of the session from `session_text`, or without it what went through
-        Jarvia.
+        button `Back to Jarvia` goes back. While connected, the middle shows only the text of
+        the session from `session_text`, or without it what went through Jarvia.
 
         With a `screenshots_folder`, a picture pasted into the input line is saved there and
         waits above the input line until the next line is sent. Without it, a pasted picture
