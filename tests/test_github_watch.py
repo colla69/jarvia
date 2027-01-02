@@ -363,6 +363,19 @@ def test_many_changes_during_a_restart_give_one_notice(github, start_watch):
     assert notice == f"engine: 7 issues are now on-dev: {links}, …."
 
 
+def test_one_notice_for_many_changes_names_a_single_change_in_full(github, start_watch):
+    start_watch()()
+    github.issues["ada/engine"] = {
+        number: (f"Issue {number}", ["on-dev"]) for number in range(1, 6)
+    }
+    github.pull_requests["ada/loom"] = {2: ("Weave", ["needs-input"])}
+
+    [notice] = start_watch()()
+
+    assert notice.startswith("engine: 5 issues are now on-dev: ")
+    assert notice.endswith(f"; loom: {LOOM_PULL_REQUEST_2}, Weave, needs you.")
+
+
 def test_many_changes_in_a_later_round_give_one_notice_each(github, next_round):
     next_round()
     github.issues["ada/engine"] = {

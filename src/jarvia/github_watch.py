@@ -300,7 +300,10 @@ def _summary_notice(changes: list[_Change]) -> str:
         changes_by_group.setdefault((change.item.repository, change.label), []).append(change)
     parts = []
     for (repository, label), group in changes_by_group.items():
-        links = [change.item.link for change in group[:_MOST_LINKS_IN_A_SUMMARY]]
+        if len(group) == 1:
+            parts.append(group[0].item.notice_for(label).removesuffix("."))
+            continue
+        links =[change.item.link for change in group[:_MOST_LINKS_IN_A_SUMMARY]]
         if len(group) > _MOST_LINKS_IN_A_SUMMARY:
             links.append("…")
         news = "need you" if label == NEEDS_INPUT_LABEL else f"are now {label}"
