@@ -333,7 +333,9 @@ class Headset:
                 return
             if self._interrupts_by_speech:
                 self._owner_is_silent.wait(WAIT_FOR_THE_OWNER_SECONDS)
-            self._speak(text)
+            # A mute or the owner's speech may have come during the wait.
+            if self._can_speak():
+                self._speak(text)
 
     def _say_microphone_line(self, text: str) -> None:
         """Like `say`, without the wait for the owner.
@@ -502,7 +504,9 @@ class Headset:
         if self._utterance_is_muted or not self._interrupts_by_speech:
             return
         self._utterance_lasted = True
-        if self._speaking_mouth is not None:
+        # A sentence that waits for the owner is a part of the answer that they interrupt.
+        sentence_waits = self._speech_lock.locked()
+        if sentence_waits or self._spoke_during_the_utterance():
             self._cut_off()
 
     def _heard_so_far(self, text: str) -> None:

@@ -315,7 +315,8 @@ def test_a_short_sound_while_jarvia_speaks_is_dropped(window, ears, config):
     mouth.speaking.wait(WAIT_SECONDS)
 
     ears.hear("A long answer.")
-    wait_until(lambda: "started" in window.listening)
+    wait_until(lambda: window.heard_so_far == [""])
+    assert mouth.stop_calls == 0
     mouth.stop()
     speaking.join(WAIT_SECONDS)
     ears.hear("Thanks.")
@@ -440,13 +441,51 @@ def test_jarvia_waits_with_an_answer_until_the_owner_has_finished(window, ears):
         spoken_while_the_owner_spoke.extend(mouth.spoken)
 
     ears.hear_in_parts("Could you", "Could you check the build?", between=an_answer_arrives)
-    answer.join(WAIT_SECONDS)
     ears.end()
     headset.join(WAIT_SECONDS)
+    answer.join(WAIT_SECONDS)
 
     assert spoken_while_the_owner_spoke == []
     assert mouth.spoken == ["It is done."]
     assert window.heard == ["Could you check the build?"]
+
+
+def test_lasting_speech_while_a_sentence_waits_silences_the_rest_of_the_answer(window, ears):
+    mouth = FakeMouth()
+    headset = started_headset(window, ears, mouth)
+    answer = threading.Thread(target=headset.say, args=("The second sentence.",))
+
+    def the_owner_speaks_over_it():
+        answer.start()
+        wait_until(lambda: "The second sentence." in window.spoken)
+        ears.on_speech_lasted()
+
+    ears.hear_in_parts("Wait", "Wait, not now.", between=the_owner_speaks_over_it)
+    ears.end()
+    headset.join(WAIT_SECONDS)
+    answer.join(WAIT_SECONDS)
+    headset.say("The third sentence.")
+
+    assert mouth.spoken == []
+    assert window.heard == ["Wait, not now."]
+
+
+def test_muting_the_voice_while_a_sentence_waits_for_the_owner_silences_it(window, ears):
+    mouth = FakeMouth()
+    headset = started_headset(window, ears, mouth)
+    answer = threading.Thread(target=headset.say, args=("It is done.",))
+
+    def the_owner_mutes_the_voice_while_speaking():
+        answer.start()
+        wait_until(lambda: "It is done." in window.spoken)
+        headset.mute_voice()
+
+    ears.hear_in_parts("Could", "Could you", between=the_owner_mutes_the_voice_while_speaking)
+    ears.end()
+    headset.join(WAIT_SECONDS)
+    answer.join(WAIT_SECONDS)
+
+    assert mouth.spoken == []
 
 
 def test_with_a_stop_word_jarvia_does_not_wait_for_the_owner(window, ears):
