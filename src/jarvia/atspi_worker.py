@@ -1,13 +1,18 @@
-"""Reads and uses the tabs and pages of a browser through AT-SPI, the interface of screen readers.
+"""Reads and uses the windows of the desktop through AT-SPI, the interface of screen readers.
 
-The Python of Jarvia has no `gi`, so `jarvia.browser_linux` runs this file with the Python of the
-system. It reads one request as JSON on standard input and writes one answer as JSON:
+The Python of Jarvia has no `gi`, so `jarvia.browser_linux` and `jarvia.app_linux` run this file
+with the Python of the system. It reads one request as JSON on standard input and writes one
+answer as JSON:
 
     {"action": "tabs"}                      -> {"items": [...]}
     {"action": "items"}                     -> {"items": [...]}
     {"action": "press", "item": {...}}      -> {"title": "the title of the window"}
     {"action": "focus", "item": {...}}      -> {"active": true}
+    {"action": "programs"}                  -> {"programs": [...]}
     anything that fails                     -> {"error": "one sentence for the owner"}
+
+Without `"program"`, `items`, `press` and `focus` work on the browser. With
+`"program": {"index": 3, "name": "a program"}`, they work on that program of the desktop.
 
 It uses only the standard library and `gi.repository.Atspi`, and imports nothing of `jarvia`.
 """
@@ -40,9 +45,13 @@ ITEM_ROLES = frozenset(
         PASSWORD_ROLE,
     ]
 )
+PROGRAM_ITEM_ROLES = ITEM_ROLES | frozenset(["list item", "tree item", "spin button", "text"])
+TERMINAL_ROLE = "terminal"
+# The desk of `jarvia run` sets this name, so that the helper never presses its own buttons.
+JARVIA_PROGRAM_NAME = "jarvia"
 
 MISSING_GI_MESSAGE = (
-    "Jarvia cannot read the browser, because the packages python-gobject and at-spi2-core "
+    "Jarvia cannot read the windows, because the packages python-gobject and at-spi2-core "
     "are missing."
 )
 NO_READABLE_WINDOW_MESSAGE = (
@@ -50,6 +59,7 @@ NO_READABLE_WINDOW_MESSAGE = (
     "--force-renderer-accessibility, or use the screen."
 )
 CHANGED_PAGE_MESSAGE = "The page has changed. Read it again."
+CHANGED_WINDOW_MESSAGE = "The window has changed. Read it again."
 
 
 def main() -> None:
@@ -65,21 +75,17 @@ def main() -> None:
 
 def answer_request(desktop, request: dict) -> dict:
     """The answer to one request. `desktop` is the root node of AT-SPI, or a fake of it."""
+    program = request.get("program")
+    if program is not None:
+        return answer_program_request(desktop, request, program)
     try:
         action = request["action"]
         if action == "tabs":
             return {"items": tabs(desktop)}
         if action == "items":
             return {"items": page_items(desktop)}
-        node = node_of_item(desktop, request["item"])
-        if action == "press":
-            node.press()
-            time.sleep(SECONDS_UNTIL_A_PRESS_HAS_AN_EFFECT)
-            return {"title": window_of_item(desktop, request["item"]).name()}
-        if action == "focus":
-            node.focus()
-            time.sleep(SECONDS_UNTIL_THE_FOCUS_HAS_MOVED)
-            return {"active": window_of_item(desktop, request["item"]).is_active()}
+        if action in ("press", "focus"):
+            return act_on_item(desktop, action, request["item"])
         return {"error": f"The browser worker knows no action {action}."}
     except PageChanged:
         return {"error": CHANGED_PAGE_MESSAGE}
@@ -89,12 +95,78 @@ def answer_request(desktop, request: dict) -> dict:
         return {"error": f"Jarvia could not use the browser: {error}"}
 
 
+def answer_program_request(desktop, request: dict, program: dict) -> dict:
+    try:
+        action = request["action"]
+        program_node = program_at(desktop, program)
+        if action == "items":
+            return {"items": program_items(program_node, program["index"])}
+        if action in ("press", "focus"):
+            return act_on_item(desktop, action, request["item"])
+        return {"error": f"The worker knows no action {action} for a program."}
+    except PageChanged:
+        return {"error": CHANGED_WINDOW_MESSAGE}
+    except Exception as error:
+        return {"error": f"Jarvia could not use the program: {error}"}
+
+
+def act_on_item(desktop, action: str, item: dict) -> dict:
+    node = node_of_item(desktop, item)
+    if action == "press":
+        node.press()
+        time.sleep(SECONDS_UNTIL_A_PRESS_HAS_AN_EFFECT)
+        return {"title": window_of_item(desktop, item).name()}
+    node.focus()
+    time.sleep(SECONDS_UNTIL_THE_FOCUS_HAS_MOVED)
+    return {"active": window_of_item(desktop, item).is_active()}
+
+
 class PageChanged(Exception):
     pass
 
 
 class NoReadableWindow(Exception):
     pass
+
+
+def programs(desktop) -> list[dict]:
+    """Each program with at least one window, without Jarvia itself."""
+    found = []
+    for program_index, program in children(desktop):
+        window_titles = [window.name() for _, window in children(program)]
+        if window_titles and not is_jarvia(program):
+            program_name = program.name()
+            found.append({"index": program_index, "name": program_name, "windows": window_titles})
+    return found
+
+
+def is_jarvia(program) -> bool:
+    return program.name().casefold() == JARVIA_PROGRAM_NAME
+
+
+def program_at(desktop, program: dict):
+    """The program at the index, if it still has the name, and if it is not Jarvia."""
+    node = node_at(desktop, [program["index"]])
+    if node.name() != program["name"] or is_jarvia(node):
+        raise PageChanged()
+    return node
+
+
+def program_items(program, program_index: int) -> list[dict]:
+    found = []
+    for window_index, window in children(program):
+        window_path = [program_index, window_index]
+        in_terminal = False
+        window_items = []
+        for node, path, _ in walk(window, window_path):
+            role = node.role()
+            in_terminal = in_terminal or role == TERMINAL_ROLE
+            if role in PROGRAM_ITEM_ROLES and node.name() and node.is_showing():
+                window_items.append((node, path))
+        for node, path in window_items:
+            item = item_of(node, path, window, selected=node.is_selected())
+            found.append({**item, "can_press": node.has_action(), "in_terminal": in_terminal})
+    return numbered(found)
 
 
 def tabs(desktop) -> list[dict]:
@@ -252,6 +324,13 @@ class AtspiNode:
 
     def is_active(self) -> bool:
         return self._has_state(self._atspi.StateType.ACTIVE)
+
+    def has_action(self) -> bool:
+        def count_actions() -> int:
+            action = self._accessible.get_action_iface()
+            return 0 if action is None else action.get_n_actions()
+
+        return self._ask(count_actions, 0) > 0
 
     def press(self) -> None:
         self._accessible.do_action(0)

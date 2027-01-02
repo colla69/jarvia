@@ -19,6 +19,7 @@ run into.
 | [Its own development](own-development.md) | Writes your wish or bug about Jarvia as an issue for the workers and says how it is going |
 | [The mouth](mouth.md) | Speaks text aloud with Piper, on your machine |
 | [Notices](notices.md) | Says unasked what a script, a finished job, a wait or a label on GitHub has to tell |
+| [The programs](apps.md) | Reads the programs of the desktop by name and presses buttons and list items in them, on Linux |
 | [Start at login](service.md) | Starts Jarvia each time you log in, and again after a crash |
 | [The screen](screen.md) | Sees the screen and uses the pointer and the keyboard, as a person would, on Linux with KDE Plasma |
 | [Sessions](sessions.md) | Names, messages, opens and stops Claude Code sessions, waits for their reply and keeps a board of them |

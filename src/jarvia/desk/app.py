@@ -9,6 +9,7 @@ from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
+from jarvia.atspi_worker import JARVIA_PROGRAM_NAME
 from jarvia.connection import Connection
 from jarvia.desk.single_instance import ShowRequests, ask_running_jarvia_to_show, instance_name
 from jarvia.desk.tray import DeskTray
@@ -117,7 +118,10 @@ def _application() -> QApplication:
     existing = QApplication.instance()
     if isinstance(existing, QApplication):
         return existing
-    return QApplication([])
+    application = QApplication([])
+    # `jarvia app` leaves out the program with this name, so the helper never presses Jarvia.
+    application.setApplicationName(JARVIA_PROGRAM_NAME)
+    return application
 
 
 def _tray(
