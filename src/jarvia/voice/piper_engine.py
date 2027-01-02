@@ -1,8 +1,10 @@
 """The speech engine on Piper, which runs on this machine."""
 
 import contextlib
+import os
 import shlex
 import sys
+import threading
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -93,11 +95,26 @@ MOOD_VOICES = {
 PLAIN_VOICE_FOR_EVERY_MOOD = {mood: _PLAIN_VOICE for mood in Mood}
 
 
+def threads_for_each_chunk(parallel_chunks: int, cores: int | None = None) -> int | None:
+    """How many processor threads one chunk gets when `parallel_chunks` are made at once.
+
+    `None` for 1 chunk at a time: Piper then keeps its own choice, as before.
+
+        PiperEngine(model_path, threads=threads_for_each_chunk(2))
+    """
+    if parallel_chunks <= 1:
+        return None
+    available_cores = cores if cores is not None else (os.cpu_count() or 1)
+    return max(1, available_cores // parallel_chunks)
+
+
 class PiperEngine:
     """Speaks with one Piper voice, which it loads once and keeps.
 
     `speed` 1.0 is the voice's own speed; 1.15 speaks a little faster. `mood_voices` changes
-    the voice for each mood.
+    the voice for each mood. With `threads`, the voice uses that many processor threads for
+    one text, and several threads may call `synthesize` at the same time. Without it, the
+    voice keeps Piper's own settings, and only one thread may call `synthesize` at a time.
     """
 
     def __init__(
@@ -105,6 +122,7 @@ class PiperEngine:
         model_path: Path,
         speed: float = DEFAULT_SPEED,
         mood_voices: Mapping[Mood, MoodVoice] = MOOD_VOICES,
+        threads: int | None = None,
     ) -> None:
         # Piper needs the voice and its settings, which lie beside it as `<voice>.onnx.json`.
         settings_path = model_path.with_name(f"{model_path.name}.json")
@@ -114,6 +132,9 @@ class PiperEngine:
         from piper_tts import PiperVoice, SynthesisConfig
 
         self._voice = PiperVoice.load(model_path)
+        if threads is not None:
+            _use_threads(self._voice, model_path, threads)
+            _one_phonemize_at_a_time(self._voice)
         self._mood_voices = mood_voices
         voice_settings = self._voice.config
         self._synthesis_configs = {
@@ -134,6 +155,37 @@ class PiperEngine:
 
     def silence_after(self, mood: Mood) -> float:
         return self._mood_voices[mood].silence_after_seconds
+
+
+def _use_threads(voice, model_path: Path, threads: int) -> None:
+    """Load the model once more into the voice, with `threads` processor threads for one run.
+
+    `PiperVoice.load` takes no session options, so the session it made is replaced. An
+    `onnxruntime` session allows runs from several threads at the same time.
+    """
+    import onnxruntime
+
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads = threads
+    voice.session = onnxruntime.InferenceSession(
+        str(model_path), sess_options=options, providers=["CPUExecutionProvider"]
+    )
+
+
+def _one_phonemize_at_a_time(voice) -> None:
+    """Let only one thread at a time turn text into sounds of speech.
+
+    Piper does that with espeak-ng, which keeps its state for the whole program. Only the
+    model runs of several texts overlap.
+    """
+    phonemize_alone = voice.phonemize
+    lock = threading.Lock()
+
+    def phonemize_with_the_lock(*arguments, **keyword_arguments):
+        with lock:
+            return phonemize_alone(*arguments, **keyword_arguments)
+
+    voice.phonemize = phonemize_with_the_lock
 
 
 def _how_to_fetch(model_path: Path) -> str:

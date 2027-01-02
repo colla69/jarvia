@@ -20,6 +20,7 @@ from jarvia.voice.piper_engine import (
     PiperEngine,
     VoiceMissing,
     ensure_voice,
+    threads_for_each_chunk,
 )
 from jarvia.voice.silence_watch import SilenceWatch
 from jarvia.voice.silero_detector import SileroDetector
@@ -155,6 +156,25 @@ def build_mouth(mouth: MouthConfig, announce: Callable[[str], None]) -> SpokenSp
 
     mouth = build_mouth(config.section(MouthConfig), print)
     """
+    engine = build_speech_engine(mouth, announce, mouth.parallel_chunks)
+    return SpokenSpeaker(
+        engine, SoundDeviceSink(mouth.device), parallel_chunks=mouth.parallel_chunks
+    )
+
+
+def build_speech_engine(
+    mouth: MouthConfig, announce: Callable[[str], None], parallel_chunks: int
+) -> PiperEngine:
+    """The voice of the settings, ready to make `parallel_chunks` chunks at the same time.
+
+    The processor cores are divided between the chunks. A problem of `PART_PROBLEMS` stops it.
+
+        engine = build_speech_engine(config.section(MouthConfig), print, parallel_chunks=2)
+    """
     mood_voices = MOOD_VOICES if mouth.moods else PLAIN_VOICE_FOR_EVERY_MOOD
-    engine = PiperEngine(ensure_voice(mouth.voice, announce), mouth.speed, mood_voices)
-    return SpokenSpeaker(engine, SoundDeviceSink(mouth.device))
+    return PiperEngine(
+        ensure_voice(mouth.voice, announce),
+        mouth.speed,
+        mood_voices,
+        threads=threads_for_each_chunk(parallel_chunks),
+    )

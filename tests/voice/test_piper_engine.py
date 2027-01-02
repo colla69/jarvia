@@ -1,6 +1,8 @@
 import hashlib
 import shlex
 import sys
+import threading
+import time
 from types import SimpleNamespace
 
 import numpy
@@ -164,7 +166,13 @@ class FakePiperVoice:
     def load(cls, model_path):
         return cls()
 
+    session = "the session of Piper's own load"
+
+    def phonemize(self, text):
+        return [[text]]
+
     def synthesize(self, text, syn_config):
+        self.phonemize(text)
         self.used_configs.append(syn_config.values)
         yield SimpleNamespace(
             audio_float_array=numpy.zeros(len(text), dtype=numpy.float32), sample_rate=22050
@@ -226,3 +234,74 @@ def test_without_moods_every_mood_sounds_plain(fake_piper):
     for mood in Mood:
         assert synthesis_values(engine, mood) == plain
         assert engine.silence_after(mood) == 0
+
+
+class FakeSessionOptions:
+    intra_op_num_threads = 0
+
+
+class FakeInferenceSession:
+    def __init__(self, path, sess_options, providers):
+        self.path = path
+        self.options = sess_options
+
+
+@pytest.fixture
+def fake_onnxruntime(monkeypatch):
+    module = SimpleNamespace(
+        SessionOptions=FakeSessionOptions, InferenceSession=FakeInferenceSession
+    )
+    monkeypatch.setitem(sys.modules, "onnxruntime", module)
+
+
+def test_without_threads_the_voice_keeps_pipers_own_session(fake_piper, fake_onnxruntime):
+    engine = PiperEngine(fake_piper)
+
+    assert engine._voice.session == "the session of Piper's own load"
+
+
+def test_with_threads_the_voice_runs_on_that_many_threads(fake_piper, fake_onnxruntime):
+    engine = PiperEngine(fake_piper, threads=3)
+
+    assert engine._voice.session.options.intra_op_num_threads == 3
+    assert engine._voice.session.path == str(fake_piper)
+
+
+def test_with_threads_only_one_text_at_a_time_is_phonemized(
+    fake_piper, fake_onnxruntime, monkeypatch
+):
+    inside = threading.Event()
+    leave = threading.Event()
+    another_was_inside = []
+
+    def slow_phonemize(voice, text):
+        another_was_inside.append(inside.is_set())
+        inside.set()
+        leave.wait(timeout=5)
+        inside.clear()
+        return [[text]]
+
+    monkeypatch.setattr(FakePiperVoice, "phonemize", slow_phonemize)
+    engine = PiperEngine(fake_piper, threads=2)
+    threads = [
+        threading.Thread(target=lambda: list(engine.synthesize("A made-up sentence.")))
+        for _ in range(2)
+    ]
+    for thread in threads:
+        thread.start()
+    assert inside.wait(timeout=5)
+    # Time for the second thread to come in, if nothing held it back.
+    time.sleep(0.1)
+    leave.set()
+    for thread in threads:
+        thread.join(timeout=5)
+
+    assert another_was_inside == [False, False]
+
+
+@pytest.mark.parametrize(
+    ("parallel_chunks", "cores", "threads"),
+    [(1, 8, None), (2, 8, 4), (3, 8, 2), (4, 2, 1)],
+)
+def test_the_cores_are_divided_between_the_chunks(parallel_chunks, cores, threads):
+    assert piper_engine.threads_for_each_chunk(parallel_chunks, cores) == threads
