@@ -203,7 +203,8 @@ def test_the_start_comes_with_the_first_sound_and_not_with_the_call_of_say():
     sound = SoundReports()
 
     thread = threading.Thread(
-        target=speaker.say, args=("Slow to make. Then more.", sound.started, sound.ended)
+        target=speaker.say,
+        args=("Slow to make. Then more.", Mood.PLAIN, sound.started, sound.ended),
     )
     thread.start()
     assert engine.held_back.wait(timeout=5)
@@ -223,7 +224,8 @@ def test_the_end_is_reported_after_stop():
     sound = SoundReports()
 
     thread = threading.Thread(
-        target=speaker.say, args=("A long sentence. Never heard.", sound.started, sound.ended)
+        target=speaker.say,
+        args=("A long sentence. Never heard.", Mood.PLAIN, sound.started, sound.ended),
     )
     thread.start()
     assert sink.playing.wait(timeout=5)
