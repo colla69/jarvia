@@ -35,6 +35,7 @@ def test_the_plugin_folder_holds_the_skills():
         "desktop-macos",
         "books",
         "own-development",
+        "screen",
     }
     assert expected_names <= set(map(skill_name, SKILL_FILES))
 

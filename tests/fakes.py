@@ -4,6 +4,7 @@ import queue
 from collections.abc import Iterator
 
 from jarvia.router import Route
+from jarvia.screen_control import ScreenArea
 
 
 class FakeNoticeSource:
@@ -122,3 +123,33 @@ class FakeClock:
 
     def __call__(self) -> float:
         return self.now
+
+
+LEFT_SCREEN = ScreenArea(left=0, top=0, width=1920, height=1080)
+RIGHT_SCREEN = ScreenArea(left=1920, top=0, width=2560, height=1440)
+
+
+class FakeDesktop:
+    """A desktop with two screens that records what it is asked to do."""
+
+    def __init__(self):
+        self.actions = []
+
+    def screens(self):
+        return [LEFT_SCREEN, RIGHT_SCREEN]
+
+    def save_picture(self, screen, picture_file):
+        picture_file.write_text("a picture")
+        self.actions.append(("picture", screen))
+
+    def click(self, point, button, times):
+        self.actions.append(("click", point, button, times))
+
+    def scroll(self, point, notches_down):
+        self.actions.append(("scroll", point, notches_down))
+
+    def press_together(self, key_names):
+        self.actions.append(("keys", key_names))
+
+    def paste(self, text, paste_keys):
+        self.actions.append(("paste", text, paste_keys))
