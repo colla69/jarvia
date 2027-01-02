@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 # Also skip when Qt is installed but cannot load, for example without libEGL on Linux.
@@ -7,6 +9,8 @@ from PySide6.QtCore import Qt  # noqa: E402
 
 from jarvia.desk import chat_view  # noqa: E402
 from jarvia.desk.chat_view import MOST_CHAT_LINES, ChatLine, ChatSide, ChatView  # noqa: E402
+
+WAIT_SECONDS = 2
 
 
 @pytest.fixture(scope="module")
@@ -32,6 +36,14 @@ def other_line(text: str, name: str = "Jarvia", time_text: str = "21:59") -> Cha
 
 def many_lines(count: int) -> list[ChatLine]:
     return [other_line(f"Line {number}", name=f"speaker {number}") for number in range(count)]
+
+
+def wait_until(condition) -> None:
+    deadline = time.monotonic() + WAIT_SECONDS
+    while not condition():
+        assert time.monotonic() < deadline, "the view did not change in time"
+        QtWidgets.QApplication.processEvents()
+        time.sleep(0.01)
 
 
 def shown_and_laid_out(view: ChatView) -> ChatView:
@@ -117,10 +129,9 @@ def test_new_lines_scroll_to_the_bottom(view):
     scroll_bar.triggerAction(QtWidgets.QAbstractSlider.SliderAction.SliderToMinimum)
 
     view.show_lines(many_lines(61))
-    QtWidgets.QApplication.processEvents()
 
-    assert scroll_bar.maximum() > 0
-    assert scroll_bar.value() == scroll_bar.maximum()
+    # The new lines are laid out only over a few turns of the event loop.
+    wait_until(lambda: scroll_bar.maximum() > 0 and scroll_bar.value() == scroll_bar.maximum())
 
 
 def test_only_the_last_200_lines_show(view):
