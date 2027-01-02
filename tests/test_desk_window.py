@@ -1675,7 +1675,7 @@ def test_a_refused_choice_shows_a_note_and_keeps_the_settings(application):
     try:
         choose_entry(window.brain_menus.model_menu, "haiku")
 
-        assert window.shown_note() == "I could not change it."
+        assert window.shown_note == "I could not change it."
         assert window.brain_menus.model_menu.currentText() == "opus"
     finally:
         close_window(window)
