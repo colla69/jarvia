@@ -113,8 +113,14 @@ class SoundDeviceSink:
             self._write_in_blocks(kept.stream, sound, started)
 
     def check_output(self) -> None:
-        with self._stream_lock:
-            self._choose_output_or_close_kept_stream()
+        # Without the lock: `play` holds it for the whole sound, and the next sentence is
+        # checked while the current one plays. Only a missing output waits for the lock.
+        try:
+            choose_output(self._wanted_device, self._sounddevice)
+        except ValueError:
+            with self._stream_lock:
+                self._close_kept_stream()
+            raise
 
     def stop(self) -> None:
         self._stop_request.set()
