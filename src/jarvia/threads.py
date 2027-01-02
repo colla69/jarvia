@@ -60,6 +60,14 @@ class Thread:
     line_count: int
 
 
+@dataclass(frozen=True)
+class TalkLine:
+    """A line of the owner or of Jarvia, with the title of the thread that holds it."""
+
+    title: str
+    line: ThreadLine
+
+
 def session_thread_title(session_name: str) -> str:
     return f"session {session_name}"
 
@@ -99,6 +107,27 @@ def lines_of(folder: Path, title: str, count: int) -> list[ThreadLine]:
     named_lines = _read_named_lines(_thread_path(folder, title))
     own_lines = [line for line_title, line in named_lines if same_name(line_title, title)]
     return own_lines[-count:] if count > 0 else []
+
+
+def newest_talk(folder: Path, count: int) -> list[TalkLine]:
+    """The last `count` lines of the owner and of Jarvia over all threads, the oldest first.
+
+    A notice is not talk, so it is left out.
+
+    Example:
+        newest_talk(folder, 4)  # [TalkLine("printer access", ThreadLine(..., OWNER, ...)), ...]
+    """
+    if count <= 0:
+        return []
+    talk = [
+        TalkLine(title, line)
+        for path in _thread_paths(folder)
+        for title, line in _read_named_lines(path)
+        if line.author in (LineAuthor.OWNER, LineAuthor.JARVIA)
+    ]
+    # The sort is stable, so an answer of the same second stays after the line it answers.
+    talk.sort(key=lambda talk_line: talk_line.line.said_at)
+    return talk[-count:]
 
 
 def remove_old_threads(folder: Path, older_than_days: int = 7, now: datetime | None = None) -> None:

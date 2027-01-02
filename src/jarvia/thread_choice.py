@@ -9,10 +9,19 @@ import re
 from collections.abc import Sequence
 
 from jarvia.sessions import same_name
-from jarvia.threads import GENERAL_THREAD, MAIL_THREAD, UPDATES_THREAD, Thread
+from jarvia.threads import (
+    GENERAL_THREAD,
+    MAIL_THREAD,
+    UPDATES_THREAD,
+    LineAuthor,
+    TalkLine,
+    Thread,
+)
 
 # The model sees this many threads, the ones with the newest lines.
 THREADS_SHOWN = 12
+# The model sees this many of the newest lines of the talk, over all threads.
+TALK_LINES_SHOWN = 4
 NEW_THREAD = "new"
 LONGEST_NEW_TITLE_WORDS = 4
 
@@ -20,6 +29,11 @@ LONGEST_NEW_TITLE_WORDS = 4
 _RESERVED_TITLES = (MAIL_THREAD, UPDATES_THREAD, GENERAL_THREAD)
 _SESSION_TITLE_START = "session "
 _NEW_TITLE_PATTERN = re.compile(r"[a-z0-9]+( [a-z0-9]+)*")
+_TALK_SPEAKERS = {
+    LineAuthor.OWNER: "owner",
+    LineAuthor.JARVIA: "Jarvia",
+    LineAuthor.NOTICE: "notice",
+}
 
 
 def thread_prompt() -> str:
@@ -27,21 +41,29 @@ def thread_prompt() -> str:
     return "\n".join(
         [
             "You file each line that the owner says to a voice assistant called Jarvia in the",
-            "thread of its topic. You get the line and a list of threads, each with its title and",
-            "its newest line. Answer with one line of JSON and nothing else:",
+            "thread of its topic. You get the line, a list of threads, each with its title and its",
+            "newest line, and the talk so far: the newest lines of the owner and of Jarvia, each",
+            "with the title of its thread. Answer with one line of JSON and nothing else:",
             '- {"thread": "mail"} with a title from the list, when the line goes on that topic.',
             '- {"thread": "new", "title": "holiday plan"} when the line starts a new topic. The',
             "  title has one to four words in lower case. It is never "
             + ", ".join(f'"{title}"' for title in _RESERVED_TITLES)
             + f', and it never starts with "{_SESSION_TITLE_START}".',
-            f'- {{"thread": "{GENERAL_THREAD}"}} when the line fits nowhere or is small talk.',
-            f'When you are unsure, pick "{GENERAL_THREAD}".',
+            f'- {{"thread": "{GENERAL_THREAD}"}} only for small talk that follows nothing.',
+            'A line that names no topic of its own, or that points back, such as with "that",',
+            '"it", "my question", "the answer", "do it" or "one more thing", goes to the thread',
+            "of the newest line of the talk.",
+            "When you are unsure, pick the thread of the newest line of the talk.",
         ]
     )
 
 
-def thread_question(line: str, threads: Sequence[Thread]) -> str:
-    """The message to the model for one line, with the newest threads."""
+def thread_question(line: str, threads: Sequence[Thread], talk: Sequence[TalkLine] = ()) -> str:
+    """The message to the model for one line, with the newest threads and the talk so far.
+
+    Example:
+        thread_question("Where is the answer?", threads(folder), newest_talk(folder, 4))
+    """
     shown_threads = list(threads)[:THREADS_SHOWN]
     shown_titles = [thread.title for thread in shown_threads]
     thread_lines = [f"- {thread.title}: {thread.newest_line.text}" for thread in shown_threads]
@@ -51,7 +73,12 @@ def thread_question(line: str, threads: Sequence[Thread]) -> str:
         for title in (MAIL_THREAD, UPDATES_THREAD)
         if not any(same_name(title, shown_title) for shown_title in shown_titles)
     ]
-    return "\n".join(["Threads:", *thread_lines, f"Line: {line}"])
+    talk_lines = [
+        f"- [{talk_line.title}] {_TALK_SPEAKERS[talk_line.line.author]}: {talk_line.line.text}"
+        for talk_line in list(talk)[-TALK_LINES_SHOWN:]
+    ]
+    talk_part = ["Talk so far:", *talk_lines] if talk_lines else []
+    return "\n".join(["Threads:", *thread_lines, *talk_part, f"Line: {line}"])
 
 
 def choosable_titles(threads: Sequence[Thread]) -> list[str]:

@@ -21,8 +21,12 @@ folder ignores them. A title is the same title in any case, so `Mail` and `mail`
   connected to a session, that is `session NAME`. Otherwise the fast model of `[router]` picks a
   thread from the 12 with the newest lines, `mail` or `updates`, or starts a new topic with a
   title of one to four words. See [connection](connection.md).
-- When the model is off, too slow, unsure or gives an answer of no use, the line goes into
-  `general`.
+- The model also sees the last 4 lines of the talk, yours and Jarvia's, each with its thread. A
+  line that names no topic of its own or points back, such as "and the answer?", "do that" or
+  "one more thing", stays in the topic of the moment: the thread of the newest line of the talk.
+  When the model is unsure, it picks that thread too. `general` is for small talk that follows
+  nothing.
+- When the model is off, too slow or gives an answer of no use, the line goes into `general`.
 - A notice finds its session also by the start of the session's name. When the name ends in a
   part with a digit after a space, a dash or an underscore, the rest is its stem: `alpha-94` has
   the stem `alpha`, while `alpha` and `my-project` have none. A notice `alpha is done.` goes to
@@ -77,7 +81,21 @@ After a restart of `jarvia run`, the helper continues its last Claude Code sessi
 still knows what was said before, in all threads. `jarvia chat` starts a new session each time.
 See [the desk](desk.md).
 
-For a thread without lines, it gets your line alone. It can read more with `jarvia thread show`,
+The helper always sees the last exchange of the talk. When your newest line before this one and
+Jarvia's answer are in another thread, and are younger than 10 minutes, they come first, so a
+wrong thread does not hide what was just said:
+
+```
+[last exchange, thread: printer access]
+10:16 you: Can you reach the printer?
+10:16 Jarvia: Yes, it is online.
+[thread: mail]
+10:01 notice: Two new mails from Ada.
+[now]
+Where is the answer to my question?
+```
+
+For a thread without lines and no such exchange, it gets your line alone. It can read more with `jarvia thread show`,
 and it never reads a thread aloud unless you ask. When the status question is "what is going
 on?", it also reads `jarvia thread list` and answers by context.
 
@@ -133,6 +151,10 @@ jarvia thread delete "session alpha"
     `jarvia thread add general notice "alpha-94 finished the tests."`. Wait two minutes.
     `jarvia thread show "session alpha-94"` prints the second line too, and
     `jarvia thread show general` no longer holds it.
+12. After step 1, so that `mail` exists, say in `jarvia chat` "can you reach the printer?", then
+    "no thanks, one thing though", then "where is the answer to my question?". All three lines
+    land in the same new topic thread, such as `printer access`, and the last answer is about the
+    printer, not about a mail.
 
 ## What it cannot do
 
@@ -147,6 +169,9 @@ jarvia thread delete "session alpha"
 - A line that you say about a session while not connected goes to `session NAME` only if the
   model picks it from the 12 newest threads; it cannot start a session thread by itself.
 - The helper gets the last 8 lines, no summary of a long thread.
+- The model sees only the last 4 lines of the talk. A line that points back further than that
+  can still land in the wrong thread. The helper then sees only the last exchange, and only
+  when it is younger than 10 minutes.
 - It files a notice in a session at once only if the notice names that session, or the stem of
   only that session, as whole words, and the session is on the board.
 - It does not choose a topic thread for a notice by itself.

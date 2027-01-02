@@ -92,6 +92,7 @@ class FakeRouter:
         self.questions: list[tuple[str, str, list[str]]] = []
         self.thread_titles: list[str] = []
         self.thread_questions: list[tuple[str, list[str]]] = []
+        self.thread_talks: list[list] = []
         self.is_started = False
         self.is_closed = False
 
@@ -107,9 +108,10 @@ class FakeRouter:
             return Route("session")
         return self.routes.pop(0)
 
-    def choose_thread(self, line, threads):
+    def choose_thread(self, line, threads, talk=()):
         """The prepared thread titles one by one, then `general`."""
         self.thread_questions.append((line, [thread.title for thread in threads]))
+        self.thread_talks.append(list(talk))
         if not self.thread_titles:
             return "general"
         return self.thread_titles.pop(0)

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from jarvia.sessions import same_name
-from jarvia.threads import Thread
+from jarvia.threads import TalkLine, Thread
 
 SESSION = "session"
 BACK = "back"
@@ -60,8 +60,10 @@ class Router(Protocol):
         """The route of `line`, said while connected to `connected_to`."""
         ...
 
-    def choose_thread(self, line: str, threads: Sequence[Thread]) -> str:
-        """The title of the thread that `line` belongs to, or `general` when unsure."""
+    def choose_thread(
+        self, line: str, threads: Sequence[Thread], talk: Sequence[TalkLine] = ()
+    ) -> str:
+        """The title of the thread that `line` belongs to, after the newest lines in `talk`."""
         ...
 
 
