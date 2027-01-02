@@ -44,6 +44,7 @@ from jarvia.one_at_a_time_brain import OneAtATimeBrain
 from jarvia.phrases import ACKNOWLEDGEMENTS, varied
 from jarvia.ports import Brain, Listener, NoticeSource, Speaker
 from jarvia.reflexes import Reflex
+from jarvia.refusal_log import STATE_FOLDER_NAME
 from jarvia.session_board import BOARD_FOLDER_NAME, Card, cards, clear_board
 from jarvia.session_list_refresh import SessionListRefresh
 from jarvia.settings._example import example_config
@@ -489,7 +490,8 @@ def _announcing_notices(
     remove_old_threads(folder / THREADS_FOLDER_NAME)
     waiting = config.section(WaitingConfig)
     wait_watch = WaitWatch(waits_folder, waiting.update_every_seconds, waiting.ask_after_seconds)
-    with _watching_github(config.section(WatchConfig)) as github_sources:
+    watch_config = config.section(WatchConfig)
+    with _watching_github(watch_config, folder / STATE_FOLDER_NAME) as github_sources:
         inbox = NoticeInbox(folder / INBOX_FOLDER_NAME)
         unfiled_inbox = NoticeInbox(folder / UNFILED_INBOX_FOLDER_NAME)
         sources = [inbox, unfiled_inbox, wait_watch, *github_sources]
@@ -608,12 +610,12 @@ def delete_helper_thread(title: str) -> None:
 
 
 @contextlib.contextmanager
-def _watching_github(config: WatchConfig) -> Iterator[list[NoticeSource]]:
+def _watching_github(config: WatchConfig, state_folder: Path) -> Iterator[list[NoticeSource]]:
     """Watch during the `with` block. Without a repository there is nothing to watch."""
     if not config.repositories:
         yield []
         return
-    watch = GitHubWatch(config.repositories, config.labels, config.every_seconds)
+    watch = GitHubWatch(config.repositories, config.labels, config.every_seconds, state_folder)
     watch.start()
     try:
         yield [watch]
