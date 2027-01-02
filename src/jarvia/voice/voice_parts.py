@@ -68,8 +68,8 @@ def build_voice_parts(
     gets the loudness of the microphone from 0.0 to 1.0, a few times a second.
     `on_microphone_line` gets a line when the microphone sends only silence, and one when
     its sound is back. `on_speech_lasted` is called when the owner has spoken for
-    `LASTING_SPEECH_SECONDS` without a break. The microphone opens only at the first `next_utterance`. While it cannot be opened, the
-    listener tries again every few seconds.
+    `LASTING_SPEECH_SECONDS` without a break. The microphone opens only at the first
+    `next_utterance`. While it cannot be opened, the listener tries again every few seconds.
 
         parts = build_voice_parts(config, print)
         if parts.mouth is not None:

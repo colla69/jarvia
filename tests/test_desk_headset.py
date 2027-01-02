@@ -306,9 +306,7 @@ def test_a_line_about_the_microphone_waits_until_the_answer_is_spoken(window, ea
     assert mouth.spoken == ["It is done.", line]
 
 
-@pytest.mark.parametrize(
-    "config", [DEFAULT_CONFIG, STOP_WORD_CONFIG], ids=["speech", "stop word"]
-)
+@pytest.mark.parametrize("config", [DEFAULT_CONFIG, STOP_WORD_CONFIG], ids=["speech", "stop word"])
 def test_a_short_sound_while_jarvia_speaks_is_dropped(window, ears, config):
     mouth = FakeMouth(blocks=True)
     headset = started_headset(window, ears, mouth, config=config)
