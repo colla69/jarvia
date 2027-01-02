@@ -14,6 +14,15 @@ def test_set_changes_the_file_and_prints_the_line_to_say(config_path, capsys):
     assert current_settings(config_path)["character.address"] == "boss"
 
 
+def test_the_model_takes_effect_without_a_restart(config_path, capsys):
+    assert main(["settings", "set", "brain.model", "sonnet"]) == 0
+
+    assert capsys.readouterr().out == (
+        "brain.model is now sonnet. It takes effect before the next question.\n"
+    )
+    assert current_settings(config_path)["brain.model"] == "sonnet"
+
+
 def test_set_prints_a_list_as_it_stands_in_the_file(config_path, capsys):
     assert main(["settings", "set", "watch.repositories", '["ada/website","ada/engine"]']) == 0
 

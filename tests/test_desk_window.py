@@ -12,6 +12,7 @@ from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QKeySequence  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
+from jarvia.claude_brain import BrainChoice  # noqa: E402
 from jarvia.connection import Connection  # noqa: E402
 from jarvia.desk.chat_view import LINE_SEPARATOR, ChatLine, ChatSide, ChatView  # noqa: E402
 from jarvia.desk.orb import ORB_SIZE_PIXELS, OrbWidget  # noqa: E402
@@ -1580,3 +1581,143 @@ def test_the_whole_talk_is_hidden_while_connected(session_text_window):
     QTest.mouseClick(window.back_button, Qt.MouseButton.LeftButton)
 
     assert window.shows_whole_talk
+
+
+class FakeBrainSettings:
+    """The settings file of the model and the effort, kept in memory."""
+
+    def __init__(self, choice, refusal=""):
+        self.choice = choice
+        self.refusal = refusal
+
+    def current_choice(self):
+        return self.choice
+
+    def choose_model(self, model):
+        if self.refusal:
+            return self.refusal
+        self.choice = BrainChoice(model, self.choice.effort)
+        return ""
+
+    def choose_effort(self, effort):
+        if self.refusal:
+            return self.refusal
+        self.choice = BrainChoice(self.choice.model, effort)
+        return ""
+
+
+def window_with_brain_settings(settings, connection=None):
+    created = ConversationWindow(
+        "Friday",
+        session_cards=lambda: [Card("alpha", CardState.IDLE, "", time.time())],
+        connection=connection or Connection(),
+        brain_settings=settings,
+    )
+    created.show()
+    return created
+
+
+def close_window(window):
+    window.hide()
+    window.end_conversation()
+    window.deleteLater()
+
+
+def menu_entries(menu):
+    return [menu.itemText(index) for index in range(menu.count())]
+
+
+def choose_entry(menu, text):
+    index = menu.findText(text)
+    menu.setCurrentIndex(index)
+    menu.activated.emit(index)
+
+
+def test_the_menus_show_the_settings(application):
+    window = window_with_brain_settings(FakeBrainSettings(BrainChoice("sonnet", "high")))
+    try:
+        menus = window.brain_menus
+        assert menus.isVisibleTo(window)
+        assert menu_entries(menus.model_menu) == ["Default", "opus", "sonnet", "haiku", "fable"]
+        assert menus.model_menu.currentText() == "sonnet"
+        assert menu_entries(menus.effort_menu)[0] == "Default"
+        assert menus.effort_menu.currentText() == "high"
+    finally:
+        close_window(window)
+
+
+def test_the_model_menu_lists_a_full_model_name_from_the_settings(application):
+    window = window_with_brain_settings(FakeBrainSettings(BrainChoice("claude-made-up-4-5", "")))
+    try:
+        assert menu_entries(window.brain_menus.model_menu)[-1] == "claude-made-up-4-5"
+        assert window.brain_menus.model_menu.currentText() == "claude-made-up-4-5"
+        assert window.brain_menus.effort_menu.currentText() == "Default"
+    finally:
+        close_window(window)
+
+
+def test_a_choice_in_the_menus_writes_the_setting(application):
+    settings = FakeBrainSettings(BrainChoice())
+    window = window_with_brain_settings(settings)
+    try:
+        choose_entry(window.brain_menus.model_menu, "haiku")
+        choose_entry(window.brain_menus.effort_menu, "low")
+
+        assert settings.choice == BrainChoice("haiku", "low")
+        assert window.brain_menus.model_menu.currentText() == "haiku"
+    finally:
+        close_window(window)
+
+
+def test_a_refused_choice_shows_a_note_and_keeps_the_settings(application):
+    settings = FakeBrainSettings(BrainChoice("opus", ""), refusal="I could not change it.")
+    window = window_with_brain_settings(settings)
+    try:
+        choose_entry(window.brain_menus.model_menu, "haiku")
+
+        assert window.shown_note == "I could not change it."
+        assert window.brain_menus.model_menu.currentText() == "opus"
+    finally:
+        close_window(window)
+
+
+def test_the_menus_follow_a_change_of_the_settings_file(application):
+    settings = FakeBrainSettings(BrainChoice())
+    window = window_with_brain_settings(settings)
+    try:
+        settings.choice = BrainChoice("opus", "max")
+        window.brain_menus.refresh()
+
+        assert window.brain_menus.model_menu.currentText() == "opus"
+        assert window.brain_menus.effort_menu.currentText() == "max"
+    finally:
+        close_window(window)
+
+
+def test_the_menus_are_hidden_while_connected(application):
+    connection = Connection()
+    window = window_with_brain_settings(FakeBrainSettings(BrainChoice()), connection)
+    try:
+        click_card(window, "alpha")
+        QtWidgets.QApplication.processEvents()
+        assert not window.brain_menus.isVisibleTo(window)
+
+        QTest.mouseClick(window.back_button, Qt.MouseButton.LeftButton)
+        QtWidgets.QApplication.processEvents()
+        assert window.brain_menus.isVisibleTo(window)
+    finally:
+        close_window(window)
+
+
+def test_the_model_tooltip_names_the_answering_model(application):
+    window = window_with_brain_settings(FakeBrainSettings(BrainChoice()))
+    try:
+        threading.Thread(target=window.report_answering_model, args=("made-up-model",)).start()
+
+        wait_until(lambda: "made-up-model" in window.brain_menus.model_menu.toolTip())
+    finally:
+        close_window(window)
+
+
+def test_without_brain_settings_the_window_has_no_menus(window):
+    assert window.brain_menus is None

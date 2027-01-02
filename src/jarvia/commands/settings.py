@@ -3,6 +3,7 @@
 import argparse
 import sys
 
+from jarvia.brain_settings import EFFORT_KEY, MODEL_KEY
 from jarvia.commands import EXIT_OK
 from jarvia.commands._dependencies import Dependencies
 from jarvia.config import ConfigError, default_config_path
@@ -10,6 +11,8 @@ from jarvia.helper import HelperError
 from jarvia.settings_file import change_setting, current_setting, current_settings, toml_text
 
 EXIT_SETTINGS_ERROR = 1
+# The running brain follows these two in the settings file, so they need no restart.
+KEYS_FOLLOWED_WHILE_RUNNING = frozenset({MODEL_KEY, EFFORT_KEY})
 
 
 def register(subcommands: argparse._SubParsersAction) -> None:
@@ -41,12 +44,18 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         else:
             change_setting(path, arguments.key, arguments.value)
             new_value = _spoken(current_setting(path, arguments.key))
-            lines = [f"{arguments.key} is now {new_value}. It takes effect when I restart."]
+            lines = [f"{arguments.key} is now {new_value}. {_when_it_takes_effect(arguments.key)}"]
     except (ConfigError, HelperError) as error:
         print(error, file=sys.stderr)
         return EXIT_SETTINGS_ERROR
     print("\n".join(lines))
     return EXIT_OK
+
+
+def _when_it_takes_effect(key: str) -> str:
+    if key in KEYS_FOLLOWED_WHILE_RUNNING:
+        return "It takes effect before the next question."
+    return "It takes effect when I restart."
 
 
 def _spoken(value: object) -> str:

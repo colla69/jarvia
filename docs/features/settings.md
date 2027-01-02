@@ -39,7 +39,9 @@ its own section does:
 ```toml
 [brain]
 command = "claude"                    # the command that starts Claude Code
-extra_args = []                       # more arguments for it, such as ["--model", "sonnet"]
+extra_args = []                       # more arguments for it, such as ["--add-dir", "~/notes"]
+model = ""                            # "opus", "sonnet", "haiku", "fable" or a full name; empty: default
+effort = ""                           # "low", "medium", "high", "xhigh" or "max"; empty: default
 
 [attention]
 names = ["jarvia", "jarvis", "java"]  # the names it listens to, with those that get misheard
@@ -116,7 +118,10 @@ The pages for the sections: [character](character.md) for `[attention]` and `[ch
 [the voice](voice.md) and [notices](notices.md) for `[watch]`.
 
 While `jarvia run` runs with the voice on, it picks up changes to `[ears]`, `[hearing]` and `[mouth]` within a few
-seconds, without a restart. Every other change needs a restart.
+seconds, without a restart. `jarvia run` and `jarvia chat` pick up `brain.model` and
+`brain.effort` before the next question, in the same session. The first answer after a change of
+the model can take longer and cost more. If the new model does not start, the helper stays with
+the last one that worked and says so in one sentence. Every other change needs a restart.
 
 The section `[sessions]` says how the left column of the window finds your sessions. A value
 outside its ranges stops the start with a message. [The board](sessions.md#the-board) says what
@@ -149,12 +154,19 @@ says more, with the commands `jarvia settings list`, `get` and `set`.
 7. Change a word in the rules of `~/jarvia-helper/CLAUDE.md`, above `## This machine`, and start
    Jarvia. The word is gone, the notes under `## This machine` are still there, and
    `git -C ~/jarvia-helper log -1` shows `Refresh the rules from the template`.
+8. Start `jarvia chat`, and run `jarvia settings set brain.effort low` in another terminal. It
+   prints `It takes effect before the next question.` Ask something: no restart, and the same
+   session.
+9. Run `jarvia settings set brain.model 'made up'` and `jarvia settings set brain.effort huge`.
+   Both print the reason, exit with 1 and leave the file as it was.
 
 ## What it cannot do
 
 - Most changes need a restart. Only `[ears]`, `[hearing]` and `[mouth]` change while
-  `jarvia run` runs with the voice on.
-- By voice, it cannot change `brain.command`, `brain.extra_args` or anything in `[update]`.
+  `jarvia run` runs with the voice on, and `brain.model` and `brain.effort` while `run` or `chat`
+  runs.
+- By voice, it cannot change `brain.command`, `brain.extra_args` or anything in `[update]`. The
+  model and the effort are in `brain.model` and `brain.effort`, which the voice can change.
 - A change by voice goes to the helper folder, never to a file that you named with `--config`.
 - It does not move an old settings file for you.
 - The guard does not protect `config.toml`. The helper could edit it by hand. It cannot change

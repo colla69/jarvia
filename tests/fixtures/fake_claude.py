@@ -11,6 +11,11 @@ Environment variables steer it:
 - FAKE_CLAUDE_IGNORES_CLOSED_STDIN: when set, the fake keeps running after its stdin closes.
 - FAKE_CLAUDE_EXITS_AT_START: "when_resumed" makes a start with `--resume` fail as if the
   session were gone. "always" makes every start fail.
+- FAKE_CLAUDE_UNKNOWN_MODEL: a model name. A start with `--model` and this name fails.
+- FAKE_CLAUDE_REFUSED_MODEL: a model name. A start with `--model` and this name runs, but
+  answers each question with an error result.
+
+The `init` message names the model after `--model`, or DEFAULT_MODEL.
 
 Each result names the session: the one after `--resume`, or NEW_SESSION_ID.
 """
@@ -23,6 +28,8 @@ from pathlib import Path
 
 GATE_TIMEOUT_SECONDS = 5
 NEW_SESSION_ID = "00000000-0000-4000-8000-000000000001"
+# The model that the fake names in its `init` message without `--model`.
+DEFAULT_MODEL = "made-up-default-model"
 # The session that this run of the fake names in its results.
 session_id = NEW_SESSION_ID
 
@@ -34,13 +41,26 @@ def main() -> None:
     if exits_at_start == "always" or (exits_at_start == "when_resumed" and resumed_session_id):
         print(f"No conversation found with session ID: {resumed_session_id}", file=sys.stderr)
         raise SystemExit(1)
+    model = argument_after("--model")
+    if model is not None and model == os.environ.get("FAKE_CLAUDE_UNKNOWN_MODEL"):
+        print(f"There's an issue with the selected model ({model}).", file=sys.stderr)
+        raise SystemExit(1)
     global session_id
     session_id = resumed_session_id or NEW_SESSION_ID
-    write({"type": "system", "subtype": "init", "session_id": session_id})
+    write(
+        {
+            "type": "system",
+            "subtype": "init",
+            "session_id": session_id,
+            "model": model or DEFAULT_MODEL,
+        }
+    )
     for line in sys.stdin:
         user_message = json.loads(line)
         report({"user_message": user_message})
         run_turn = SCENARIOS[os.environ.get("FAKE_CLAUDE_SCENARIO", "answer")]
+        if model is not None and model == os.environ.get("FAKE_CLAUDE_REFUSED_MODEL"):
+            run_turn = refuse_the_model
         run_turn(user_message)
     if "FAKE_CLAUDE_IGNORES_CLOSED_STDIN" in os.environ:
         time.sleep(60)
@@ -139,6 +159,16 @@ def exit_after_the_answer(user_message: dict) -> None:
 def fail_with_a_result_text(user_message: dict) -> None:
     write_result(
         {**echo_of(user_message), "is_error": True, "result": "Made-up sign-in problem"},
+    )
+
+
+def refuse_the_model(user_message: dict) -> None:
+    write_result(
+        {
+            **echo_of(user_message),
+            "is_error": True,
+            "result": "There's an issue with the selected model.",
+        },
     )
 
 

@@ -37,7 +37,9 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
     listener, speaker = _listener_and_speaker(config.section(CharacterConfig).name)
     # Ctrl+C is a normal way to end the chat, so it is not an error.
     with contextlib.suppress(KeyboardInterrupt):
-        converse(config, dependencies.create_brain, listener, speaker)
+        converse(
+            config, dependencies.create_brain, listener, speaker, config_path=start.config_path
+        )
     return EXIT_OK
 
 

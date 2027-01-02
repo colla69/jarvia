@@ -21,6 +21,12 @@ name = "Computer"
 # The end.
 """
 
+MODEL_PROBLEM = (
+    "brain.model may hold only letters, digits, '.', '-', '_', '[' and ']', "
+    "and must not start with '-'"
+)
+EFFORT_PROBLEM = "brain.effort must be empty or one of low, medium, high, xhigh, max"
+
 EVERY_KEY = [
     f"{section}.{name}"
     for section, table in tomllib.loads(example_config()).items()
@@ -156,6 +162,9 @@ def test_a_missing_section_or_file_is_added(path, content):
         ("character.address", '#1 "boss"', '#1 "boss"'),
         ("character.address", 'x"\n[brain]\ncommand = "y', 'x"\n[brain]\ncommand = "y'),
         ("character.address", '"x"\ncommand = "y"', '"x"\ncommand = "y"'),
+        ("brain.model", "sonnet", "sonnet"),
+        ("brain.model", "claude-made-up-4-5[1m]", "claude-made-up-4-5[1m]"),
+        ("brain.effort", "low", "low"),
     ],
 )
 def test_a_value_is_toml_if_it_parses_and_text_otherwise(path, key, value_text, value):
@@ -177,6 +186,10 @@ def test_a_value_is_toml_if_it_parses_and_text_otherwise(path, key, value_text, 
         ("brain.command", "sh", BY_HAND_ONLY),
         ("brain.extra_args", '["--settings", "{}"]', BY_HAND_ONLY),
         ("update.channel", "dev", BY_HAND_ONLY),
+        ("brain.model", "--settings", MODEL_PROBLEM),
+        ("brain.model", "-x", MODEL_PROBLEM),
+        ("brain.model", "made up", MODEL_PROBLEM),
+        ("brain.effort", "huge", EFFORT_PROBLEM),
         ("update.made-up", "1", BY_HAND_ONLY),
     ],
 )

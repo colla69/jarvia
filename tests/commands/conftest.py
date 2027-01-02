@@ -107,6 +107,7 @@ class FakeDeskWindow(FakeListener, FakeSpeaker):
         FakeSpeaker.__init__(self)
         self.brain_failures = 0
         self.notes = []
+        self.answering_models = []
         self.is_visible = False
 
     def isVisible(self):
@@ -117,6 +118,9 @@ class FakeDeskWindow(FakeListener, FakeSpeaker):
 
     def report_note(self, text):
         self.notes.append(text)
+
+    def report_answering_model(self, model_name):
+        self.answering_models.append(model_name)
 
 
 class FakeDesk:
@@ -155,8 +159,10 @@ class FakeDesk:
         connection,
         screenshots_folder,
         session_text,
+        brain_settings,
     ):
         self.names_and_folders.append((name, helper_folder))
+        self.brain_settings = brain_settings
         self.screenshots_folder = screenshots_folder
         self.session_text = session_text
         self.connection = connection
