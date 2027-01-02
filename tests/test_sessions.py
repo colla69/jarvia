@@ -217,7 +217,8 @@ def test_open_without_a_choice_removes_an_old_settings_file(
 
     open_session("makeMyTaxes", helper_folder, fake_claude, BrainChoice())
 
-    assert _wait_for_report(staying_alive)["arguments"] == ["remote-control", "--name", "makeMyTaxes"]
+    start = _wait_for_report(staying_alive)
+    assert start["arguments"] == ["remote-control", "--name", "makeMyTaxes"]
     assert not settings_file.exists()
 
 

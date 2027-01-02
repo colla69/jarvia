@@ -34,7 +34,8 @@ def test_session_open_prints_the_line_to_say(session_config, capsys):
 def test_session_open_with_a_model_says_it(session_config, capsys):
     assert main(["session", "open", "makeMyTaxes", "--model", "sonnet", "--effort", "low"]) == 0
 
-    assert capsys.readouterr().out == "Opened a session in makeMyTaxes, on sonnet with low effort.\n"
+    said = capsys.readouterr().out
+    assert said == "Opened a session in makeMyTaxes, on sonnet with low effort.\n"
     assert (session_config / "sessions" / "makeMyTaxes.settings.json").exists()
 
 

@@ -1697,7 +1697,8 @@ def test_the_menus_follow_a_change_of_the_settings_file(application):
 
 def test_while_connected_the_menus_show_question_marks_greyed_out(application):
     connection = Connection()
-    window = window_with_brain_settings(FakeBrainSettings(BrainChoice("sonnet", "high")), connection)
+    settings = FakeBrainSettings(BrainChoice("sonnet", "high"))
+    window = window_with_brain_settings(settings, connection)
     try:
         click_card(window, "alpha")
         QtWidgets.QApplication.processEvents()
