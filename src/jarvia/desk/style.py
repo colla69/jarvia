@@ -115,28 +115,11 @@ QLabel#threadLine {{
     color: {LAST_ANSWER};
     font-size: 11px;
 }}
-QLabel#chatOwnerBubble {{
-    background-color: {CHAT_OWNER_BUBBLE};
-    color: {TEXT};
-    border-radius: 8px;
-    padding: 6px;
-}}
-QLabel#chatOtherBubble {{
-    background-color: {CHAT_OTHER_BUBBLE};
-    color: {TEXT};
-    border: 1px solid {BORDER};
-    border-radius: 8px;
-    padding: 6px;
-}}
 QPushButton#deleteThread {{
     border: none;
     background-color: transparent;
 }}
 QPushButton#deleteThread:hover {{
     background-color: {FIELD_BACKGROUND};
-}}
-QLabel#chatLineHead, QLabel#chatNote {{
-    color: {LAST_ANSWER};
-    font-size: 11px;
 }}
 """

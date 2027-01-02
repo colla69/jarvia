@@ -2,6 +2,7 @@
 
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QMouseEvent
@@ -53,6 +54,7 @@ class SessionCards(QWidget):
         self._card_widgets: dict[str, _SessionCard] = {}
         self._connected_name: str | None = None
         self._name_to_delete: str | None = None
+        self._shown_look: _CardsLook | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(plain_label("columnTitle", COLUMN_TITLE))
@@ -101,12 +103,22 @@ class SessionCards(QWidget):
         self._note_label.setVisible(bool(text))
 
     def show_cards(self, cards: list[Card]) -> None:
-        remove_all_widgets(self._card_list)
-        self._card_widgets = {}
         names = [card.session_name for card in cards]
         if self._name_to_delete not in names:
             self._name_to_delete = None
         now = time.time()
+        looks = _CardsLook(
+            cards=tuple(cards),
+            small_lines=tuple(small_line(card, now) for card in cards),
+            connected_name=self._connected_name,
+            name_to_delete=self._name_to_delete,
+        )
+        if looks == self._shown_look:
+            # Built anew only when something on the cards changed.
+            return
+        self._shown_look = looks
+        remove_all_widgets(self._card_list)
+        self._card_widgets = {}
         for card in cards:
             card_widget = _SessionCard(
                 card,
@@ -136,6 +148,16 @@ class SessionCards(QWidget):
         self.show_cards(self._cards)
         if answer == YES_ANSWER:
             self.session_deleted.emit(session_name)
+
+
+@dataclass(frozen=True)
+class _CardsLook:
+    """All that the cards show, to tell whether a refresh changes them."""
+
+    cards: tuple[Card, ...]
+    small_lines: tuple[str, ...]
+    connected_name: str | None
+    name_to_delete: str | None
 
 
 class _SessionCard(QFrame):
