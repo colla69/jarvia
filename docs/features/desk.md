@@ -316,7 +316,7 @@ tray icon and no window.
 - A mute does not survive a restart.
 - The microphone button (`Mute mic`) does not close the microphone. Jarvia still reads it and
   drops what it hears.
-- While the microphone is muted, "stop" does not cut the speech off. Use the speaker button
+- While the microphone is muted, neither your speech nor "stop" cuts the speech off. Use the speaker button
   (`Mute voice`).
 - The tray icon does not show a mute, and there is no spoken command and no key for it.
 - `I am back.` does not say why Jarvia restarted. Jarvia says nothing when it stops.

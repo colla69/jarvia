@@ -31,6 +31,8 @@ class VoicePartFailed(Exception):
 
 # The problems that stop one part from starting. Any other problem is a bug, and it shows.
 PART_PROBLEMS = (ModelFileError, VoiceMissing, PortAudioMissing, TranscriberError)
+# Speech of this length without a break is the owner, not a cough or a click.
+LASTING_SPEECH_SECONDS = 0.5
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,7 @@ def build_voice_parts(
     on_heard_so_far: Callable[[str], None] = lambda text: None,
     on_sound_level: Callable[[float], None] = lambda level: None,
     on_microphone_line: Callable[[str], None] = lambda line: None,
+    on_speech_lasted: Callable[[], None] = lambda: None,
 ) -> VoiceParts:
     """Fetch and load each model now, so that a problem shows at the start.
 
@@ -64,9 +67,9 @@ def build_voice_parts(
     utterance while the owner still speaks, each time it was renewed. `on_sound_level`
     gets the loudness of the microphone from 0.0 to 1.0, a few times a second.
     `on_microphone_line` gets a line when the microphone sends only silence, and one when
-    its sound is back. The
-    microphone opens only at the first `next_utterance`. While it cannot be opened, the
-    listener tries again every few seconds.
+    its sound is back. `on_speech_lasted` is called when the owner has spoken for
+    `LASTING_SPEECH_SECONDS` without a break. The microphone opens only at the first
+    `next_utterance`. While it cannot be opened, the listener tries again every few seconds.
 
         parts = build_voice_parts(config, print)
         if parts.mouth is not None:
@@ -89,6 +92,7 @@ def build_voice_parts(
             on_heard_so_far,
             on_sound_level,
             on_microphone_line,
+            on_speech_lasted,
         )
     except PART_PROBLEMS as error:
         listener_problem = str(error)
@@ -112,6 +116,7 @@ def _listener(
     on_heard_so_far: Callable[[str], None],
     on_sound_level: Callable[[float], None],
     on_microphone_line: Callable[[str], None],
+    on_speech_lasted: Callable[[], None],
 ) -> MicrophoneListener:
     ears = config.section(EarsConfig)
     transcriber = WhisperTranscriber(config.section(HearingConfig), models_folder(), announce)
@@ -126,6 +131,8 @@ def _listener(
         on_utterance_grew=live_hearing.utterance_grew,
         on_utterance_started=on_utterance_started,
         on_utterance_ended=on_utterance_ended,
+        lasting_speech_seconds=LASTING_SPEECH_SECONDS,
+        on_speech_lasted=on_speech_lasted,
     )
     return MicrophoneListener(recorder.utterances(), live_hearing, microphone.close)
 

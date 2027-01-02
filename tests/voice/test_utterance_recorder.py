@@ -211,3 +211,57 @@ def test_without_renewing_the_sound_so_far_is_never_handed_over():
 
     assert len(list(recorder.utterances())) == 1
     assert heard == []
+
+
+LASTING_SPEECH_FRAMES = 16  # 0.5 seconds
+
+
+class CountingFrames(ListOfFrames):
+    def __init__(self, count):
+        super().__init__(count)
+        self.read = 0
+
+    def frames(self):
+        for frame in super().frames():
+            self.read += 1
+            yield frame
+
+
+def _events_with_lasting_speech(probabilities):
+    """The frame at which speech lasted 0.5 seconds, and the ends, in their order."""
+    events = []
+    source = CountingFrames(len(probabilities))
+    recorder = UtteranceRecorder(
+        source,
+        FakeDetector(probabilities),
+        0.8,
+        lasting_speech_seconds=0.5,
+        on_speech_lasted=lambda: events.append(("lasted", source.read)),
+        on_utterance_ended=lambda: events.append(("ended", source.read)),
+    )
+    list(recorder.utterances())
+    return events
+
+
+def test_tells_once_when_speech_has_lasted_without_a_break():
+    probabilities = [SILENCE] * 5 + [SPEECH] * 40 + [SILENCE] * 30
+
+    assert _events_with_lasting_speech(probabilities) == [
+        ("lasted", 5 + LASTING_SPEECH_FRAMES),
+        ("ended", 45 + PAUSE_FRAMES),
+    ]
+
+
+def test_short_sounds_with_breaks_do_not_count_as_lasting_speech():
+    short_sound = [SPEECH] * (LASTING_SPEECH_FRAMES - 1) + [SILENCE] * 3
+    probabilities = short_sound * 3 + [SILENCE] * 30
+
+    assert [name for name, _ in _events_with_lasting_speech(probabilities)] == ["ended"]
+
+
+def test_each_utterance_can_tell_that_its_speech_lasted():
+    one_utterance = [SPEECH] * 20 + [SILENCE] * 30
+
+    names = [name for name, _ in _events_with_lasting_speech(one_utterance * 2)]
+
+    assert names == ["lasted", "ended", "lasted", "ended"]

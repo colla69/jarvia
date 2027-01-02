@@ -22,7 +22,12 @@ this machine: no text and no sound leaves it.
   gets a line `synthesis_slow`, with the seconds and the number of characters, never the text.
   When the sound output takes more than one second to play the start of a sound, the log gets a
   line `output_slow`, with the seconds.
-- Jarvia can be cut off in the middle. The sound then stops at once.
+- Jarvia can be cut off in the middle. The sound then stops at once. By default you just
+  speak over it: half a second of your speech stops it, and what you said reaches the helper.
+  With a loudspeaker, set `interrupt = "stop word"` under `[hearing]`, and say "stop" or
+  "quiet" instead. See [interrupting Jarvia](hearing.md#interrupting-jarvia).
+- While you speak, Jarvia waits with the next answer or notice until you have finished, at
+  most 10 seconds. The text shows in the window at once.
 - The speaker button (tooltip `Mute voice`) in [the window](desk.md#the-window) keeps Jarvia
   silent until you press it again; the answers still show.
 
@@ -92,7 +97,10 @@ The package `sounddevice` needs the PortAudio library. On Debian and Ubuntu it c
 2. Turn [the voice](voice.md) on, start `jarvia run`, and in a terminal run
    `jarvia notify "See https://example.com and /tmp/made-up/notes.txt."`. Jarvia says "a link"
    for the address and only `notes.txt` of the path.
-3. Ask a question with a long answer. While Jarvia speaks, say "stop". The sound stops at once.
+3. With a headset, ask a question with a long answer. While Jarvia speaks, speak a sentence over
+   it. The sound stops within about half a second, the rest of the answer only shows, and your
+   sentence reaches the helper. With `interrupt = "stop word"` under `[hearing]`, say "stop"
+   instead: the sound stops at once.
 4. Set `speed = 1.5` under `[mouth]` while `jarvia run` runs. Within a few seconds, the next
    answer is faster.
 5. Set `voice = "de_DE-thorsten-medium"` and run `jarvia voice test`. It prints the command that
@@ -118,3 +126,5 @@ The package `sounddevice` needs the PortAudio library. On Debian and Ubuntu it c
   first word waits until Piper has made all of it.
 - The 20 seconds and the clause lengths have no setting.
 - A headset that falls asleep after the 20 seconds wakes up again for the next answer.
+- Stopping Jarvia by speech needs a headset. Through a loudspeaker the microphone hears
+  Jarvia's own voice, and Jarvia stops itself; use `interrupt = "stop word"` there.

@@ -17,13 +17,16 @@ from jarvia.desk.settings_watch import SettingsWatcher
 from jarvia.phrases import varied
 from jarvia.ports import Listener, Speaker
 from jarvia.settings.ears import EarsConfig
-from jarvia.settings.hearing import HearingConfig
+from jarvia.settings.hearing import INTERRUPT_BY_SPEECH, HearingConfig
 from jarvia.settings.mouth import MouthConfig
 from jarvia.voice.audio_source import AudioSourceError
 from jarvia.voice.transcriber import TranscriberError
 
-# Said alone while Jarvia speaks, these words cut the speech off.
+# With `interrupt = "stop word"`, these words said alone while Jarvia speaks cut it off.
 STOP_WORDS = frozenset({"stop", "quiet"})
+# With `interrupt = "speech"`, Jarvia waits this long at most for the owner to end a sentence
+# before it speaks.
+WAIT_FOR_THE_OWNER_SECONDS = 10.0
 VOICE_FAILED_NOTE = "The voice does not work, so I go on with text only: {problem}"
 HEARING_FAILED_NOTE = "I cannot hear you, so type to me. I still speak: {problem}"
 SPEAKING_FAILED_NOTE = "I cannot speak, so read my answers. I still hear you: {problem}"
@@ -114,7 +117,7 @@ class VoiceParts(Protocol):
 # Gets the settings, then the function for lines about fetched models, then the two for the
 # listening state, then the one for the text that was heard so far, then the one for the
 # loudness of the microphone, then the one for a line about a microphone that sends only
-# silence.
+# silence, then the one for speech that has lasted long enough to stop Jarvia.
 BuildVoiceParts = Callable[
     [
         Config,
@@ -124,6 +127,7 @@ BuildVoiceParts = Callable[
         Callable[[str], None],
         Callable[[float], None],
         Callable[[str], None],
+        Callable[[], None],
     ],
     VoiceParts,
 ]
@@ -146,6 +150,7 @@ def start_headset(
         on_heard_so_far: Callable[[str], None],
         on_sound_level: Callable[[float], None],
         on_microphone_line: Callable[[str], None],
+        on_speech_lasted: Callable[[], None],
     ) -> VoiceParts:
         from jarvia.voice.voice_parts import build_voice_parts
 
@@ -157,6 +162,7 @@ def start_headset(
             on_heard_so_far=on_heard_so_far,
             on_sound_level=on_sound_level,
             on_microphone_line=on_microphone_line,
+            on_speech_lasted=on_speech_lasted,
         )
 
     def report_settings_problem(problem: str) -> None:
@@ -182,11 +188,19 @@ class Headset:
     them cannot start or stops, the window gets a note, and the other one goes on. A sentence
     that cannot be spoken is only shown, and the next sentence tries the mouth again.
 
-    Each heard line goes to the window, which hands it to the conversation. While Jarvia
-    speaks, what the microphone hears is dropped, so that Jarvia does not hear itself. Only
-    "stop" or "quiet" alone cut the speech off. When the conversation was answering, the rest
-    of that answer is then only shown. When it was waiting, such as during a book, the word
-    goes on to it, so that the reader stops too.
+    Each heard line goes to the window, which hands it to the conversation. The setting
+    `hearing.interrupt` decides how the owner stops Jarvia while it speaks:
+
+    - With "speech", speech of the owner that lasts long enough cuts Jarvia off, and the line
+      goes on like any other. A shorter sound while Jarvia speaks is dropped. While the owner
+      speaks, Jarvia waits with its next sentence until the utterance ends, at most
+      `WAIT_FOR_THE_OWNER_SECONDS`.
+    - With "stop word", what the microphone hears while Jarvia speaks is dropped, so that
+      Jarvia does not hear itself through a loudspeaker. Only "stop" or "quiet" alone cut the
+      speech off. The word goes on only when the conversation was waiting, such as during a
+      book, so that the reader stops too.
+
+    When the conversation was answering, the rest of that answer is only shown after a cut.
 
     New sound settings through `use_config` stop the listener. The thread then builds the
     parts again from them, and listens again.
@@ -242,6 +256,13 @@ class Headset:
         self._listening_is_muted = False
         # True when listening was muted at any time during the utterance that is heard now.
         self._utterance_is_muted = False
+        # Taken from the settings at each build of the parts.
+        self._interrupts_by_speech = True
+        # True once the speech of the utterance that is heard now lasted long enough.
+        self._utterance_lasted = False
+        # Clear while an utterance of the owner is heard, with `interrupt = "speech"`.
+        self._owner_is_silent = threading.Event()
+        self._owner_is_silent.set()
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
@@ -302,14 +323,38 @@ class Headset:
             self._conversation_waits = False
 
     def say(self, text: str) -> None:
-        """Can be called from any thread. A second text waits until the first one is spoken."""
-        with self._speech_lock:
-            self._say_alone(text)
+        """Can be called from any thread. A second text waits until the first one is spoken.
 
-    def _say_alone(self, text: str) -> None:
-        self._window.say(text)
+        The text shows at once. The mouth waits while the owner speaks.
+        """
+        with self._speech_lock:
+            self._window.say(text)
+            if not self._can_speak():
+                return
+            if self._interrupts_by_speech:
+                self._owner_is_silent.wait(WAIT_FOR_THE_OWNER_SECONDS)
+            # A mute or the owner's speech may have come during the wait.
+            if self._can_speak():
+                self._speak(text)
+
+    def _say_microphone_line(self, text: str) -> None:
+        """Like `say`, without the wait for the owner.
+
+        It runs in the thread that records the owner, so the utterance cannot end meanwhile.
+        """
+        with self._speech_lock:
+            self._window.say(text)
+            if self._can_speak():
+                self._speak(text)
+
+    def _can_speak(self) -> bool:
+        if self._mouth is None:
+            return False
+        return not (self._rest_of_answer_is_silent or self._voice_is_muted)
+
+    def _speak(self, text: str) -> None:
         mouth = self._mouth
-        if mouth is None or self._rest_of_answer_is_silent or self._voice_is_muted:
+        if mouth is None:
             return
         # New sound settings can bring a new mouth while this one speaks. A stop word must
         # still reach this one.
@@ -382,6 +427,7 @@ class Headset:
         """Build the parts, and take the new mouth. Return the listener to hear with, if any."""
         is_a_change = self._tried_a_build
         self._tried_a_build = True
+        self._interrupts_by_speech = config.section(HearingConfig).interrupt == INTERRUPT_BY_SPEECH
         announced = False
 
         def announce(line: str) -> None:
@@ -398,7 +444,8 @@ class Headset:
                 self._heard_so_far,
                 self._sound_level,
                 # Spoken from the thread of the microphone, which sends no sound at that moment.
-                self.say,
+                self._say_microphone_line,
+                self._speech_lasted,
             )
         except Exception as error:
             # Any problem of the voice leaves Jarvia with text, which still works.
@@ -435,19 +482,34 @@ class Headset:
         finally:
             with self._parts_lock:
                 self._listener = None
+            self._owner_is_silent.set()
             self._window.report_listening_ended()
 
     def _utterance_started(self) -> None:
         self._utterance_started_at = self._clock()
+        self._utterance_lasted = False
         self._utterance_is_muted = self._listening_is_muted
-        if not self._utterance_is_muted:
-            self._window.report_listening_started()
+        if self._utterance_is_muted:
+            return
+        self._window.report_listening_started()
+        if self._interrupts_by_speech:
+            self._owner_is_silent.clear()
 
     def _utterance_ended(self) -> None:
+        self._owner_is_silent.set()
         self._window.report_listening_ended()
 
+    def _speech_lasted(self) -> None:
+        """The owner has spoken long enough to be no cough: with "speech", Jarvia stops."""
+        if self._utterance_is_muted or not self._interrupts_by_speech:
+            return
+        self._utterance_lasted = True
+        # A sentence that only waits for the owner is no interruption: it is spoken after the line.
+        if self._spoke_during_the_utterance():
+            self._cut_off()
+
     def _heard_so_far(self, text: str) -> None:
-        if not self._utterance_is_muted and not self._spoke_during_the_utterance():
+        if not self._utterance_is_muted and self._utterance_is_the_owners():
             self._window.report_heard_so_far(text)
 
     def _sound_level(self, level: float) -> None:
@@ -458,16 +520,22 @@ class Headset:
         # A line begun while muted may hold words of a talk with somebody else.
         if self._utterance_is_muted:
             return
-        if not self._spoke_during_the_utterance():
+        if self._utterance_is_the_owners():
             self._window.hear(text)
             return
         # A partial line may already be on screen from before Jarvia spoke.
         self._window.report_heard_so_far("")
-        if not _is_stop_word(text):
+        if self._interrupts_by_speech or not _is_stop_word(text):
             return
         self._cut_off()
         if self._conversation_waits:
             self._window.hear(text)
+
+    def _utterance_is_the_owners(self) -> bool:
+        """False when the utterance may be Jarvia's own voice, or a cough while it spoke."""
+        if self._interrupts_by_speech and self._utterance_lasted:
+            return True
+        return not self._spoke_during_the_utterance()
 
     def _spoke_during_the_utterance(self) -> bool:
         is_speaking = self._speaking_mouth is not None

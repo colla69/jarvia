@@ -41,8 +41,10 @@ contains, and how Jarvia gets to know a machine.
 - **Text first, in the background.** `jarvia run` sits in the tray with a small text
   window, decided on 31 December 2026. With `[voice] enabled = true` it also hears
   through the microphone and speaks its answers; the window stays, shows what Jarvia heard
-  and said, and still takes typed lines. While Jarvia speaks, it ignores the microphone,
-  except for "stop" or "quiet" alone, which cut the speech off. When a voice part fails at
+  and said, and still takes typed lines. Half a second of the owner's speech cuts Jarvia's
+  speech off, and the line goes on; while the owner speaks, Jarvia waits to speak. With
+  `hearing.interrupt = "stop word"`, for a loudspeaker, Jarvia ignores the microphone while it
+  speaks, except for "stop" or "quiet" alone. When a voice part fails at
   start, Jarvia says so in the window and goes on with text only. With the voice off, no
   voice package is imported. The conversation runs in a worker thread, and the microphone
   in another; only the Qt main thread touches Qt objects.
@@ -77,5 +79,6 @@ change to the rest. None of the engines has been run on the owner's machines yet
 - **Spoken-style answers.** One to three sentences.
 - **Speed.** How long each step takes on a real machine.
 - **Mute from the headset's call button.** Later.
-- **Speaking over Jarvia.** Only "stop" and "quiet" cut the speech off so far. Interrupting
-  with any other words, a wake word and speaker recognition are not built.
+- **Speaking over Jarvia through a loudspeaker.** With a headset, any speech cuts Jarvia off.
+  Through a loudspeaker only "stop" and "quiet" do, because Jarvia would hear itself; echo
+  cancelling, a wake word and speaker recognition are not built.

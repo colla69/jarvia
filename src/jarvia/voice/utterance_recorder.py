@@ -27,6 +27,9 @@ class UtteranceRecorder:
     `renew_seconds`, and once shortly after they fall silent. Its last call before an
     utterance is yielded always holds all the speech of that utterance. It runs in the
     thread that reads the source, and the sound that comes meanwhile waits in the source.
+
+    `on_speech_lasted` is called each time the speech of an utterance has lasted
+    `lasting_speech_seconds` without a break. A cough or a click is shorter.
     """
 
     def __init__(
@@ -36,14 +39,20 @@ class UtteranceRecorder:
         pause_seconds: float,
         *,
         renew_seconds: float = NEVER,
+        lasting_speech_seconds: float = NEVER,
         on_utterance_grew: Callable[[Sound], None] = lambda sound: None,
         on_utterance_started: Callable[[], None] = lambda: None,
         on_utterance_ended: Callable[[], None] = lambda: None,
+        on_speech_lasted: Callable[[], None] = lambda: None,
     ) -> None:
         self._source = source
         self._detector = detector
         self._pause_frames = _frame_count(pause_seconds)
         self._renew_frames = NEVER if renew_seconds == NEVER else _frame_count(renew_seconds)
+        self._lasting_speech_frames = (
+            NEVER if lasting_speech_seconds == NEVER else _frame_count(lasting_speech_seconds)
+        )
+        self._on_speech_lasted = on_speech_lasted
         self._on_utterance_grew = on_utterance_grew
         self._on_utterance_started = on_utterance_started
         self._on_utterance_ended = on_utterance_ended
@@ -62,6 +71,8 @@ class UtteranceRecorder:
                 frames_before.clear()
                 self._on_utterance_started()
             utterance.add(frame, is_speech)
+            if utterance.speech_frames_without_a_break == self._lasting_speech_frames:
+                self._on_speech_lasted()
             has_ended = utterance.silent_frames_at_end >= self._pause_frames or utterance.is_full()
             if self._must_be_heard_now(utterance, has_ended):
                 utterance.mark_as_heard()
@@ -99,6 +110,7 @@ class _Utterance:
         self._frames = list(frames_before)
         self._speech_frames = 0
         self.silent_frames_at_end = 0
+        self.speech_frames_without_a_break = 0
         self.frames_since_heard = 0
         self.has_speech_not_yet_heard = False
 
@@ -107,9 +119,11 @@ class _Utterance:
         self.frames_since_heard += 1
         if is_speech:
             self._speech_frames += 1
+            self.speech_frames_without_a_break += 1
             self.silent_frames_at_end = 0
             self.has_speech_not_yet_heard = True
         else:
+            self.speech_frames_without_a_break = 0
             self.silent_frames_at_end += 1
 
     def mark_as_heard(self) -> None:

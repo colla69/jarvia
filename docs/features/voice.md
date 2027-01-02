@@ -27,8 +27,11 @@ enabled = false
 - The text window stays. It shows what Jarvia heard as your line, and what it said. You can
   still type.
 - The tray shows "listening" while you speak.
-- While Jarvia speaks, it does not listen. Only "stop" or "quiet", said on its own, cuts the
-  speech off. The rest of that answer then appears in the window only.
+- While Jarvia speaks, you interrupt it by speaking: half a second of your speech stops it, and
+  what you said reaches the helper. The rest of that answer then appears in the window only.
+  While you speak, Jarvia waits with its next answer. With a loudspeaker, `interrupt = "stop
+  word"` under `[hearing]` lets only "stop" or "quiet" alone cut the speech off; see
+  [hearing](hearing.md#interrupting-jarvia).
 - When a part does not work at start, for example when the microphone is missing, Jarvia says
   so in the window in one sentence and goes on with text only.
 
@@ -84,8 +87,9 @@ another device keeps the headset in its good mode.
    question. Restart `jarvia run`.
 3. Say "what's up?". The tray shows "listening" while you speak. The window shows your line, and
    Jarvia speaks the answer.
-4. Ask a question with a long answer. While Jarvia speaks, say "stop". The speech stops, and the
-   rest of the answer appears in the window only.
+4. With a headset, ask a question with a long answer. While Jarvia speaks, speak a sentence
+   over it. The speech stops, the rest of the answer appears in the window only, and Jarvia
+   answers your sentence.
 5. Type a line in the window. Jarvia answers it as well, and speaks the answer.
 6. Set `device` under `[ears]` to a made-up name, such as `"no such microphone"`. Within a few
    seconds, the window names the problem with the microphone, and typing still works. Set it back.
@@ -94,8 +98,8 @@ another device keeps the headset in its good mode.
 ## What it cannot do
 
 - It answers everything that it hears, even without its name. It has no wake word yet.
-- While it speaks, it hears only "stop" or "quiet", said on its own.
-- It cannot be interrupted with other words.
+- Interrupting by speech needs a headset. With a loudspeaker and `interrupt = "stop word"`, it
+  hears only "stop" or "quiet", said on its own, while it speaks.
 - It does not use the call button of the headset.
 - It does not know who speaks.
 - Turning the voice on or off needs a restart.
