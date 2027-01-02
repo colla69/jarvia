@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Changes one of Jarvia's own settings. Use when the owner wants to set something up, such as the library or a repository to watch, wants to change or hear a setting, or says "call me boss from now on".
+description: Changes one of Jarvia's own settings. Use when the owner wants to set something up, such as the library or a repository to watch, wants to change or hear a setting, says "call me boss from now on", "use sonnet", "think harder" or "be quicker", or asks "which model are you?".
 ---
 
 # Setup
@@ -31,7 +31,7 @@ description: Changes one of Jarvia's own settings. Use when the owner wants to s
    date +%F
    ```
 
-6. Say the line that `jarvia settings set` printed. It tells the owner that a restart is needed.
+6. Say the line that `jarvia settings set` printed. It tells the owner when the change takes effect.
 
 ## When the owner says "turn the voice on" or "turn the voice off"
 
@@ -42,6 +42,20 @@ jarvia settings set voice.enabled true
 ```
 
 When the voice is on, Jarvia hears through the microphone and speaks its answers. When it is off, Jarvia works with text only.
+
+## When the owner wants another model or effort, such as "use sonnet", "think harder" or "be quicker"
+
+The model is `brain.model`, and the effort is `brain.effort`. You follow both before the next question, with no restart, and you stay in the same session.
+
+- The model is empty for the default, one of `opus`, `sonnet`, `haiku` and `fable`, or a full model name. If the owner says "use sonnet", run `jarvia settings set brain.model 'sonnet'`. If the owner says "use the default model", run `jarvia settings set brain.model '""'`.
+- The effort is empty for the default, or one of `low`, `medium`, `high`, `xhigh` and `max`, in this order. Empty counts as `medium`.
+- If the owner says "think harder", move the effort one step up. If the owner says "be quicker", move it one step down. First run `jarvia settings get brain.effort`. If the effort is already `max` or `low`, say so, and stop.
+- Then follow steps 3, 5 and 6 above, and say the new model or the new level, such as "Effort is high now."
+- Say once that the first answer after a change of the model can take longer and cost more.
+
+## When the owner asks "which model are you?"
+
+Say the model that answers you, in one sentence. Also say the values of `brain.model` and `brain.effort` from `jarvia settings list`, with "default" for an empty value.
 
 ## When the owner asks for the value of a setting
 

@@ -42,7 +42,17 @@ From top to bottom:
 1. **The top bar.** On the left a small orb, 24 pixels in each state, that shows what Jarvia does.
    Right of it the name, `Jarvia`, or the session name while you are connected, and the state in
    one word, in the colour of the orb: `LISTENING`, `THINKING` or `SPEAKING`. Nothing stands
-   there while Jarvia waits for you. On the right, `Back to Jarvia`, only while connected.
+   there while Jarvia waits for you. On the right two small menus, for the model and the effort
+   of the helper, and `Back to Jarvia`, only while connected.
+   - Each menu starts with `Default`. The model menu lists `opus`, `sonnet`, `haiku` and `fable`,
+     and the value of `brain.model` when it is another one. The effort menu lists `low` to `max`.
+   - A choice writes `brain.model` or `brain.effort` in `config.toml`. The helper uses it before
+     the next question, in the same session. The menus always show what the file holds, also after
+     a change by voice.
+   - The tooltip of the model menu names the model that really answers, such as
+     `claude-sonnet-5-5`.
+   - The first answer after a change of the model can take longer and cost more.
+   - The menus are hidden while connected, because they do not change that session.
 2. **The whole talk**, as a chat, over all the height that is left. Your lines stand
    on the right, Jarvia's on the left, and above the first line of each speaker stand the name
    and the time, small and grey. Jarvia's lines stand as plain text on the window's background.
@@ -296,8 +306,18 @@ tray icon and no window.
     under each other in one block on the faint blue.
 28. Ask for something that takes two or three sentences, such as "explain what a tray icon is".
     The answer stands in one block, each sentence on its own line, and not a second time.
+29. Open the model menu in the top bar and choose `haiku`. `jarvia settings get brain.model`
+    prints `haiku`. Ask something, then hold the mouse over the menu: the tooltip names a Haiku
+    model. Ask "what did I say before?": the session is the same.
+30. Say or type "think harder". Within two seconds the effort menu shows the next level.
+31. Click the card `alpha` on the left. The two menus disappear, and come back with
+    `Back to Jarvia`.
 
 ## What it cannot do
+
+- The menus choose the model of Jarvia's own helper only, not of a connected session, the
+  router or the tidy step. A change waits while the helper answers.
+- A model name that Jarvia cannot use, written by hand in `config.toml`, shows as `Default`.
 
 - The size of the orb cannot be set.
 - The orb does not follow the loudness of Jarvia's own voice; while Jarvia speaks it only

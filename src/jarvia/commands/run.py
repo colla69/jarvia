@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 from typing import Protocol
 
+from jarvia.brain_settings import BrainSettingsFile
 from jarvia.claude_router import router_folder
 from jarvia.commands import EXIT_OK
 from jarvia.commands._conversation import (
@@ -62,6 +63,8 @@ class DeskWindow(Listener, Speaker, Protocol):
     def report_brain_failure(self) -> None: ...
 
     def report_note(self, text: str) -> None: ...
+
+    def report_answering_model(self, model_name: str) -> None: ...
 
     # The name comes from Qt. Reading it from another thread only reads a flag of the window.
     def isVisible(self) -> bool: ...
@@ -119,6 +122,8 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
                 # Only `run` continues, as `chat` can run beside it, and a session must never
                 # be open in two places.
                 session_file=helper_folder() / STATE_FOLDER_NAME / HELPER_SESSION_FILE_NAME,
+                config_path=start.config_path,
+                on_model_named=window.report_answering_model,
             )
 
     return run_desk(
@@ -141,6 +146,7 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         session_text=SessionTextWatch(
             lambda session_name: session_file_of(session_name, config.section(BrainConfig).command)
         ),
+        brain_settings=BrainSettingsFile(start.config_path),
     )
 
 

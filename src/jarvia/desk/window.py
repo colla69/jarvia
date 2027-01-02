@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 
 from jarvia.connection import Connection, answer_line, is_for_the_connection
 from jarvia.desk import style
+from jarvia.desk.brain_menus import BrainMenus, BrainSettings
 from jarvia.desk.button_icons import BUTTON_ICON_SIZE, ButtonIcon, button_icon
 from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView
 from jarvia.desk.happened_feed import HappenedFeed, thread_chat_line
@@ -159,6 +160,7 @@ class ConversationWindow(QWidget):
         connection: Connection | None = None,
         screenshots_folder: Path | None = None,
         session_text: SessionTextSource | None = None,
+        brain_settings: BrainSettings | None = None,
     ) -> None:
         """`waiting_lines` gives the lines above the input line, such as `Waiting for alpha`.
 
@@ -178,6 +180,9 @@ class ConversationWindow(QWidget):
         With a `screenshots_folder`, a picture pasted into the input line is saved there and
         waits above the input line until the next line is sent. Without it, a pasted picture
         does nothing.
+
+        With `brain_settings`, the top bar shows a menu for the model of the helper and one for
+        its effort. They are hidden while connected, because they do not belong to that session.
         """
         super().__init__()
         self._name = name
@@ -246,6 +251,11 @@ class ConversationWindow(QWidget):
         top_bar_layout.addWidget(self._top_bar_name)
         top_bar_layout.addWidget(self._state_word)
         top_bar_layout.addStretch(1)
+        self._brain_menus = (
+            None if brain_settings is None else BrainMenus(brain_settings, self.show_note)
+        )
+        if self._brain_menus is not None:
+            top_bar_layout.addWidget(self._brain_menus)
         top_bar_layout.addWidget(self._back_button)
         self._session_text = session_text
         self._session_text_is_missing = False
@@ -368,6 +378,10 @@ class ConversationWindow(QWidget):
         return self._waiting_label.text() if self._waiting_label.isVisibleTo(self) else ""
 
     @property
+    def brain_menus(self) -> BrainMenus | None:
+        return self._brain_menus
+
+    @property
     def back_button(self) -> QPushButton:
         return self._back_button
 
@@ -451,6 +465,11 @@ class ConversationWindow(QWidget):
     def hear(self, text: str) -> None:
         """Send a line that the microphone heard. Can be called from any thread."""
         self._heard_line_arrived.emit(text)
+
+    def report_answering_model(self, model_name: str) -> None:
+        """Show the name of the model that really answers. Can be called from any thread."""
+        if self._brain_menus is not None:
+            self._brain_menus.report_answering_model(model_name)
 
     def report_note(self, text: str) -> None:
         """Show `text` as the note. Can be called from any thread."""
@@ -584,6 +603,8 @@ class ConversationWindow(QWidget):
         is_connected = session_name is not None
         self._top_bar_name.setText(self._name if session_name is None else session_name)
         self._back_button.setVisible(is_connected)
+        if self._brain_menus is not None:
+            self._brain_menus.setVisible(not is_connected)
         self._view.setVisible(not is_connected)
         self._session_view.setVisible(is_connected)
 

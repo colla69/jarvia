@@ -7,12 +7,12 @@ import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from jarvia.abilities import plugin_folder
 from jarvia.announcer import Announcer
 from jarvia.character import character_prompt
-from jarvia.claude_brain import ClaudeBrain
+from jarvia.claude_brain import BrainChoice, ClaudeBrain
 from jarvia.claude_router import ClaudeRouter, RouterUnavailable, router_folder
 from jarvia.commands._dependencies import BrainFactory
 from jarvia.commands._reading import reading_books
@@ -28,6 +28,7 @@ from jarvia.connection import ConnectedBrain, Connection, split_forwarded_line
 from jarvia.connection_reflex import ConnectionReflex
 from jarvia.connection_wish import ConnectionWishes, has_card
 from jarvia.conversation import run_conversation
+from jarvia.desk.settings_watch import SettingsWatcher
 from jarvia.github_watch import GitHubWatch
 from jarvia.guard import settings_with_guard
 from jarvia.helper import HelperError, helper_folder, needs_survey
@@ -107,6 +108,7 @@ def create_claude_brain(config: Config, session_file: Path | None = None) -> Cla
         ),
         system_prompt=character_prompt(character.name, character.address),
         session_file=session_file,
+        choice=BrainChoice(brain.model, brain.effort),
     )
 
 
@@ -161,6 +163,8 @@ def converse(
     on_note: Callable[[str], None] | None = None,
     session_list_wanted: Callable[[], bool] = lambda: True,
     session_file: Path | None = None,
+    config_path: Path | None = None,
+    on_model_named: Callable[[str], None] | None = None,
 ) -> None:
     """The conversation of `chat` and of `run`, with the brain, notices, books and the guard.
 
@@ -176,6 +180,9 @@ def converse(
     again now and then while `session_list_wanted` says yes.
 
     With a `session_file`, the helper continues the session that the file names.
+
+    With a `config_path`, a change of `brain.model` or `brain.effort` in that file reaches the
+    running brain. `on_model_named` gets the name of the model that really answers.
     """
     folder = helper_folder()
     library_folder = config.section(LibraryConfig).folder
@@ -183,6 +190,7 @@ def converse(
     opening = SURVEY_REQUEST if needs_survey(folder) else None
     with (
         contextlib.closing(create_brain(config, session_file)) as created_brain,
+        _following_brain_settings(created_brain, config_path, on_model_named),
         reading_books(library_folder, folder, speaker, speaking) as reading,
         _announcing_notices(config, created_brain, reading.speaker, speaking),
         _watching_local_sessions(config, folder / BOARD_FOLDER_NAME),
@@ -216,6 +224,45 @@ def converse(
             # The book commands come first.
             reflexes=(*reading.reflexes, *_connection_reflexes(connection, router)),
         )
+
+
+@runtime_checkable
+class ModelChoosingBrain(Protocol):
+    """A brain whose model and effort can change while it runs. `ClaudeBrain` is one."""
+
+    def use_model(self, model: str, effort: str) -> None: ...
+
+    def follow_model_name(self, listener: Callable[[str], None]) -> None: ...
+
+
+@contextlib.contextmanager
+def _following_brain_settings(
+    brain: Brain, config_path: Path | None, on_model_named: Callable[[str], None] | None
+) -> Iterator[None]:
+    """Hand each change of the model or the effort in the file to the brain, in the block."""
+    if not isinstance(brain, ModelChoosingBrain):
+        yield
+        return
+    if on_model_named is not None:
+        brain.follow_model_name(on_model_named)
+    if config_path is None:
+        yield
+        return
+
+    def use_brain_settings(new_config: Config) -> None:
+        brain_settings = new_config.section(BrainConfig)
+        brain.use_model(brain_settings.model, brain_settings.effort)
+
+    def log_settings_problem(problem: str) -> None:
+        # The headset tells the owner about a broken file, and the brain keeps its choice.
+        logger.warning("brain_settings_not_loaded: %s", problem)
+
+    watcher = SettingsWatcher(config_path, use_brain_settings, log_settings_problem)
+    watcher.start()
+    try:
+        yield
+    finally:
+        watcher.stop()
 
 
 @contextlib.contextmanager
