@@ -160,9 +160,11 @@ class FakeDesk:
         screenshots_folder,
         session_text,
         brain_settings,
+        session_models,
     ):
         self.names_and_folders.append((name, helper_folder))
         self.brain_settings = brain_settings
+        self.session_models = session_models
         self.screenshots_folder = screenshots_folder
         self.session_text = session_text
         self.connection = connection

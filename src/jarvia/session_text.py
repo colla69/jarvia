@@ -51,10 +51,20 @@ def newest_model_of(lines: list[SessionTextLine]) -> str:
     Example:
         newest_model_of(text_lines_of(raw_lines))  # "claude-sonnet-5-5"
     """
+    newest_answer = newest_answer_of(lines)
+    return "" if newest_answer is None else newest_answer.model
+
+
+def newest_answer_of(lines: list[SessionTextLine]) -> SessionTextLine | None:
+    """The newest line that names its model, or None when no line does.
+
+    Example:
+        newest_answer_of(text_lines_of(raw_lines)).model  # "claude-sonnet-5-5"
+    """
     for line in reversed(lines):
         if line.model:
-            return line.model
-    return ""
+            return line
+    return None
 
 
 def text_lines_of(raw_lines: Iterable[str]) -> list[SessionTextLine]:

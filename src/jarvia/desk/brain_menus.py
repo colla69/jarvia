@@ -1,5 +1,6 @@
 """Two small menus in the top bar: the model and the effort of the helper."""
 
+import threading
 from collections.abc import Callable, Sequence
 from typing import Protocol
 
@@ -7,7 +8,10 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QWidget
 
 from jarvia.claude_brain import BrainChoice
+from jarvia.screen_control import ScreenError
+from jarvia.session_text import SessionTextLine
 from jarvia.settings.brain import EFFORT_LEVELS, MODEL_ALIASES
+from jarvia.terminal_typing import TypingRefused
 
 DEFAULT_ENTRY = "Default"
 UNKNOWN_ENTRY = "?"
@@ -22,6 +26,16 @@ SESSION_EFFORT_TIP = (
     "Jarvia cannot see or change how hard {name} thinks. Change it in that session: with "
     "/effort in its terminal, or in the Claude app."
 )
+TERMINAL_MODEL_TIP = (
+    "The model of {name}, from its newest answer. A choice types /model into its terminal. "
+    "A model with … is typed and waits for the next answer."
+)
+TERMINAL_EFFORT_TIP = (
+    "How hard {name} thinks. Its conversation does not say it, so a value with … is only "
+    "what Jarvia typed. A choice types /effort into its terminal."
+)
+# Shown behind a value that Jarvia typed and that no answer has confirmed yet.
+NOT_CONFIRMED_MARK = " …"
 # The voice can change the settings too, and the menus must show it soon.
 REFRESH_MILLISECONDS = 2000
 
@@ -40,6 +54,22 @@ class BrainSettings(Protocol):
         ...
 
 
+class SessionModels(Protocol):
+    """The sessions in a terminal of this machine. `SessionTyping` is one.
+
+    Both methods can take seconds, so the menus call them in a thread of their own.
+    """
+
+    def runs_in_terminal(self, session_name: str) -> bool: ...
+
+    def change(self, session_name: str, choice: BrainChoice) -> str:
+        """Type the choice into the session, and give the line for the owner.
+
+        Raises `TypingRefused` or `ScreenError` when it typed nothing.
+        """
+        ...
+
+
 class BrainMenus(QWidget):
     """Shows the choice in the settings, and writes a new choice there.
 
@@ -47,25 +77,38 @@ class BrainMenus(QWidget):
     first entry of each menu is `Default`. The menu of the models also lists the value in the
     settings when it is not one of the aliases.
 
-    While the owner is connected to another session, the menus show that session instead and
-    are greyed out: Jarvia cannot change the model of a running session.
+    While the owner is connected to another session, the menus show that session instead.
+    With `session_models`, a session in a terminal of this machine can be changed: a choice
+    types `/model` or `/effort` into it. Every other session shows greyed out.
 
     Example:
-        menus = BrainMenus(BrainSettingsFile(config_path), window.show_note)
+        menus = BrainMenus(BrainSettingsFile(config_path), window.show_note, session_models)
         menus.report_answering_model("claude-sonnet-5-5")  # from any thread
-        menus.show_session("alpha", "claude-opus-5-5")
+        menus.show_session("alpha", newest_answer_of(lines))
         menus.show_helper()
     """
 
     _model_named = Signal(str)
+    # The session name, and whether it runs in a terminal.
+    _terminal_checked = Signal(str, bool)
+    # The session name, the choice that was typed or None when nothing was, and the line for
+    # the owner.
+    _typing_ended = Signal(str, object, str)
 
-    def __init__(self, settings: BrainSettings, report_note: Callable[[str], None]) -> None:
+    def __init__(
+        self,
+        settings: BrainSettings,
+        report_note: Callable[[str], None],
+        session_models: SessionModels | None = None,
+    ) -> None:
         super().__init__()
         self._settings = settings
         self._report_note = report_note
+        self._session_models = session_models
         self._helper_model_tip = MODEL_TIP
         # The name of the connected session that the menus show, or None for the helper.
         self._shown_session: str | None = None
+        self._session = _ShownSession()
         self._model_menu = _menu("modelMenu", MODEL_TIP)
         self._effort_menu = _menu("effortMenu", EFFORT_TIP)
         layout = QHBoxLayout(self)
@@ -75,6 +118,8 @@ class BrainMenus(QWidget):
         self._model_menu.activated.connect(self._choose_model)
         self._effort_menu.activated.connect(self._choose_effort)
         self._model_named.connect(self._show_answering_model)
+        self._terminal_checked.connect(self._show_terminal_check)
+        self._typing_ended.connect(self._show_typing_result)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.refresh)
         self._timer.start(REFRESH_MILLISECONDS)
@@ -100,26 +145,25 @@ class BrainMenus(QWidget):
         """Show the name of the model that really answers. Can be called from any thread."""
         self._model_named.emit(model_name)
 
-    def show_session(self, session_name: str, model_name: str) -> None:
-        """Show the model of a connected session, greyed out. An empty name shows `?`.
+    def show_session(self, session_name: str, newest_answer: SessionTextLine | None) -> None:
+        """Show the model of a connected session from its newest answer, or `?` without one.
 
-        The effort of another session is not in its conversation, so it shows `?`.
+        The effort of another session is not in its conversation, so it shows `?`, or what
+        Jarvia typed.
         """
-        self._shown_session = session_name
-        _show_one_entry(
-            self._model_menu,
-            model_name or UNKNOWN_ENTRY,
-            SESSION_MODEL_TIP.format(name=session_name),
-        )
-        _show_one_entry(
-            self._effort_menu, UNKNOWN_ENTRY, SESSION_EFFORT_TIP.format(name=session_name)
-        )
+        if session_name != self._shown_session:
+            self._shown_session = session_name
+            self._session = _ShownSession()
+            self._check_terminal_of(session_name)
+        self._session.see_answer(newest_answer)
+        self._show_the_session()
 
     def show_helper(self) -> None:
         """Show the choice of the helper again, and let the owner change it."""
         if self._shown_session is None:
             return
         self._shown_session = None
+        self._session = _ShownSession()
         self._model_menu.setEnabled(True)
         self._effort_menu.setEnabled(True)
         self._model_menu.setToolTip(self._helper_model_tip)
@@ -127,10 +171,18 @@ class BrainMenus(QWidget):
         self.refresh()
 
     def _choose_model(self, index: int) -> None:
-        self._show_note_of(self._settings.choose_model(self._model_menu.itemData(index)))
+        model = self._model_menu.itemData(index)
+        if self._shown_session is None:
+            self._show_note_of(self._settings.choose_model(model))
+        elif model is not None:
+            self._type_into_session(BrainChoice(model, ""))
 
     def _choose_effort(self, index: int) -> None:
-        self._show_note_of(self._settings.choose_effort(self._effort_menu.itemData(index)))
+        effort = self._effort_menu.itemData(index)
+        if self._shown_session is None:
+            self._show_note_of(self._settings.choose_effort(effort))
+        elif effort is not None:
+            self._type_into_session(BrainChoice("", effort))
 
     def _show_note_of(self, note: str) -> None:
         if note:
@@ -141,6 +193,117 @@ class BrainMenus(QWidget):
         self._helper_model_tip = ANSWERING_MODEL_TIP.format(name=model_name)
         if self._shown_session is None:
             self._model_menu.setToolTip(self._helper_model_tip)
+
+    def _check_terminal_of(self, session_name: str) -> None:
+        session_models = self._session_models
+        if session_models is None:
+            return
+
+        def check() -> None:
+            self._terminal_checked.emit(session_name, session_models.runs_in_terminal(session_name))
+
+        threading.Thread(target=check, name="session-terminal-check", daemon=True).start()
+
+    def _show_terminal_check(self, session_name: str, runs_in_terminal: bool) -> None:
+        if session_name != self._shown_session:
+            # The owner went back or on to another session before the check ended.
+            return
+        self._session.runs_in_terminal = runs_in_terminal
+        self._show_the_session()
+
+    def _type_into_session(self, choice: BrainChoice) -> None:
+        session_name = self._shown_session
+        session_models = self._session_models
+        if session_name is None or session_models is None or self._session.is_typing:
+            return
+        self._session.is_typing = True
+        self._show_the_session()
+
+        def type_choice() -> None:
+            try:
+                line = session_models.change(session_name, choice)
+            except (TypingRefused, ScreenError) as refusal:
+                self._typing_ended.emit(session_name, None, str(refusal))
+                return
+            self._typing_ended.emit(session_name, choice, line)
+
+        threading.Thread(target=type_choice, name="session-typing", daemon=True).start()
+
+    def _show_typing_result(
+        self, session_name: str, typed_choice: BrainChoice | None, line: str
+    ) -> None:
+        self._report_note(line)
+        if session_name != self._shown_session:
+            return
+        self._session.is_typing = False
+        if typed_choice is not None:
+            self._session.remember_typed(typed_choice)
+        self._show_the_session()
+
+    def _show_the_session(self) -> None:
+        session_name = self._shown_session
+        if session_name is None:
+            return
+        session = self._session
+        if not session.runs_in_terminal:
+            _show_one_entry(
+                self._model_menu, session.model_text(), SESSION_MODEL_TIP.format(name=session_name)
+            )
+            _show_one_entry(
+                self._effort_menu, UNKNOWN_ENTRY, SESSION_EFFORT_TIP.format(name=session_name)
+            )
+            return
+        _show_session_entries(
+            self._model_menu,
+            session.model_text(),
+            MODEL_ALIASES,
+            TERMINAL_MODEL_TIP.format(name=session_name),
+        )
+        _show_session_entries(
+            self._effort_menu,
+            session.effort_text(),
+            EFFORT_LEVELS,
+            TERMINAL_EFFORT_TIP.format(name=session_name),
+        )
+        # While Jarvia types, a second choice must wait.
+        self._model_menu.setEnabled(not session.is_typing)
+        self._effort_menu.setEnabled(not session.is_typing)
+
+
+class _ShownSession:
+    """What the menus know of the connected session."""
+
+    def __init__(self) -> None:
+        self.runs_in_terminal = False
+        self.is_typing = False
+        self._newest_answer: SessionTextLine | None = None
+        # The model that Jarvia typed, until an answer newer than `_answer_before_typing`.
+        self._typed_model = ""
+        self._answer_before_typing: SessionTextLine | None = None
+        # No answer names the effort, so a typed effort is never confirmed.
+        self._typed_effort = ""
+
+    def see_answer(self, newest_answer: SessionTextLine | None) -> None:
+        self._newest_answer = newest_answer
+        if newest_answer != self._answer_before_typing:
+            self._typed_model = ""
+
+    def remember_typed(self, choice: BrainChoice) -> None:
+        if choice.model:
+            self._typed_model = choice.model
+            self._answer_before_typing = self._newest_answer
+        if choice.effort:
+            self._typed_effort = choice.effort
+
+    def model_text(self) -> str:
+        if self._typed_model:
+            return self._typed_model + NOT_CONFIRMED_MARK
+        if self._newest_answer is not None and self._newest_answer.model:
+            return self._newest_answer.model
+        return UNKNOWN_ENTRY
+
+    def effort_text(self) -> str:
+        return self._typed_effort + NOT_CONFIRMED_MARK if self._typed_effort else UNKNOWN_ENTRY
 
 
 def _model_values(current_model: str) -> tuple[str, ...]:
@@ -176,6 +339,25 @@ def _show_one_entry(menu: QComboBox, text: str, tip: str) -> None:
         menu.blockSignals(False)
     menu.setEnabled(False)
     menu.setToolTip(tip)
+
+
+def _show_session_entries(
+    menu: QComboBox, current_text: str, values: Sequence[str], tip: str
+) -> None:
+    """Show what the session has now on top, where it names no value, and the values below."""
+    menu.setToolTip(tip)
+    # An open menu must not change under the mouse of the owner.
+    if menu.view().isVisible():
+        return
+    menu.blockSignals(True)
+    try:
+        menu.clear()
+        menu.addItem(current_text, None)
+        for value in values:
+            menu.addItem(value, value)
+        menu.setCurrentIndex(0)
+    finally:
+        menu.blockSignals(False)
 
 
 def _menu(object_name: str, tip: str) -> QComboBox:
