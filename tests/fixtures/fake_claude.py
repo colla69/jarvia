@@ -12,6 +12,8 @@ Environment variables steer it:
 - FAKE_CLAUDE_EXITS_AT_START: "when_resumed" makes a start with `--resume` fail as if the
   session were gone. "always" makes every start fail.
 - FAKE_CLAUDE_UNKNOWN_MODEL: a model name. A start with `--model` and this name fails.
+- FAKE_CLAUDE_REFUSED_MODEL: a model name. A start with `--model` and this name runs, but
+  answers each question with an error result.
 
 The `init` message names the model after `--model`, or DEFAULT_MODEL.
 
@@ -57,6 +59,8 @@ def main() -> None:
         user_message = json.loads(line)
         report({"user_message": user_message})
         run_turn = SCENARIOS[os.environ.get("FAKE_CLAUDE_SCENARIO", "answer")]
+        if model is not None and model == os.environ.get("FAKE_CLAUDE_REFUSED_MODEL"):
+            run_turn = refuse_the_model
         run_turn(user_message)
     if "FAKE_CLAUDE_IGNORES_CLOSED_STDIN" in os.environ:
         time.sleep(60)
@@ -155,6 +159,16 @@ def exit_after_the_answer(user_message: dict) -> None:
 def fail_with_a_result_text(user_message: dict) -> None:
     write_result(
         {**echo_of(user_message), "is_error": True, "result": "Made-up sign-in problem"},
+    )
+
+
+def refuse_the_model(user_message: dict) -> None:
+    write_result(
+        {
+            **echo_of(user_message),
+            "is_error": True,
+            "result": "There's an issue with the selected model.",
+        },
     )
 
 

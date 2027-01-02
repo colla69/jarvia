@@ -70,6 +70,9 @@ one sentence.
 - It cannot choose the model of a connected session, of the router or of the tidy step, and it
   cannot choose a model for one question only.
 - A change of the model waits while the helper answers or works on a turn of its own.
+- After a failed switch, the file and "which model are you?" still name the model that failed.
+  Only the spoken sentence names the model that really answers. A later change of the effort
+  alone tries the failed model again.
 - It changes only the file in the helper folder, never one that you named with `--config`.
 - It can lose a comment inside a list when it changes that list.
 - The guard does not protect `config.toml`. The helper is told to use `jarvia settings`, but

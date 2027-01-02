@@ -63,10 +63,15 @@ def from_table(table: dict) -> BrainConfig:
     )
 
 
+def is_usable_model(setting: object) -> bool:
+    """True for an empty text or a model name that can safely go to `claude --model`."""
+    return isinstance(setting, str) and (not setting or bool(_MODEL_PATTERN.fullmatch(setting)))
+
+
 def _model(setting: object) -> str:
     if not isinstance(setting, str):
         raise ConfigError("brain.model must be a text in quotes")
-    if setting and not _MODEL_PATTERN.fullmatch(setting):
+    if not is_usable_model(setting):
         raise ConfigError(
             "brain.model may hold only letters, digits, '.', '-', '_', '[' and ']', "
             "and must not start with '-'"

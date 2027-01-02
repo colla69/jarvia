@@ -318,6 +318,9 @@ tray icon and no window.
 - The menus choose the model of Jarvia's own helper only, not of a connected session, the
   router or the tidy step. A change waits while the helper answers.
 - A model name that Jarvia cannot use, written by hand in `config.toml`, shows as `Default`.
+- After a failed switch, the menu and the file still show the model that failed. Only the
+  tooltip and the spoken sentence name the model that really answers. A later change of the
+  effort alone tries the failed model again.
 
 - The size of the orb cannot be set.
 - The orb does not follow the loudness of Jarvia's own voice; while Jarvia speaks it only
