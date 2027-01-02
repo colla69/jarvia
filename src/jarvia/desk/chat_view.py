@@ -52,7 +52,6 @@ class ChatLine:
 BUBBLE_COLOURS = {
     ChatSide.OWNER: style.CHAT_OWNER_BUBBLE,
     ChatSide.OWNER_SPEAKING: style.CHAT_OWNER_SPEAKING_BUBBLE,
-    ChatSide.OTHER: style.CHAT_OTHER_BUBBLE,
 }
 OWNER_SIDES = (ChatSide.OWNER, ChatSide.OWNER_SPEAKING)
 SIDE_ALIGNMENTS = {
@@ -290,7 +289,8 @@ def _write_linked_text(cursor: QTextCursor, text: str) -> None:
 def _bubble_block_format(side: ChatSide) -> QTextBlockFormat:
     block_format = QTextBlockFormat()
     block_format.setAlignment(SIDE_ALIGNMENTS[side])
-    block_format.setBackground(QColor(BUBBLE_COLOURS[side]))
+    if side in BUBBLE_COLOURS:
+        block_format.setBackground(QColor(BUBBLE_COLOURS[side]))
     if side in OWNER_SIDES:
         block_format.setLeftMargin(BUBBLE_INDENT)
     else:

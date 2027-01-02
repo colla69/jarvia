@@ -5,7 +5,7 @@ TEXT = "#c9d1d9"
 LAST_ANSWER = "#8b949e"
 FIELD_BACKGROUND = "#161b22"
 BORDER = "#30363d"
-# The light blue of a link. It reads well on both bubbles and on the background.
+# The light blue of a link. It reads well on the background and on the owner's hint of blue.
 LINK = "#79c0ff"
 
 ORB_RESTING = "#2bb8c9"
@@ -23,10 +23,12 @@ EMPTY_LINE = CARD_IDLE
 # The teal of the card and the line of the session that the owner is connected to.
 CONNECTED = ORB_RESTING
 
-CHAT_OWNER_BUBBLE = "#1f3a5f"
-# The owner's bubble at half opacity, as #AARRGGBB, for the words the owner is saying now.
-CHAT_OWNER_SPEAKING_BUBBLE = "#801f3a5f"
-CHAT_OTHER_BUBBLE = FIELD_BACKGROUND
+# Only a hint of blue behind the owner's lines, as #AARRGGBB: the blue of a working card at about
+# 15 % opacity. The darker blue of before all but vanishes on the background at that opacity.
+# The lines of Jarvia and of a session get no colour and stand directly on the background.
+CHAT_OWNER_BUBBLE = "#2658a6ff"
+# Half of that opacity, for the words the owner is saying now.
+CHAT_OWNER_SPEAKING_BUBBLE = "#1358a6ff"
 
 BUTTON_ICON = TEXT
 BUTTON_ICON_MUTED = ORB_FAILED

@@ -99,7 +99,7 @@ def test_an_owner_line_stands_right_and_another_line_left(view):
     assert alignment(owner_block) == Qt.AlignmentFlag.AlignRight
     assert alignment(other_block) == Qt.AlignmentFlag.AlignLeft
     assert background(owner_block) == QColor(style.CHAT_OWNER_BUBBLE)
-    assert background(other_block) == QColor(style.CHAT_OTHER_BUBBLE)
+    assert other_block.blockFormat().background().style() == Qt.BrushStyle.NoBrush
     assert owner_block.blockFormat().leftMargin() > 0
     assert other_block.blockFormat().rightMargin() > 0
 
@@ -222,7 +222,15 @@ def test_a_line_the_owner_is_speaking_is_italic_on_the_owner_side(view):
     assert italic_fragments(speaking_block) == [True]
     assert alignment(speaking_block) == Qt.AlignmentFlag.AlignRight
     assert background(speaking_block) == QColor(style.CHAT_OWNER_SPEAKING_BUBBLE)
-    assert background(speaking_block).alpha() == 128
+    assert background(speaking_block).alpha() < QColor(style.CHAT_OWNER_BUBBLE).alpha()
+
+
+def test_an_owner_line_has_only_a_hint_of_blue(view):
+    view.show_lines([owner_line("How is the build?")])
+
+    owner_colour = background(block_with_text(view, "How is the build?"))
+    assert 30 <= owner_colour.alpha() <= 50
+    assert owner_colour.blue() > owner_colour.red()
 
 
 def italic_fragments(block) -> list[bool]:
