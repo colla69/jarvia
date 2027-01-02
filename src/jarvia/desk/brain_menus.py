@@ -4,7 +4,7 @@ import threading
 from collections.abc import Callable, Sequence
 from typing import Protocol
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QWidget
 
 from jarvia.claude_brain import BrainChoice
@@ -109,6 +109,9 @@ class BrainMenus(QWidget):
         # The name of the connected session that the menus show, or None for the helper.
         self._shown_session: str | None = None
         self._session = _ShownSession()
+        # Kept apart from `_session`, which is new after the owner leaves and comes back: a
+        # second typing into the same tab must wait for the first to end.
+        self._sessions_being_typed: set[str] = set()
         self._model_menu = _menu("modelMenu", MODEL_TIP)
         self._effort_menu = _menu("effortMenu", EFFORT_TIP)
         layout = QHBoxLayout(self)
@@ -120,6 +123,8 @@ class BrainMenus(QWidget):
         self._model_named.connect(self._show_answering_model)
         self._terminal_checked.connect(self._show_terminal_check)
         self._typing_ended.connect(self._show_typing_result)
+        self._model_menu.installEventFilter(self)
+        self._effort_menu.installEventFilter(self)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.refresh)
         self._timer.start(REFRESH_MILLISECONDS)
@@ -194,6 +199,12 @@ class BrainMenus(QWidget):
         if self._shown_session is None:
             self._model_menu.setToolTip(self._helper_model_tip)
 
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        """Drop the mouse wheel over a menu of a session: one stray turn would type into it."""
+        if event.type() == QEvent.Type.Wheel and self._shown_session is not None:
+            return True
+        return super().eventFilter(watched, event)
+
     def _check_terminal_of(self, session_name: str) -> None:
         session_models = self._session_models
         if session_models is None:
@@ -214,9 +225,11 @@ class BrainMenus(QWidget):
     def _type_into_session(self, choice: BrainChoice) -> None:
         session_name = self._shown_session
         session_models = self._session_models
-        if session_name is None or session_models is None or self._session.is_typing:
+        if session_name is None or session_models is None:
             return
-        self._session.is_typing = True
+        if session_name in self._sessions_being_typed:
+            return
+        self._sessions_being_typed.add(session_name)
         self._show_the_session()
 
         def type_choice() -> None:
@@ -233,9 +246,9 @@ class BrainMenus(QWidget):
         self, session_name: str, typed_choice: BrainChoice | None, line: str
     ) -> None:
         self._report_note(line)
+        self._sessions_being_typed.discard(session_name)
         if session_name != self._shown_session:
             return
-        self._session.is_typing = False
         if typed_choice is not None:
             self._session.remember_typed(typed_choice)
         self._show_the_session()
@@ -266,8 +279,9 @@ class BrainMenus(QWidget):
             TERMINAL_EFFORT_TIP.format(name=session_name),
         )
         # While Jarvia types, a second choice must wait.
-        self._model_menu.setEnabled(not session.is_typing)
-        self._effort_menu.setEnabled(not session.is_typing)
+        is_typing = session_name in self._sessions_being_typed
+        self._model_menu.setEnabled(not is_typing)
+        self._effort_menu.setEnabled(not is_typing)
 
 
 class _ShownSession:
@@ -275,7 +289,6 @@ class _ShownSession:
 
     def __init__(self) -> None:
         self.runs_in_terminal = False
-        self.is_typing = False
         self._newest_answer: SessionTextLine | None = None
         # The model that Jarvia typed, until an answer newer than `_answer_before_typing`.
         self._typed_model = ""
