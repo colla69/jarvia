@@ -1,4 +1,4 @@
-"""The orb in the middle of the window, which shows what Jarvia does."""
+"""The small orb in the top bar of the window, which shows what Jarvia does."""
 
 import time
 
@@ -12,18 +12,19 @@ from PySide6.QtGui import (
     QRadialGradient,
     QShowEvent,
 )
-from PySide6.QtWidgets import QSizePolicy, QWidget
+from PySide6.QtWidgets import QWidget
 
 from jarvia.desk.orb_motion import OrbLook, orb_look
 from jarvia.desk.state import DeskState
 
 FRAME_MILLISECONDS = 33
-ORB_HEIGHT_PIXELS = 160
-# Parts of the shorter side of the widget, so that the largest ring still fits.
+ORB_SIZE_PIXELS = 24
+# Parts of the shorter side of the widget. The largest ring, 1.75 * 1.3 of the orb, and half
+# of its pen still fit inside the widget: 24 * 0.2 * 1.75 * 1.3 + 0.75 is under 12.
 ORB_RADIUS_SHARE = 0.2
 RING_RADIUS_OF_ORB = 1.75
 GLOW_RADIUS_OF_ORB = 2.2
-RING_WIDTH_PIXELS = 3
+RING_WIDTH_PIXELS = 1.5
 
 
 class OrbWidget(QWidget):
@@ -42,9 +43,7 @@ class OrbWidget(QWidget):
         super().__init__()
         self._state = DeskState.IDLE
         self._level = 0.0
-        self.setMinimumWidth(ORB_HEIGHT_PIXELS)
-        self.setFixedHeight(ORB_HEIGHT_PIXELS)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setFixedSize(ORB_SIZE_PIXELS, ORB_SIZE_PIXELS)
         self._frame_timer = QTimer(self)
         self._frame_timer.setInterval(FRAME_MILLISECONDS)
         self._frame_timer.timeout.connect(self.update)

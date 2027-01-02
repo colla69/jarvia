@@ -39,35 +39,32 @@ Only `Quit` ends Jarvia. An answer that is under way gets 10 seconds to end.
 
 From top to bottom:
 
-1. **The orb.** It shows what Jarvia does. It is small, stands at the top and keeps its size when
-   the window grows, so that the space below it is for the text.
-2. **The state in one word**, in the colour of the orb: `LISTENING`, `THINKING` or `SPEAKING`.
-   Nothing stands there while Jarvia waits for you.
-3. **Your words.** While you speak, the text heard so far. The words that two hearings in a row
-   agree on are white; the words that are still a guess are grey. After you finish, the line
-   shows the whole text until Jarvia answers.
-4. **Jarvia's last answer**, smaller than your words, aligned to the left and indented from both
-   edges. Each sentence is a paragraph of its own. Your next line clears it.
-5. **The waiting lines**, such as `Waiting for alpha, 3 min`.
-6. **The waiting screenshots.** Paste a picture into the input line with the paste key of
+1. **The top bar.** On the left a small orb, 24 pixels in each state, that shows what Jarvia does.
+   Right of it the name, `Jarvia`, or the session name while you are connected, and the state in
+   one word, in the colour of the orb: `LISTENING`, `THINKING` or `SPEAKING`. Nothing stands
+   there while Jarvia waits for you. On the right, `Back to Jarvia`, only while connected.
+2. **The whole talk**, as a chat, over all the height that is left. Your lines stand in bubbles
+   on the right, Jarvia's on the left, and above the first bubble of each speaker stand the name
+   and the time, small and grey. A bubble is a coloured band as wide as the chat, less a margin
+   on the side of the other speaker. The newest line is at the bottom, and the view goes there
+   when a new line comes; while nothing new comes, it stays where you scrolled. While you speak,
+   the last bubble on the right shows the words heard so far, in italics and paler, followed by
+   `…`. When you finish, it becomes your line. Jarvia's answer grows in one bubble on the left,
+   one sentence per line, as it speaks; the answer stands there once.
+3. **The waiting lines**, such as `Waiting for alpha, 3 min`.
+4. **The waiting screenshots.** Paste a picture into the input line with the paste key of
    your system, and Jarvia saves it and shows a small preview here, with a `×` button
    (tooltip `Remove screenshot`) that removes it. Press Enter to send your line with all
    waiting pictures; with a picture, Enter also sends an empty line. The helper reads each
-   picture from its file. Your words and the whole talk show your line followed by
+   picture from its file. The whole talk shows your line followed by
    `(1 screenshot)` or `(2 screenshots)`. If a picture cannot be saved, the note says
    `I could not save the screenshot.`
-7. **The input line**, with small icon buttons beside it. Enter sends what you typed.
+5. **The input line**, with small icon buttons beside it. Enter sends what you typed.
    Shift+Enter starts a new line, and Enter then sends all lines as one request. The field is
    one line high when it is empty, grows with the text up to five lines, and then scrolls;
    after Enter it is one line high again. The buttons stay at its bottom edge. A pasted text
    keeps its line breaks. Each button shows an icon and no
-   text; its name is in the tooltip. Left of the input line stands the button with three lines
-   (tooltip `Whole talk`). It shows and hides the whole conversation as a chat: your lines
-   stand in bubbles on the right, Jarvia's on the left, and above the first bubble of each
-   speaker stand the name and the time, small and grey. A bubble is a coloured band as wide as
-   the chat, less a margin on the side of the other speaker. The newest line is at the bottom, and
-   the view goes there when a new line comes; while nothing new comes, it stays where you
-   scrolled. The conversation is hidden at the start. With the voice on, two more buttons stand right of the input line: the
+   text; its name is in the tooltip. With the voice on, two buttons stand right of the input line: the
    speaker (tooltip `Mute voice`) and the microphone (tooltip `Mute mic`). While the speaker is
    pressed, its icon turns red with a line through it, the tooltip reads `Voice off`, and Jarvia
    speaks nothing; each answer still stands in the window, and a sentence that is spoken at the
@@ -76,12 +73,11 @@ From top to bottom:
    A second press switches each one on again.
 
 While you are [connected](connection.md) to a session, the middle is that session and nothing
-else, as in a chat program. At the top stands one row: `Connected to alpha` on the left, the
-state word small right of it while Jarvia hears or speaks, and `Back to Jarvia` on the right.
-Below it, the conversation of the session fills the whole height down to the input line: its
-earlier text, its full answers with code blocks in a fixed-width font, and one short line for its
-tool calls. The orb, the state word under it, your words, the last answer, the whole talk and its
-button are hidden until you go back; then they are as before. A click on a session card never freezes the
+else, as in a chat program. The top bar stays: the small orb, the session name such as `alpha`,
+the state word while Jarvia hears or speaks, and `Back to Jarvia` on the right. Below it, the
+conversation of the session fills the whole height down to the input line: its earlier text, its
+full answers with code blocks in a fixed-width font, and one short line for its tool calls. The
+whole talk is hidden until you go back; then it is as before. A click on a session card never freezes the
 window: a long conversation shows its newest 50 lines at once, and the older ones appear above
 them over the next moments.
 
@@ -159,7 +155,7 @@ Both columns read the board and the threads again every 2 seconds, only while th
 A window narrower than 800 pixels hides both columns.
 
 When Jarvia names an issue, a pull request or a page and knows its address, the name is a light
-blue link in its last answer, in its bubbles of the whole talk and in an open thread. A web address
+blue link in its bubbles of the whole talk and in an open thread. A web address
 that stands in the text is a link too. A click opens it in your browser, and the tooltip shows the
 address. The voice speaks only the name, never the address.
 
@@ -208,18 +204,18 @@ tray icon and no window.
 ## Try it
 
 1. Run `jarvia run`. The blue J appears in the tray.
-2. Click the icon with the left button. The window opens with a dim orb.
-3. Type "what's up?" and press Enter. The icon turns yellow, the orb turns violet and says
-   `THINKING`, and your line stays under it.
-4. When the answer comes, the orb turns amber, your line goes away and the answer stands under
-   the orb.
-5. Press the three-lines icon left of the input line (`Whole talk`) to see the whole
-   conversation: your line stands in a bubble on the right, the answer in one on the left, each
-   with the name and the time above it. Press it again to hide it.
-6. With the voice on, speak. The orb turns light green and its ring follows your voice. Your words
-   appear while you speak, the new ones grey.
+2. Click the icon with the left button. The window opens with a small dim orb in the top bar,
+   `Jarvia` right of it, and the whole talk below, down to the input line.
+3. Type "what's up?" and press Enter. The icon turns yellow, the orb turns violet, `THINKING`
+   stands in the top bar, and your line stands in a bubble on the right with `you` and the time
+   above it.
+4. When the answer comes, the orb turns amber and the answer grows in one bubble on the left,
+   one sentence per line. It stands there once.
+5. With the voice on, speak. The orb turns light green and its ring follows your voice.
+6. While you speak, the last bubble on the right shows your words in italics, paler, followed by
+   `…`. When you finish, it becomes your line.
 7. With the voice on, press the speaker icon (`Mute voice`) and ask something. The icon turns
-   red with a line through it. The answer stands under the orb, and you hear nothing. Press the
+   red with a line through it. The answer stands in the whole talk, and you hear nothing. Press the
    red speaker (`Voice off`) to hear Jarvia again.
 8. With the voice on, press the microphone icon (`Mute mic`) and speak. The icon turns red with
    a line through it. Nothing appears in the window, and the orb does not follow your voice.
@@ -241,11 +237,12 @@ tray icon and no window.
     lines show as a chat, the newest at the bottom, and `alpha is done.` stands in a bubble on
     the left under its time. After you talk to alpha, your line stands in a bubble on the right
     and the answer on the left. Click `back`: the rows come back.
-15. Click the card `alpha` on the left. The conversation of `alpha` fills the middle under the
-    row `Connected to alpha` … `Back to Jarvia`; the orb and your words are gone, and the rows on
-    the right stay. Scroll through the whole conversation, type a line and press Enter: it goes
-    to `alpha`. Click another card: the middle changes to that session at once. Click
-    `Back to Jarvia`: the orb and Jarvia's talk are back as before.
+15. Click the card `alpha` on the left. The top bar shows the small orb, `alpha` and
+    `Back to Jarvia`, and the conversation of `alpha` fills the middle below it; Jarvia's whole
+    talk is gone, and the rows on the right stay. Scroll through the whole conversation, type a
+    line and press Enter: it goes to `alpha`. Click another card: the middle changes to that
+    session at once. Click `Back to Jarvia`: the top bar says `Jarvia` again, and Jarvia's whole
+    talk is back as before.
 16. Click the bin right of `session alpha`. The row asks `Delete?` with `yes` and `no`. Click
     `no`: the bin comes back. Click the bin again, then `yes`: the row `session alpha` goes away.
     Restart Jarvia: it stays away, and `jarvia thread list` does not show it.
@@ -266,8 +263,8 @@ tray icon and no window.
     Ctrl+D to stop.
 22. With the voice on, switch the headset off and ask something in the window. The line
     `I cannot speak, so read my answers. …` stands at the foot of `SESSIONS` on the left,
-    wrapped to the column, and not above the input line. Press `Whole talk`: the note is not in
-    the talk. Switch the headset on again and ask something: the foot says that the voice is
+    wrapped to the column, and not above the input line. The note is not in the whole talk.
+    Switch the headset on again and ask something: the foot says that the voice is
     back.
 23. Take a screenshot to the clipboard, paste it into the input line, type "what do you see?"
     and press Enter. A small preview stands above the input line until Enter, your line reads
@@ -276,16 +273,16 @@ tray icon and no window.
     `jarvia run` again. Type "which word did I ask you to remember?". Jarvia answers
     `blorptangle`.
 25. Ask Jarvia for an open issue of one of your repositories on GitHub. Its name stands as a
-    light blue link under the orb. Move the mouse over it: the tooltip shows the address. Click
-    it: the issue opens in your browser. With the voice on, listen: Jarvia speaks the name and no
-    address.
-26. Make the window higher. The orb keeps its size, and the answer stays right under it. Press
-    `Whole talk`: the talk fills the space between the orb and the input line.
+    light blue link in Jarvia's bubble. Move the mouse over it: the tooltip shows the address.
+    Click it: the issue opens in your browser. With the voice on, listen: Jarvia speaks the name
+    and no address.
+26. Make the window higher. The orb keeps its size, and the whole talk fills the space between
+    the top bar and the input line.
 27. Type "first", press Shift+Enter, type "second" and press Enter. Before Enter the field is
     two lines high; after it, one line high again. Both lines go out as one request and stand
-    under each other under the orb.
+    under each other in one bubble.
 28. Ask for something that takes two or three sentences, such as "explain what a tray icon is".
-    Under the orb, each sentence starts at the same left edge, with a gap between two sentences.
+    The answer stands in one bubble, each sentence on its own line, and not a second time.
 
 ## What it cannot do
 
@@ -311,14 +308,16 @@ tray icon and no window.
 - The whole talk shows its last 200 lines.
 - A bubble shows no bold and no lists.
 - A bubble has no round corners and does not shrink to a short line.
-- The last answer under the orb shows no lists and no bold.
 - A notification, the row of a thread and your own lines show no link: a notification and a row
   show only the name, and your own line shows what you typed.
 - `jarvia chat` shows a link as it is written, such as `[issue 42](https://...)`.
 - Only `http` and `https` addresses become links, and Jarvia makes no link from a bare number
   such as `#42`.
-- While connected, the middle shows no orb and none of Jarvia's own talk, only the small state
-  word in the top row.
+- While connected, the middle shows none of Jarvia's own talk; only the top bar with the small
+  orb and the state word stays.
+- The whole talk cannot be hidden, and there is no view with only the last answer.
+- The words heard so far show in one colour; the window does not mark which words are still a
+  guess.
 - It does not show a session that runs on another machine. The helper cannot list those.
 - The question and the result on a card come only from the helper.
 - A card does not say on which machine the session runs.
