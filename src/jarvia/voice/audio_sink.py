@@ -25,9 +25,17 @@ SLOW_SECONDS = 1.0
 logger = logging.getLogger(__name__)
 
 
+def _do_nothing() -> None:
+    pass
+
+
 class AudioSink(Protocol):
-    def play(self, sound: SpokenSound) -> None:
-        """Play the sound and return when it has ended or `stop` was called."""
+    def play(self, sound: SpokenSound, on_started: Callable[[], None] = _do_nothing) -> None:
+        """Play the sound and return when it has ended or `stop` was called.
+
+        `on_started` is called once the output is open, right before the first sound plays.
+        When no output can be opened, it is not called.
+        """
         ...
 
     def stop(self) -> None:
@@ -86,7 +94,7 @@ class SoundDeviceSink:
         # Counts the calls of `play`, so a timer that fired late sees that a sound came since.
         self._plays_started = 0
 
-    def play(self, sound: SpokenSound) -> None:
+    def play(self, sound: SpokenSound, on_started: Callable[[], None] = _do_nothing) -> None:
         started = self._clock()
         self._stop_request.clear()
         with self._stream_lock:
@@ -103,6 +111,7 @@ class SoundDeviceSink:
             kept = self._stream_for(chosen, sound.sample_rate)
             if kept.stream_rate != sound.sample_rate:
                 sound = sound.at_rate(kept.stream_rate)
+            on_started()
             self._write_in_blocks(kept.stream, sound, started)
 
     def stop(self) -> None:

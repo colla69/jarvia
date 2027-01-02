@@ -16,7 +16,11 @@ from jarvia.connection import Connection  # noqa: E402
 from jarvia.desk.chat_view import LINE_SEPARATOR, ChatLine, ChatSide, ChatView  # noqa: E402
 from jarvia.desk.orb import ORB_SIZE_PIXELS, OrbWidget  # noqa: E402
 from jarvia.desk.state import DeskState  # noqa: E402
-from jarvia.desk.window import WINDOW_SIZE, ConversationWindow  # noqa: E402
+from jarvia.desk.window import (  # noqa: E402
+    SPEAKING_GAP_MILLISECONDS,
+    WINDOW_SIZE,
+    ConversationWindow,
+)
 from jarvia.session_board import Card, CardState  # noqa: E402
 from jarvia.session_text import SessionTextLine, TextKind  # noqa: E402
 from jarvia.threads import LineAuthor, Thread, ThreadLine  # noqa: E402
@@ -197,8 +201,14 @@ def test_the_view_says_that_jarvia_thinks_until_the_answer_starts(window):
     window.say("It is done.")
     wait_until(lambda: "It is done." in window.shown_text)
 
+    # Without a sound, Jarvia still works on the answer.
+    assert window.state == DeskState.THINKING
+    assert window.shown_text.splitlines()[-1] == "Friday is thinking …"
+
+    window.report_speaking_started()
+    wait_until(lambda: window.state == DeskState.SPEAKING)
+
     assert "thinking" not in window.shown_text
-    assert window.state == DeskState.SPEAKING
 
 
 def test_the_whole_talk_shows_the_owner_right_and_jarvia_left(window):
@@ -206,6 +216,7 @@ def test_the_whole_talk_shows_the_owner_right_and_jarvia_left(window):
     window.show()
     type_and_press_enter(window, "How is the build?")
     window.next_utterance()
+    window.report_speaking_started()
     window.say("It is done.")
     window.say("Tests pass.")
     wait_until(lambda: "Tests pass." in window.shown_text)
@@ -256,19 +267,19 @@ def test_a_line_sent_during_an_answer_makes_jarvia_think_once_it_is_taken(window
     type_and_press_enter(window, "How is the build?")
     window.next_utterance()
     window.say("It is done.")
+    window.report_speaking_started()
+    QtWidgets.QApplication.processEvents()
 
     type_and_press_enter(window, "What did I miss?")
 
     assert window.state == DeskState.SPEAKING
 
+    window.report_speaking_ended()
+    wait_until(lambda: window.state == DeskState.THINKING)
     assert window.next_utterance() == "What did I miss?"
 
     assert window.state == DeskState.THINKING
     assert window.shown_text.splitlines()[-1] == "Friday is thinking …"
-
-    window.say("Nothing.")
-
-    assert window.state == DeskState.SPEAKING
 
 
 def test_closing_the_window_hides_it_and_does_not_quit(window):
@@ -416,6 +427,32 @@ def test_the_window_shows_listening_while_an_utterance_is_recorded(window):
     wait_until(lambda: window.state == DeskState.IDLE)
 
 
+def test_a_spoken_notice_shows_speaking_for_as_long_as_it_is_heard(window):
+    window.show()
+    window.say("The build is done.")
+    threading.Thread(target=window.report_speaking_started).start()
+    wait_until(lambda: window.state == DeskState.SPEAKING)
+
+    threading.Thread(target=window.report_speaking_ended).start()
+    wait_until(lambda: window.state == DeskState.IDLE)
+
+
+def test_two_sentences_right_after_each_other_keep_the_orb_on_speaking(window):
+    shown_states = []
+    window.state_changed.connect(shown_states.append)
+    window.report_speaking_started()
+    QtWidgets.QApplication.processEvents()
+
+    window.report_speaking_ended()
+    QtWidgets.QApplication.processEvents()
+    window.report_speaking_started()
+    QtWidgets.QApplication.processEvents()
+    time.sleep(SPEAKING_GAP_MILLISECONDS / 1000 + 0.1)
+    QtWidgets.QApplication.processEvents()
+
+    assert set(shown_states) == {DeskState.SPEAKING}
+
+
 def test_what_was_heard_so_far_shows_until_the_whole_line_arrives(window):
     threading.Thread(target=window.report_heard_so_far, args=("Is the",)).start()
     wait_until(lambda: window.shown_text.endswith("You: Is the …"))
@@ -523,6 +560,7 @@ def test_a_sentence_that_looks_like_html_shows_as_it_is(window):
     type_and_press_enter(window, "How is the build?")
     window.next_utterance()
 
+    window.report_speaking_started()
     window.say("Use <b> for bold.")
     wait_until(lambda: "Use <b> for bold." in window.shown_text)
 

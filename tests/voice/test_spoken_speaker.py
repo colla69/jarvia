@@ -140,7 +140,7 @@ def test_an_engine_error_reaches_say():
 
 def test_a_sink_error_reaches_say_and_ends_the_synthesis():
     class BrokenSink(FakeSink):
-        def play(self, sound):
+        def play(self, sound, on_started=lambda: None):
             raise RuntimeError("the speaker broke")
 
     engine = FakeEngine(hold_back="Two.")
@@ -182,6 +182,87 @@ def test_a_slow_first_sound_is_logged_without_the_text(caplog):
 
     assert caplog.messages == [f"synthesis_slow seconds=2.0 characters={len(text)}"]
     assert "secret" not in caplog.text
+
+
+class SoundReports:
+    def __init__(self):
+        self.reports = []
+
+    def started(self):
+        self.reports.append("started")
+
+    def ended(self):
+        self.reports.append("ended")
+
+
+def test_the_start_comes_with_the_first_sound_and_not_with_the_call_of_say():
+    engine = FakeEngine(hold_back="Slow to make.")
+    sink = FakeSink(engine)
+    speaker = SpokenSpeaker(engine, sink)
+    sound = SoundReports()
+
+    thread = threading.Thread(
+        target=speaker.say, args=("Slow to make. Then more.", sound.started, sound.ended)
+    )
+    thread.start()
+    assert engine.held_back.wait(timeout=5)
+
+    assert sound.reports == []
+
+    engine.release()
+    seconds_until_done(thread)
+
+    assert sound.reports == ["started", "ended"]
+
+
+def test_the_end_is_reported_after_stop():
+    engine = FakeEngine()
+    sink = FakeSink(engine, play_until_stopped=True)
+    speaker = SpokenSpeaker(engine, sink)
+    sound = SoundReports()
+
+    thread = threading.Thread(
+        target=speaker.say, args=("A long sentence. Never heard.", sound.started, sound.ended)
+    )
+    thread.start()
+    assert sink.playing.wait(timeout=5)
+    assert sound.reports == ["started"]
+    speaker.stop()
+    seconds_until_done(thread)
+
+    assert sound.reports == ["started", "ended"]
+
+
+def test_the_end_is_reported_after_an_error_of_the_sink():
+    class SinkThatBreaksAfterTheFirstSound(FakeSink):
+        def play(self, sound, on_started=lambda: None):
+            if self.played_sounds:
+                raise RuntimeError("the speaker broke")
+            super().play(sound, on_started)
+
+    engine = FakeEngine()
+    speaker = SpokenSpeaker(engine, SinkThatBreaksAfterTheFirstSound(engine))
+    sound = SoundReports()
+
+    with pytest.raises(RuntimeError, match="the speaker broke"):
+        speaker.say("One. Two.", sound.started, sound.ended)
+
+    assert sound.reports == ["started", "ended"]
+
+
+def test_a_missing_output_reports_no_start():
+    class SinkWithoutOutput(FakeSink):
+        def play(self, sound, on_started=lambda: None):
+            raise ValueError("no sound output has a name like 'Example Buds'")
+
+    engine = FakeEngine()
+    speaker = SpokenSpeaker(engine, SinkWithoutOutput(engine))
+    sound = SoundReports()
+
+    with pytest.raises(ValueError):
+        speaker.say("Hello.", sound.started, sound.ended)
+
+    assert sound.reports == []
 
 
 def test_a_quick_first_sound_logs_nothing(caplog):

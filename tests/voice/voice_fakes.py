@@ -58,8 +58,9 @@ class FakeSink:
         self._play_until_stopped = play_until_stopped
         self._stopped = threading.Event()
 
-    def play(self, sound: SpokenSound) -> None:
+    def play(self, sound: SpokenSound, on_started: Callable[[], None] = lambda: None) -> None:
         self.just_before_playing()
+        on_started()
         self.played_sounds.append(sound)
         self.synthesized_when_played.append(list(self._engine.synthesized_texts))
         self._stopped.clear()

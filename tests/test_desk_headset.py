@@ -46,6 +46,7 @@ class FakeHeadsetWindow:
         self.heard = []
         self.notes = []
         self.listening = []
+        self.speaking = []
         self.heard_so_far = []
         self.sound_levels = []
         self.awaited = threading.Event()
@@ -73,6 +74,12 @@ class FakeHeadsetWindow:
 
     def report_listening_ended(self):
         self.listening.append("ended")
+
+    def report_speaking_started(self):
+        self.speaking.append("started")
+
+    def report_speaking_ended(self):
+        self.speaking.append("ended")
 
     def report_heard_so_far(self, text):
         self.heard_so_far.append(text)
@@ -148,7 +155,10 @@ class FakeEars:
 
 
 class FakeMouth:
-    """Notes what it says. With `blocks`, each text lasts until `stop` is called."""
+    """Notes what it says. With `blocks`, each text lasts until `stop` is called.
+
+    Like the real mouth, it reports the start of its sound, and its end once the text ends.
+    """
 
     def __init__(self, blocks=False):
         self.spoken = []
@@ -157,11 +167,13 @@ class FakeMouth:
         self._blocks = blocks
         self._stopped = threading.Event()
 
-    def say(self, text):
+    def say(self, text, on_sound_started=lambda: None, on_sound_ended=lambda: None):
+        on_sound_started()
         self.spoken.append(text)
         self.speaking.set()
         if self._blocks:
             self._stopped.wait(WAIT_SECONDS)
+        on_sound_ended()
 
     def stop(self):
         self.stop_calls += 1
@@ -655,7 +667,7 @@ def test_a_transcriber_that_stops_leaves_the_mouth_speaking(window, ears):
 
 def test_a_mouth_that_fails_leaves_the_text_in_the_window_and_the_listener_going(window, ears):
     class FailingMouth(FakeMouth):
-        def say(self, text):
+        def say(self, text, **sound_reports):
             raise OSError("the output is gone")
 
     headset = started_headset(window, ears, FailingMouth())
@@ -677,10 +689,10 @@ def test_a_mouth_that_failed_speaks_again_once_its_output_is_back(window, ears):
     class MouthWithoutOutputAtFirst(FakeMouth):
         output_is_there = False
 
-        def say(self, text):
+        def say(self, text, **sound_reports):
             if not self.output_is_there:
                 raise ValueError("no sound output has a name like 'Example Buds'")
-            super().say(text)
+            super().say(text, **sound_reports)
 
     mouth = MouthWithoutOutputAtFirst()
     headset = started_headset(window, ears, mouth)
@@ -707,10 +719,10 @@ class SwitchableMouth(FakeMouth):
 
     output_is_there = True
 
-    def say(self, text):
+    def say(self, text, **sound_reports):
         if not self.output_is_there:
             raise OSError("the output is gone")
-        super().say(text)
+        super().say(text, **sound_reports)
 
 
 SPEAKING_FAILED = "I cannot speak, so read my answers. I still hear you: the output is gone"
@@ -1110,7 +1122,7 @@ def test_an_unmuted_voice_speaks_the_next_sentence_of_the_same_answer(window, ea
 
 def test_a_muted_voice_shows_no_note_about_speaking(window, ears):
     class FailingMouth(FakeMouth):
-        def say(self, text):
+        def say(self, text, **sound_reports):
             raise OSError("the output is gone")
 
     headset = started_headset(window, ears, FailingMouth())
@@ -1120,6 +1132,69 @@ def test_a_muted_voice_shows_no_note_about_speaking(window, ears):
 
     assert window.spoken == ["It is done."]
     assert window.notes == []
+
+
+def test_a_spoken_sentence_reports_its_sound_to_the_window(window, ears):
+    headset = started_headset(window, ears, FakeMouth())
+
+    headset.say("It is done.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert window.speaking == ["started", "ended"]
+
+
+def test_a_muted_voice_reports_no_sound(window, ears):
+    headset = started_headset(window, ears, FakeMouth())
+
+    headset.mute_voice()
+    headset.say("It is done.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert window.speaking == []
+
+
+def test_a_missing_mouth_reports_no_sound(window, ears):
+    headset = started_headset(window, ears, mouth=None)
+
+    headset.say("It is done.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert window.spoken == ["It is done."]
+    assert window.speaking == []
+
+
+def test_a_mouth_that_fails_reports_no_sound(window, ears):
+    class FailingMouth(FakeMouth):
+        def say(self, text, **sound_reports):
+            raise OSError("the output is gone")
+
+    headset = started_headset(window, ears, FailingMouth())
+
+    headset.say("It is done.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert window.speaking == []
+
+
+def test_a_cut_off_sentence_reports_the_end_of_its_sound(window, ears):
+    mouth = FakeMouth(blocks=True)
+    headset = started_headset(window, ears, mouth)
+    speaking = threading.Thread(target=headset.say, args=("A long answer.",))
+    speaking.start()
+    mouth.speaking.wait(WAIT_SECONDS)
+
+    assert window.speaking == ["started"]
+
+    headset.mute_voice()
+    speaking.join(WAIT_SECONDS)
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert window.speaking == ["started", "ended"]
 
 
 def test_muted_listening_passes_on_no_heard_line(window, ears):

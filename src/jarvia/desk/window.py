@@ -54,6 +54,9 @@ WAITING_LINES_REFRESH_MILLISECONDS = 5000
 COLUMNS_REFRESH_MILLISECONDS = 2000
 # A narrower window shows only the middle.
 NARROWEST_WIDTH_WITH_COLUMNS = 800
+# When the next sentence starts within this time after the last one ended, the orb stays on
+# speaking, so it does not flicker between two sentences of one answer.
+SPEAKING_GAP_MILLISECONDS = 500
 MUTE_VOICE_BUTTON_TIP = "Mute voice"
 VOICE_MUTED_BUTTON_TIP = "Voice off"
 MUTE_MIC_BUTTON_TIP = "Mute mic"
@@ -128,6 +131,8 @@ class ConversationWindow(QWidget):
     _note_arrived = Signal(str)
     _listening_started = Signal()
     _listening_ended = Signal()
+    _speaking_started = Signal()
+    _speaking_ended = Signal()
     _heard_so_far_arrived = Signal(str)
     _sound_level_arrived = Signal(float)
     _mute_buttons_wanted = Signal()
@@ -287,6 +292,11 @@ class ConversationWindow(QWidget):
         self._note_arrived.connect(self.show_note)
         self._listening_started.connect(self._show_listening)
         self._listening_ended.connect(self._show_listening_ended)
+        self._speaking_gap_timer = QTimer(self)
+        self._speaking_gap_timer.setSingleShot(True)
+        self._speaking_gap_timer.timeout.connect(self._show_speaking_ended)
+        self._speaking_started.connect(self._show_speaking)
+        self._speaking_ended.connect(self._wait_for_the_next_sentence)
         self._heard_so_far_arrived.connect(self._show_heard_so_far)
         self._sound_level_arrived.connect(self._orb.show_level)
         self._mute_buttons_wanted.connect(self._show_mute_buttons)
@@ -451,6 +461,14 @@ class ConversationWindow(QWidget):
     def report_listening_ended(self) -> None:
         """Can be called from any thread."""
         self._listening_ended.emit()
+
+    def report_speaking_started(self) -> None:
+        """Jarvia's voice is heard now. Can be called from any thread."""
+        self._speaking_started.emit()
+
+    def report_speaking_ended(self) -> None:
+        """Can be called from any thread."""
+        self._speaking_ended.emit()
 
     def report_heard_so_far(self, text: str) -> None:
         """Show what the owner has said so far. Can be called from any thread."""
@@ -768,6 +786,18 @@ class ConversationWindow(QWidget):
 
     def _show_listening_ended(self) -> None:
         self._status.listening_ended()
+        self._refresh()
+
+    def _show_speaking(self) -> None:
+        self._speaking_gap_timer.stop()
+        self._status.speaking_started()
+        self._refresh()
+
+    def _wait_for_the_next_sentence(self) -> None:
+        self._speaking_gap_timer.start(SPEAKING_GAP_MILLISECONDS)
+
+    def _show_speaking_ended(self) -> None:
+        self._status.speaking_ended()
         self._refresh()
 
     def _show_mute_buttons(self) -> None:
