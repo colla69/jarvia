@@ -39,11 +39,11 @@ def test_a_text_with_a_line_break_is_written_on_one_line(tmp_path):
 
 def test_a_file_over_the_limit_keeps_its_newer_half(tmp_path):
     heard_log = HeardLog(tmp_path, made_up_clock)
-    number = 0
+    heard_log.add(PASSED_ON, "Line 1 is the oldest.")
     log_path = tmp_path / ".jarvia" / "heard.log"
-    while not log_path.exists() or log_path.stat().st_size <= LARGEST_LOG_BYTES * 0.99:
-        number += 1
-        heard_log.add(PASSED_ON, f"Line {number} " + "x" * 200)
+    old_line = "1970-01-12T00:00:00 passed-on             " + "x" * 200 + "\n"
+    with log_path.open("a") as log_file:
+        log_file.write(old_line * (LARGEST_LOG_BYTES // len(old_line) + 1))
 
     heard_log.add(PASSED_ON, "The newest line.")
 

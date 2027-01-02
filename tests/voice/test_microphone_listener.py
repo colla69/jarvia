@@ -46,6 +46,7 @@ def test_stop_closes_the_source_and_ends_the_input():
 
 
 def test_no_more_utterances_ends_the_input():
-    listener = MicrophoneListener([sound_number(1)], FakeTranscriber({1: ""}))
+    listener = MicrophoneListener([sound_number(1)], FakeTranscriber({1: "One."}))
 
+    assert listener.next_utterance() == "One."
     assert listener.next_utterance() is None
