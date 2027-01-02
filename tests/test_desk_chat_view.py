@@ -222,6 +222,20 @@ def test_a_line_that_falls_off_the_start_gives_the_next_line_its_head(applicatio
     small_view.deleteLater()
 
 
+def test_lines_that_fall_off_before_they_are_drawn_leave_the_head_on_top(application):
+    small_view = ChatView(most_lines=60)
+    lines = [other_line(f"Line {number}") for number in range(70)]
+    small_view.show_lines(lines[:60])
+    assert small_view.draws_older_lines
+
+    # At once, so that the 10 older lines are still waiting when they fall off.
+    small_view.show_lines(lines)
+
+    assert not small_view.draws_older_lines
+    assert block_texts(small_view)[:2] == ["Jarvia  21:59", "Line 10"]
+    small_view.deleteLater()
+
+
 def test_other_lines_at_the_start_draw_all_anew(view):
     view.show_lines([other_line("one"), other_line("two")])
 

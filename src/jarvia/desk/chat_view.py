@@ -147,7 +147,7 @@ class ChatView(QTextBrowser):
         if replaced_count:
             self._remove_drawn_lines(drawn_count - replaced_count, drawn_count)
         no_undrawn_line_is_left = change.dropped_count >= undrawn_before
-        if dropped_drawn_count and no_undrawn_line_is_left:
+        if change.dropped_count and no_undrawn_line_is_left:
             # The first line lost the line before it, so it may need its head now.
             self._remove_drawn_lines(0, 1)
             self._insert_lines(0, [self._shown_lines[0]], line_before=None)
