@@ -105,13 +105,7 @@ class SoundDeviceSink:
             self._cancel_idle_timer()
             self._idle = False
             self._plays_started += 1
-            try:
-                chosen = choose_output(self._wanted_device, self._sounddevice)
-            except ValueError:
-                # A headset that is gone leaves no stream behind that the sound system could
-                # move to the speakers.
-                self._close_kept_stream()
-                raise
+            chosen = self._choose_output_or_close_kept_stream()
             kept = self._stream_for(chosen, sound.sample_rate)
             if kept.stream_rate != sound.sample_rate:
                 sound = sound.at_rate(kept.stream_rate)
@@ -119,7 +113,8 @@ class SoundDeviceSink:
             self._write_in_blocks(kept.stream, sound, started)
 
     def check_output(self) -> None:
-        choose_output(self._wanted_device, self._sounddevice)
+        with self._stream_lock:
+            self._choose_output_or_close_kept_stream()
 
     def stop(self) -> None:
         self._stop_request.set()
@@ -137,6 +132,16 @@ class SoundDeviceSink:
         with self._stream_lock:
             if self._idle and self._plays_started == plays_when_the_timer_started:
                 self._close_kept_stream()
+
+    def _choose_output_or_close_kept_stream(self) -> ChosenDevice:
+        """Call with `_stream_lock` held."""
+        try:
+            return choose_output(self._wanted_device, self._sounddevice)
+        except ValueError:
+            # A headset that is gone leaves no stream behind that the sound system could
+            # move to the speakers.
+            self._close_kept_stream()
+            raise
 
     def _stream_for(self, chosen: ChosenDevice, sound_rate: int) -> _KeptStream:
         if self._kept is not None and self._kept.fits(chosen, sound_rate):

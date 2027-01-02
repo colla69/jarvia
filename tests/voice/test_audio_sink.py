@@ -294,6 +294,22 @@ def test_a_missing_output_closes_the_kept_stream_and_raises(library, monkeypatch
     assert len(library.streams[0].written_blocks) == 1
 
 
+def test_a_check_that_finds_the_output_missing_closes_the_kept_stream(library, monkeypatch):
+    monkeypatch.setenv("PULSE_SINK", "made-up-other-sink")
+    library.known_names = ["pulse"]
+    monkeypatch.setattr(
+        named_device, "system_outputs_named", lambda wanted: ["bluez_output.00_00_00_00_00_01.1"]
+    )
+    sink = SoundDeviceSink(device="Example Buds")
+    sink.play(a_sound(10))
+
+    monkeypatch.setattr(named_device, "system_outputs_named", lambda wanted: [])
+    with pytest.raises(ValueError, match="Is it connected"):
+        sink.check_output()
+
+    assert library.streams[0].closed
+
+
 def test_another_output_name_opens_a_new_stream(library, monkeypatch):
     monkeypatch.setenv("PULSE_SINK", "made-up-other-sink")
     library.known_names = ["pulse"]
