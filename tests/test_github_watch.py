@@ -6,6 +6,7 @@ import pytest
 
 from fakes import FakeClock
 from jarvia.github_watch import GhError, GitHubWatch, run_gh
+from jarvia.notices import LONGEST_NOTICE
 
 EVERY_SECONDS = 60
 CANNOT_REACH = "I cannot reach GitHub."
@@ -357,13 +358,28 @@ def test_many_changes_during_a_restart_give_one_notice(github, start_watch):
 
     [notice] = start_watch()()
 
-    links = ", ".join(
-        f"[issue {number}](https://github.com/ada/engine/issues/{number})" for number in range(1, 6)
+    assert notice == (
+        "engine: 7 issues are now on-dev: issue 1, issue 2, issue 3, issue 4, issue 5, …."
     )
-    assert notice == f"engine: 7 issues are now on-dev: {links}, …."
 
 
-def test_one_notice_for_many_changes_names_a_single_change_in_full(github, start_watch):
+def test_one_notice_for_two_large_groups_stays_short_enough_to_keep_both(github, start_watch):
+    start_watch()()
+    github.issues["ada/engine"] = {
+        number: (f"Issue {number}", ["on-dev"]) for number in range(1, 8)
+    }
+    github.pull_requests["ada/loom"] = {
+        number: (f"Pull request {number}", ["needs-input"]) for number in range(1, 7)
+    }
+
+    [notice] = start_watch()()
+
+    assert len(notice) <= LONGEST_NOTICE
+    assert "engine: 7 issues are now on-dev: " in notice
+    assert "loom: 6 pull requests need you: " in notice
+
+
+def test_one_notice_for_many_changes_names_a_single_change_with_its_title(github, start_watch):
     start_watch()()
     github.issues["ada/engine"] = {
         number: (f"Issue {number}", ["on-dev"]) for number in range(1, 6)
@@ -373,7 +389,7 @@ def test_one_notice_for_many_changes_names_a_single_change_in_full(github, start
     [notice] = start_watch()()
 
     assert notice.startswith("engine: 5 issues are now on-dev: ")
-    assert notice.endswith(f"; loom: {LOOM_PULL_REQUEST_2}, Weave, needs you.")
+    assert notice.endswith("; loom: pull request 2, Weave, needs you.")
 
 
 def test_many_changes_in_a_later_round_give_one_notice_each(github, next_round):

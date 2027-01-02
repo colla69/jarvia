@@ -25,7 +25,7 @@ SAVED_LABELS_NAME = "github-watch.json"
 NOTICE_INBOX_NAME = "github-notices"
 # More changes than these in the first round after a start become one notice, not a flood.
 MOST_SINGLE_NOTICES_AFTER_A_START = 5
-_MOST_LINKS_IN_A_SUMMARY = 5
+_MOST_NAMES_IN_A_SUMMARY = 5
 
 # `gh` returns the newest first. An older issue than these is not watched.
 _ITEMS_PER_LIST = 1000
@@ -84,9 +84,16 @@ class _Item:
         return f"[{self.kind} {self.number}]({self.url})"
 
     def notice_for(self, label: str) -> str:
+        return f"{_short_name(self.repository)}: {self.link}, {self._title_and_news(label)}."
+
+    def summary_part_for(self, label: str) -> str:
+        """The part of a summary notice for this single change. It has no URL, to stay short."""
+        return f"{_short_name(self.repository)}: {self.saved_name}, {self._title_and_news(label)}"
+
+    def _title_and_news(self, label: str) -> str:
         title = on_one_line(self.title)[:LONGEST_TITLE]
         news = "needs you" if label == NEEDS_INPUT_LABEL else f"is now {label}"
-        return f"{_short_name(self.repository)}: {self.link}, {title}, {news}."
+        return f"{title}, {news}"
 
 
 @dataclass(frozen=True)
@@ -294,21 +301,25 @@ class GitHubWatch:
 
 
 def _summary_notice(changes: list[_Change]) -> str:
-    """One notice for many changes, such as `engine: 7 issues are now on-dev: issue 12, …`."""
+    """One notice for many changes, such as `engine: 7 issues are now on-dev: issue 12, …`.
+
+    The items are named without a URL. The inbox cuts a notice at `LONGEST_NOTICE`, and the
+    links of two groups already pass it.
+    """
     changes_by_group: dict[tuple[str, str], list[_Change]] = {}
     for change in changes:
         changes_by_group.setdefault((change.item.repository, change.label), []).append(change)
     parts = []
     for (repository, label), group in changes_by_group.items():
         if len(group) == 1:
-            parts.append(group[0].item.notice_for(label).removesuffix("."))
+            parts.append(group[0].item.summary_part_for(label))
             continue
-        links = [change.item.link for change in group[:_MOST_LINKS_IN_A_SUMMARY]]
-        if len(group) > _MOST_LINKS_IN_A_SUMMARY:
-            links.append("…")
+        names = [change.item.saved_name for change in group[:_MOST_NAMES_IN_A_SUMMARY]]
+        if len(group) > _MOST_NAMES_IN_A_SUMMARY:
+            names.append("…")
         news = "need you" if label == NEEDS_INPUT_LABEL else f"are now {label}"
         things = _plural_of_kinds({change.item.kind for change in group})
-        parts.append(f"{_short_name(repository)}: {len(group)} {things} {news}: {', '.join(links)}")
+        parts.append(f"{_short_name(repository)}: {len(group)} {things} {news}: {', '.join(names)}")
     return "; ".join(parts) + "."
 
 
