@@ -239,9 +239,10 @@ def test_chat_speaks_notices_until_it_ends(config_path, monkeypatch, ending):
 class FakeGitHubWatch(FakeNoticeSource):
     created: list["FakeGitHubWatch"] = []
 
-    def __init__(self, repositories, labels, every_seconds):
+    def __init__(self, repositories, labels, every_seconds, state_folder):
         super().__init__(["engine: issue 1, Add gears, needs you."])
         self.settings = (repositories, labels, every_seconds)
+        self.state_folder = state_folder
         self.events = []
         FakeGitHubWatch.created.append(self)
 
@@ -274,6 +275,7 @@ def test_chat_speaks_the_notices_of_all_sources_and_logs_them(
 
     [watch] = created_watches
     assert watch.settings == (("ada/engine",), ("done",), 45)
+    assert watch.state_folder == tmp_path / ".jarvia"
     assert watch.events == ["start", "stop"]
     logged_lines = (tmp_path / "notices.log").read_text().splitlines()
     assert sorted(line.split(" ", 2)[2] for line in logged_lines) == sorted(notices)
