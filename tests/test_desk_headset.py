@@ -1138,6 +1138,8 @@ def test_a_spoken_sentence_reports_its_sound_to_the_window(window, ears):
     headset = started_headset(window, ears, FakeMouth())
 
     headset.say("It is done.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
 
     assert window.speaking == ["started", "ended"]
 
@@ -1147,6 +1149,8 @@ def test_a_muted_voice_reports_no_sound(window, ears):
 
     headset.mute_voice()
     headset.say("It is done.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
 
     assert window.speaking == []
 
@@ -1155,6 +1159,8 @@ def test_a_missing_mouth_reports_no_sound(window, ears):
     headset = started_headset(window, ears, mouth=None)
 
     headset.say("It is done.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
 
     assert window.spoken == ["It is done."]
     assert window.speaking == []
@@ -1168,6 +1174,8 @@ def test_a_mouth_that_fails_reports_no_sound(window, ears):
     headset = started_headset(window, ears, FailingMouth())
 
     headset.say("It is done.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
 
     assert window.speaking == []
 
@@ -1183,6 +1191,8 @@ def test_a_cut_off_sentence_reports_the_end_of_its_sound(window, ears):
 
     headset.mute_voice()
     speaking.join(WAIT_SECONDS)
+    ears.end()
+    headset.join(WAIT_SECONDS)
 
     assert window.speaking == ["started", "ended"]
 

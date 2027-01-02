@@ -216,6 +216,7 @@ def test_the_whole_talk_shows_the_owner_right_and_jarvia_left(window):
     window.show()
     type_and_press_enter(window, "How is the build?")
     window.next_utterance()
+    window.report_speaking_started()
     window.say("It is done.")
     window.say("Tests pass.")
     wait_until(lambda: "Tests pass." in window.shown_text)
@@ -427,6 +428,7 @@ def test_the_window_shows_listening_while_an_utterance_is_recorded(window):
 
 
 def test_a_spoken_notice_shows_speaking_for_as_long_as_it_is_heard(window):
+    window.show()
     window.say("The build is done.")
     threading.Thread(target=window.report_speaking_started).start()
     wait_until(lambda: window.state == DeskState.SPEAKING)
@@ -558,6 +560,7 @@ def test_a_sentence_that_looks_like_html_shows_as_it_is(window):
     type_and_press_enter(window, "How is the build?")
     window.next_utterance()
 
+    window.report_speaking_started()
     window.say("Use <b> for bold.")
     wait_until(lambda: "Use <b> for bold." in window.shown_text)
 

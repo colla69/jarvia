@@ -26,7 +26,7 @@ The icon is a circle with the letter J. Its colour shows the state, and its tool
 |---|---|
 | Blue | waiting for you |
 | Yellow | thinking |
-| Green | answering |
+| Green | answering, while you hear Jarvia |
 | Teal | listening |
 | Purple | said something while the window was hidden |
 | Red | the brain could not be started or died |
