@@ -5,7 +5,7 @@ description: Sees the screen and uses the pointer and the keyboard as a person w
 
 # See and use the screen
 
-You look at a picture of the screen, do one action with the pointer or the keyboard, and look again. This is slow: each step takes some seconds. So use a command or another skill when one reaches the same result, and use the screen only for what has no other way. For a web page, use the skill `browser` first.
+You look at a picture of the screen, do one action with the pointer or the keyboard, and look again. This is slow: each step takes some seconds. So use a command or another skill when one reaches the same result, and use the screen only for what has no other way. For a web page, use the skill `browser` first, and for another program of the desktop, the skill `apps`. Come here for the one step that they cannot do.
 
 ## Rules
 

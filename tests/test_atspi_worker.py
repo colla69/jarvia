@@ -1,5 +1,6 @@
 from jarvia.atspi_worker import (
     CHANGED_PAGE_MESSAGE,
+    CHANGED_WINDOW_MESSAGE,
     NO_READABLE_WINDOW_MESSAGE,
     answer_request,
 )
@@ -9,7 +10,15 @@ class FakeNode:
     """One node of a made-up AT-SPI tree. A child of None is a node that is gone."""
 
     def __init__(
-        self, role, name="", children=(), showing=True, selected=False, active=True, text=""
+        self,
+        role,
+        name="",
+        children=(),
+        showing=True,
+        selected=False,
+        active=True,
+        text="",
+        has_action=True,
     ):
         self._role = role
         self._name = name
@@ -18,6 +27,7 @@ class FakeNode:
         self._selected = selected
         self._active = active
         self.text = text
+        self._has_action = has_action
         self.presses = 0
         self.focuses = 0
 
@@ -41,6 +51,9 @@ class FakeNode:
 
     def is_active(self):
         return self._active
+
+    def has_action(self):
+        return self._has_action
 
     def press(self):
         self.presses += 1
@@ -170,3 +183,82 @@ def test_focus_says_whether_the_window_is_in_front():
 
     assert answer_request(desktop, {"action": "focus", "item": item}) == {"active": False}
     assert search.focuses == 1
+
+
+def desktop_of(*programs):
+    return FakeNode("desktop frame", children=programs)
+
+
+def settings_program(*window_nodes, name="made-up settings", title="Made-up Settings"):
+    return FakeNode("application", name, [FakeNode("frame", title, children=window_nodes)])
+
+
+def program_items(desktop, index, name):
+    request = {"action": "items", "program": {"index": index, "name": name}}
+    return answer_request(desktop, request)
+
+
+def test_programs_without_windows_are_left_out():
+    desktop = desktop_of(
+        FakeNode("application", "a program without windows"),
+        settings_program(FakeNode("push button", "Apply")),
+    )
+
+    assert answer_request(desktop, {"action": "programs"}) == {
+        "programs": [{"index": 1, "name": "made-up settings", "windows": ["Made-up Settings"]}]
+    }
+
+
+def test_jarvias_own_window_is_left_out():
+    jarvia = settings_program(FakeNode("push button", "Mute"), name="Jarvia", title="Jarvia")
+    desktop = desktop_of(jarvia, settings_program(FakeNode("push button", "Apply")))
+
+    listed = answer_request(desktop, {"action": "programs"})["programs"]
+
+    assert [program["name"] for program in listed] == ["made-up settings"]
+    assert program_items(desktop, 0, "Jarvia") == {"error": CHANGED_WINDOW_MESSAGE}
+
+
+def test_an_item_without_an_action_is_marked():
+    desktop = desktop_of(
+        settings_program(
+            FakeNode("push button", "Apply"),
+            FakeNode("list item", "Made-up page", has_action=False),
+            FakeNode("label", "Some text"),
+        )
+    )
+
+    items = program_items(desktop, 0, "made-up settings")["items"]
+
+    assert [(item["name"], item["can_press"]) for item in items] == [
+        ("Apply", True),
+        ("Made-up page", False),
+    ]
+
+
+def test_an_item_of_a_program_is_pressed_by_its_path():
+    apply = FakeNode("push button", "Apply")
+    desktop = desktop_of(FakeNode("application", "an editor"), settings_program(apply))
+    [item] = program_items(desktop, 1, "made-up settings")["items"]
+
+    program = {"index": 1, "name": "made-up settings"}
+    answer = answer_request(desktop, {"action": "press", "item": item, "program": program})
+
+    assert answer == {"title": "Made-up Settings"}
+    assert apply.presses == 1
+
+
+def test_a_program_that_moved_is_not_read():
+    desktop = desktop_of(settings_program(FakeNode("push button", "Apply")))
+
+    assert program_items(desktop, 0, "another program") == {"error": CHANGED_WINDOW_MESSAGE}
+
+
+def test_an_item_in_a_terminal_window_is_marked():
+    terminal = settings_program(
+        FakeNode("push button", "New Tab"), FakeNode("terminal"), name="made-up terminal"
+    )
+
+    [item] = program_items(desktop_of(terminal), 0, "made-up terminal")["items"]
+
+    assert item["in_terminal"] is True
