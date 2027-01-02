@@ -55,12 +55,13 @@ model menu shows the model of the newest answer in the conversation, such as
 it shows `?`. The conversation does not say how hard the session thinks, so the effort menu
 always shows `?`. Jarvia never guesses.
 
-Both menus are greyed out, because Jarvia cannot change a session that runs. Their tooltip says
-where you change it:
+Both menus are greyed out, and their tooltip names `/model` in the terminal and the model menu
+of the Claude app. This is where you change the model and the effort:
 
 | Kind of session | Where you change the model and the effort |
 |---|---|
-| a session in a terminal of this machine | `/model` and `/effort` in that terminal |
+| a session in a Konsole tab of this machine, on Linux | say "use sonnet here" or "think harder here", and Jarvia types `/model` or `/effort` into that tab; see [sessions](sessions.md#the-model-and-the-effort-of-a-session) |
+| a session in another terminal of this machine | `/model` and `/effort` in that terminal |
 | a Remote Control session that you started in a terminal | the model menu of the Claude app, or `/model` in its terminal |
 | a session that Jarvia opened | the model menu of the Claude app; the session has no terminal |
 | a session of the Claude app or the desktop program | the Claude app or the desktop program |
@@ -186,6 +187,9 @@ A connection does not survive a restart of Jarvia.
     of the answer, the model menu shows a Sonnet model.
 20. Click `Back to Jarvia`. The menus show Jarvia's own model and effort again, and you can
     choose from them.
+21. On Linux, run `alpha` in a Konsole tab, connect to it, and say "use haiku here" while it
+    waits. Jarvia types `/model haiku` into that tab, and after the next answer the model menu
+    shows a Haiku model.
 
 ## What it cannot do
 
@@ -206,8 +210,9 @@ A connection does not survive a restart of Jarvia.
 - The full text exists only for an interactive session of this machine. For a background
   session and a session of another machine, the window shows what went through Jarvia.
 - It shows the last 500 lines.
-- It cannot stop a running answer, run a slash command, change the model or the effort, or send
-  a picture to the session.
+- It cannot stop a running answer, run a slash command, or send a picture to the session. It
+  changes the model or the effort only by voice, and only of a session in a Konsole tab on Linux.
+  The menus in the top bar stay greyed out.
 - It cannot see the effort of the connected session, and it sees its model only in an answer
   whose text is on this machine. A change with `/model` shows after the next answer.
 - Only code blocks are formatted; other Markdown shows as typed.

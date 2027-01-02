@@ -113,7 +113,16 @@ Jarvia asks this question itself, such as "No answer from alpha after 15 minutes
    - If the owner names a session, it is that session.
    - If the owner names none, and the line starts with `[to session NAME]`, or its line after `[now]` does, it is the connected session NAME. Do not send this line to the session.
    - Otherwise the owner means you. Follow the skill `setup`, and stop.
-2. Jarvia cannot change the model or the effort of a session that runs. Say so in one sentence, with the session's name, and say where the owner changes it: with `/model` or `/effort` in the terminal of that session, or in the model menu of the Claude app. A session that Jarvia opened has no terminal, so for it name only the Claude app. Change nothing, and change nothing of your own instead.
+2. If `jarvia session list` names the session, Jarvia opened it, and it has no terminal. Say in one sentence that Jarvia cannot change its model or effort, and that the owner changes it in the model menu of the Claude app. Change nothing, and stop.
+3. Otherwise run these commands once, with the session's name in place of NAME:
+
+   ```bash
+   jarvia screen start
+   jarvia session model "NAME"
+   ```
+
+   For a model, add `--model MODEL`, with `opus`, `sonnet`, `haiku`, `fable` or the full model name in place of MODEL. For an effort, add `--effort EFFORT`, with one of `low`, `medium`, `high`, `xhigh` and `max`. For "think harder", take the next level above the one that the owner named before, or `high` if you do not know it. For both, add both.
+4. Say the line that the command prints, and nothing more. If it says that it typed nothing, do not try another way: do not send `/model` as a message, and do not use the skills `screen` or `apps` for it. Change nothing of your own instead.
 
 ## When the owner asks which sessions Jarvia opened
 
