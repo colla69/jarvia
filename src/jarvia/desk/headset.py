@@ -504,9 +504,8 @@ class Headset:
         if self._utterance_is_muted or not self._interrupts_by_speech:
             return
         self._utterance_lasted = True
-        # A sentence that waits for the owner is a part of the answer that they interrupt.
-        sentence_waits = self._speech_lock.locked()
-        if sentence_waits or self._spoke_during_the_utterance():
+        # A sentence that only waits for the owner is no interruption: it is spoken after the line.
+        if self._spoke_during_the_utterance():
             self._cut_off()
 
     def _heard_so_far(self, text: str) -> None:

@@ -450,24 +450,29 @@ def test_jarvia_waits_with_an_answer_until_the_owner_has_finished(window, ears):
     assert window.heard == ["Could you check the build?"]
 
 
-def test_lasting_speech_while_a_sentence_waits_silences_the_rest_of_the_answer(window, ears):
+def test_lasting_speech_while_a_sentence_waits_speaks_it_after_the_owner(window, ears):
     mouth = FakeMouth()
     headset = started_headset(window, ears, mouth)
     answer = threading.Thread(target=headset.say, args=("The second sentence.",))
+    spoken_while_the_owner_spoke = []
 
-    def the_owner_speaks_over_it():
+    def the_owner_keeps_speaking():
         answer.start()
         wait_until(lambda: "The second sentence." in window.spoken)
         ears.on_speech_lasted()
+        answer.join(0.2)
+        spoken_while_the_owner_spoke.extend(mouth.spoken)
 
-    ears.hear_in_parts("Wait", "Wait, not now.", between=the_owner_speaks_over_it)
+    ears.hear_in_parts("Wait", "Wait, one more thing.", between=the_owner_keeps_speaking)
     ears.end()
     headset.join(WAIT_SECONDS)
     answer.join(WAIT_SECONDS)
     headset.say("The third sentence.")
 
-    assert mouth.spoken == []
-    assert window.heard == ["Wait, not now."]
+    assert spoken_while_the_owner_spoke == []
+    assert mouth.stop_calls == 0
+    assert mouth.spoken == ["The second sentence.", "The third sentence."]
+    assert window.heard == ["Wait, one more thing."]
 
 
 def test_muting_the_voice_while_a_sentence_waits_for_the_owner_silences_it(window, ears):
