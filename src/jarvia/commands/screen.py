@@ -5,7 +5,7 @@ import sys
 
 from jarvia.commands import EXIT_OK
 from jarvia.commands._dependencies import Dependencies
-from jarvia.helper import HelperError, helper_folder
+from jarvia.helper import HelperError
 from jarvia.screen_control import (
     PICTURE_WIDTH,
     PicturePoint,
@@ -14,15 +14,9 @@ from jarvia.screen_control import (
     ScreenError,
     desktop_of_this_system,
 )
+from jarvia.screen_stop import picture_folder, refuse_when_stopped, stop_file
 
 EXIT_SCREEN_ERROR = 1
-PICTURE_FOLDER_NAME = "screen"
-# While this file is in the picture folder, the owner has stopped the screen work.
-STOP_FILE_NAME = "stopped"
-STOPPED_MESSAGE = (
-    "The owner stopped the screen work. Do no more screen actions for this request, "
-    "and say that you stopped."
-)
 
 # What each clicking action does: the button, and how many times.
 _CLICKS = {
@@ -79,19 +73,17 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         arguments.print_jarvia_help()
         return EXIT_OK
     try:
-        stop_file = helper_folder() / PICTURE_FOLDER_NAME / STOP_FILE_NAME
         if arguments.action == "stop":
-            stop_file.parent.mkdir(parents=True, exist_ok=True)
-            stop_file.touch()
+            stop_file().parent.mkdir(parents=True, exist_ok=True)
+            stop_file().touch()
             return EXIT_OK
         if arguments.action == "start":
-            stop_file.unlink(missing_ok=True)
+            stop_file().unlink(missing_ok=True)
             return EXIT_OK
-        if stop_file.exists():
-            raise ScreenError(STOPPED_MESSAGE)
+        refuse_when_stopped()
         control = ScreenControl(desktop_of_this_system())
         if arguments.action == "look":
-            for look in control.look(helper_folder() / PICTURE_FOLDER_NAME, arguments.screen):
+            for look in control.look(picture_folder(), arguments.screen):
                 print(
                     f"screen {look.screen_number}: {look.picture_file} "
                     f"({PICTURE_WIDTH} x {look.picture_height})"

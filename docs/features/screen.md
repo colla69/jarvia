@@ -2,7 +2,9 @@
 
 Jarvia can see the screen and use the pointer and the keyboard, as a person would. The helper
 takes a picture of the screen, does one action, and looks again, until the work is done. It is
-for the things that no command reaches: a button in an app, a form in a window.
+for the things that no command reaches: a button in an app, a form in a window. A web page goes
+through [the browser](browser.md) first, which is quicker, and through the screen only when that
+fails.
 
 ## How it works
 

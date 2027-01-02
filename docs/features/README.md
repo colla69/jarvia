@@ -7,6 +7,7 @@ run into.
 | Page | What the feature does |
 |---|---|
 | [Books](books.md) | Finds the books of your library and reads them aloud, with a bookmark in each |
+| [The browser](browser.md) | Reads the open tabs of the browser by name and presses buttons and links in them, on Linux |
 | [The character](character.md) | Gives Jarvia its name, the way it addresses you and its short, dry way of answering |
 | [The connection](connection.md) | Connects you to one session, so that what you say goes to it and its replies are read to you |
 | [The desk](desk.md) | Runs Jarvia in the background with a tray icon and a text window, once for each user |
