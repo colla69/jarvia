@@ -4,8 +4,9 @@ import logging
 import queue
 import threading
 import time
+import weakref
 from collections.abc import Callable
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future
 from dataclasses import dataclass, field
 
 from jarvia.mood import Mood
@@ -95,11 +96,7 @@ class SpokenSpeaker:
         self._sink = sink
         self._clock = clock
         # With more than 1, the engine gets up to that many chunks at the same time.
-        self._chunk_pool = (
-            ThreadPoolExecutor(max_workers=parallel_chunks, thread_name_prefix="mouth-chunk")
-            if parallel_chunks > 1
-            else None
-        )
+        self._chunk_pool = _ChunkPool(parallel_chunks) if parallel_chunks > 1 else None
         # One text at a time uses the engine. A cut-off text may still finish its sentence.
         self._engine_lock = threading.Lock()
         self._current_stop_request = threading.Event()
@@ -187,10 +184,16 @@ class SpokenSpeaker:
             self._is_saying = True
             # Set before the engine starts, so that a `stop` during synthesis reaches this text.
             self._current_stop_request = spoken.stop_request
+        # The check of the output can take a moment, so it runs on another thread too, and a
+        # `stop` still reaches `say` at once.
         if self._chunk_pool is None:
             threading.Thread(target=self._synthesize, args=(spoken,), daemon=True).start()
         else:
-            self._start_the_chunks_in_parallel(self._chunk_pool, spoken)
+            threading.Thread(
+                target=self._start_the_chunks_in_parallel,
+                args=(self._chunk_pool, spoken),
+                daemon=True,
+            ).start()
         return spoken
 
     def _take_prepared(self, text: str, mood: Mood) -> _SpokenText | None:
@@ -242,7 +245,7 @@ class SpokenSpeaker:
         finally:
             spoken.sounds.put(_NO_MORE_SOUND)
 
-    def _start_the_chunks_in_parallel(self, pool: ThreadPoolExecutor, spoken: _SpokenText) -> None:
+    def _start_the_chunks_in_parallel(self, pool: "_ChunkPool", spoken: _SpokenText) -> None:
         """Hand each chunk of the text to the pool, and return at once.
 
         The pool starts the chunks in the order they come, so the first chunk of an answer
@@ -360,6 +363,50 @@ class SpokenSpeaker:
             self._sink.play(sound, on_started=sound_report.sound_started)
         except Exception as error:
             playback_errors.append(error)
+
+
+# Each job is its result, the function and its arguments. `None` tells a thread to end.
+type _Jobs = queue.Queue[tuple[Future, Callable, tuple] | None]
+
+
+class _ChunkPool:
+    """A few threads that make chunks in the order they are handed in.
+
+    Unlike `ThreadPoolExecutor`, its threads never hold up the end of the program while Piper
+    still makes a chunk. They end when the pool is no longer used.
+    """
+
+    def __init__(self, thread_count: int) -> None:
+        self._jobs: _Jobs = queue.Queue()
+        for _ in range(thread_count):
+            threading.Thread(
+                target=_do_jobs, args=(self._jobs,), name="mouth-chunk", daemon=True
+            ).start()
+        # The threads hold only the queue, so the pool can be dropped, such as after a change
+        # of the settings. Then each thread gets the sign to end.
+        weakref.finalize(self, _end_the_threads, self._jobs, thread_count)
+
+    def submit(self, job: Callable[..., list[SpokenSound]], *arguments) -> Future:
+        result: Future = Future()
+        self._jobs.put((result, job, arguments))
+        return result
+
+
+def _do_jobs(jobs: _Jobs) -> None:
+    while (next_job := jobs.get()) is not None:
+        result, job, arguments = next_job
+        # False for a job that was cancelled before it started.
+        if not result.set_running_or_notify_cancel():
+            continue
+        try:
+            result.set_result(job(*arguments))
+        except Exception as error:
+            result.set_exception(error)
+
+
+def _end_the_threads(jobs: _Jobs, count: int) -> None:
+    for _ in range(count):
+        jobs.put(None)
 
 
 @dataclass(frozen=True)

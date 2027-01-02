@@ -613,3 +613,13 @@ def test_the_engine_gets_as_many_texts_at_once_as_the_setting_allows(parallel_ch
 
     assert engine.most_at_once == most_at_once
     assert sink.played_lengths() == [len(text) for text in ["Three.", "Four.", "One.", "Two."]]
+
+
+def test_the_threads_that_make_chunks_never_hold_up_the_end_of_the_program():
+    engine = SlowFirstEngine(slow_text="never spoken")
+    SpokenSpeaker(engine, FakeSink(engine), parallel_chunks=3)
+
+    chunk_threads = [thread for thread in threading.enumerate() if thread.name == "mouth-chunk"]
+
+    assert len(chunk_threads) >= 3
+    assert all(thread.daemon for thread in chunk_threads)
