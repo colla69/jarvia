@@ -528,8 +528,7 @@ class _OutputReader:
 
 def _choice_failed_sentence(failed_choice: BrainChoice, kept_choice: BrainChoice) -> str:
     return (
-        f"I could not switch to {failed_choice.spoken()}, "
-        f"so I stay with {kept_choice.spoken()}.\n"
+        f"I could not switch to {failed_choice.spoken()}, so I stay with {kept_choice.spoken()}.\n"
     )
 
 
