@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 
 from jarvia.connection import Connection, answer_line, is_for_the_connection
 from jarvia.desk import style
-from jarvia.desk.brain_menus import BrainMenus, BrainSettings
+from jarvia.desk.brain_menus import BrainMenus, BrainSettings, SessionModels
 from jarvia.desk.button_icons import BUTTON_ICON_SIZE, ButtonIcon, button_icon
 from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView
 from jarvia.desk.happened_feed import HappenedFeed, thread_chat_line
@@ -46,7 +46,7 @@ from jarvia.desk.state import (
 )
 from jarvia.mood import Mood
 from jarvia.session_board import Card, CardState
-from jarvia.session_text import MOST_TEXT_LINES, SessionTextLine, TextKind, newest_model_of
+from jarvia.session_text import MOST_TEXT_LINES, SessionTextLine, TextKind, newest_answer_of
 from jarvia.threads import Thread, ThreadLine, session_thread_title
 
 WINDOW_SIZE = (900, 640)
@@ -161,6 +161,7 @@ class ConversationWindow(QWidget):
         screenshots_folder: Path | None = None,
         session_text: SessionTextSource | None = None,
         brain_settings: BrainSettings | None = None,
+        session_models: SessionModels | None = None,
     ) -> None:
         """`waiting_lines` gives the lines above the input line, such as `Waiting for alpha`.
 
@@ -182,7 +183,8 @@ class ConversationWindow(QWidget):
         does nothing.
 
         With `brain_settings`, the top bar shows a menu for the model of the helper and one for
-        its effort. While connected, they show the model of that session, greyed out.
+        its effort. While connected, they show the model of that session, greyed out. With
+        `session_models`, they type a choice into a connected session in a terminal.
         """
         super().__init__()
         self._name = name
@@ -252,7 +254,9 @@ class ConversationWindow(QWidget):
         top_bar_layout.addWidget(self._state_word)
         top_bar_layout.addStretch(1)
         self._brain_menus = (
-            None if brain_settings is None else BrainMenus(brain_settings, self.show_note)
+            None
+            if brain_settings is None
+            else BrainMenus(brain_settings, self.show_note, session_models)
         )
         if self._brain_menus is not None:
             top_bar_layout.addWidget(self._brain_menus)
@@ -607,7 +611,7 @@ class ConversationWindow(QWidget):
             self._brain_menus.show_helper()
         elif self._brain_menus is not None:
             # Unknown until the conversation of the session arrives.
-            self._brain_menus.show_session(session_name, "")
+            self._brain_menus.show_session(session_name, None)
         self._view.setVisible(not is_connected)
         self._session_view.setVisible(is_connected)
 
@@ -635,7 +639,7 @@ class ConversationWindow(QWidget):
             self._show_what_went_through_jarvia(session_name)
             return
         if self._brain_menus is not None:
-            self._brain_menus.show_session(session_name, newest_model_of(lines))
+            self._brain_menus.show_session(session_name, newest_answer_of(lines))
         self._session_view.show_lines([_chat_line_of_session(line, session_name) for line in lines])
 
     def _show_what_went_through_jarvia(self, session_name: str) -> None:

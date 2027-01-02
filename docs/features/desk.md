@@ -52,8 +52,9 @@ From top to bottom:
    - The tooltip of the model menu names the model that really answers, such as
      `claude-sonnet-5-5`.
    - The first answer after a change of the model can take longer and cost more.
-   - While connected, the menus show the model of that session, or `?`, and are greyed out;
-     see [the connection](connection.md#the-model-of-the-session).
+   - While connected, the menus show the model of that session, or `?`. They change a session
+     in a Konsole tab on Linux, and are greyed out for every other session; see
+     [the connection](connection.md#the-model-of-the-session).
 2. **The whole talk**, as a chat, over all the height that is left. Your lines stand
    on the right, Jarvia's on the left, and above the first line of each speaker stand the name
    and the time, small and grey. Jarvia's lines stand as plain text on the window's background.
@@ -311,13 +312,13 @@ tray icon and no window.
     prints `haiku`. Ask something, then hold the mouse over the menu: the tooltip names a Haiku
     model. Ask "what did I say before?": the session is the same.
 30. Say or type "think harder". Within two seconds the effort menu shows the next level.
-31. Click the card `alpha` on the left. The two menus turn grey and show the model of `alpha`, or
-    `?`. After `Back to Jarvia`, they show Jarvia's own choice again.
+31. Click the card `alpha` of a session that Jarvia opened. The two menus turn grey and show the
+    model of `alpha`, or `?`. After `Back to Jarvia`, they show Jarvia's own choice again.
 
 ## What it cannot do
 
-- The menus choose the model of Jarvia's own helper only, not of a connected session, the
-  router or the tidy step. A change waits while the helper answers.
+- The menus choose the model of Jarvia's own helper, or of a connected session in a Konsole tab,
+  not of the router or the tidy step. A change waits while the helper answers.
 - A model name that Jarvia cannot use, written by hand in `config.toml`, shows as `Default`.
 - After a failed switch, the menu and the file still show the model that failed. Only the
   tooltip and the spoken sentence name the model that really answers. A later change of the

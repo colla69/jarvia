@@ -52,8 +52,12 @@ class Terminals(Protocol):
         ...
 
 
+def can_type_on_this_system() -> bool:
+    return sys.platform == "linux"
+
+
 def terminals_of_this_system() -> Terminals:
-    if sys.platform == "linux":
+    if can_type_on_this_system():
         from jarvia.terminal_konsole import KonsoleTerminals
 
         return KonsoleTerminals()
@@ -115,6 +119,20 @@ class SessionTyping:
             f"I typed {' and '.join(typed)} into {session_name}. "
             "Its next answer shows whether the change worked."
         )
+
+    def runs_in_terminal(self, session_name: str) -> bool:
+        """True when exactly one session of this machine has the name, in one tab of a terminal.
+
+        It does not look whether the session waits, as that changes from one moment to the next.
+        """
+        try:
+            process_id = self._session(session_name).process_id
+            if process_id is None:
+                return False
+            self._terminals.tab_of(process_id)
+        except TypingRefused:
+            return False
+        return True
 
     def _type_one(self, session_name: str, command: str) -> None:
         tab = self._ready_tab(session_name)

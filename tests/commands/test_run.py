@@ -566,3 +566,14 @@ def test_with_local_every_seconds_0_jarvia_never_reads_this_machine(config_path,
     assert main(["run"], lambda config, _: FakeBrain([])) == 0
 
     assert reads == []
+
+
+def test_the_menus_type_into_terminals_only_on_linux(monkeypatch):
+    from jarvia.commands.run import terminal_session_models
+    from jarvia.terminal_typing import SessionTyping
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert terminal_session_models("claude") is None
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert isinstance(terminal_session_models("claude"), SessionTyping)

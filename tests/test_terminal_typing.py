@@ -184,3 +184,34 @@ def test_a_refused_value_is_refused_before_anything_is_looked_up(choice):
 
     assert sessions.reads == 0
     assert terminals.looked_up == []
+
+
+def test_a_session_in_one_tab_runs_in_a_terminal_also_while_it_works():
+    busy_alpha = RunningSession("alpha", "/work/alpha", 4242, None, status="busy")
+    terminals = FakeTerminals(input_lines=["hello"])
+
+    assert _typing(FakeSessionList([busy_alpha]), terminals).runs_in_terminal("Alpha")
+    assert terminals.looked_up == [4242]
+    assert terminals.sent == []
+
+
+def test_a_session_outside_one_tab_runs_in_no_terminal():
+    terminals = FakeTerminals(tabs=[TypingRefused("The session runs outside Konsole.")])
+
+    assert not _typing(FakeSessionList([IDLE_ALPHA]), terminals).runs_in_terminal("alpha")
+
+
+@pytest.mark.parametrize(
+    "sessions",
+    [
+        None,
+        [],
+        [RunningSession("alpha", "/work/alpha", None, "bg-1", status="idle")],
+        [IDLE_ALPHA, RunningSession("alpha", "/work/other", 4343, None, status="idle")],
+    ],
+)
+def test_a_session_without_one_process_is_looked_up_in_no_terminal(sessions):
+    terminals = FakeTerminals()
+
+    assert not _typing(FakeSessionList(sessions), terminals).runs_in_terminal("alpha")
+    assert terminals.looked_up == []

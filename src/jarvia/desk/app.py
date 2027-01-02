@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
 from jarvia.atspi_worker import JARVIA_PROGRAM_NAME
 from jarvia.connection import Connection
-from jarvia.desk.brain_menus import BrainSettings
+from jarvia.desk.brain_menus import BrainSettings, SessionModels
 from jarvia.desk.single_instance import ShowRequests, ask_running_jarvia_to_show, instance_name
 from jarvia.desk.tray import DeskTray
 from jarvia.desk.window import ConversationWindow, SessionTextSource
@@ -45,6 +45,7 @@ def run_desk(
     screenshots_folder: Path | None = None,
     session_text: SessionTextSource | None = None,
     brain_settings: BrainSettings | None = None,
+    session_models: SessionModels | None = None,
 ) -> int:
     """Run `converse` in a worker thread, with the window as its listener and speaker.
 
@@ -56,7 +57,8 @@ def run_desk(
     text. It connects the owner to a session through `connection`. It keeps pasted screenshots
     in `screenshots_folder`. While connected, it shows the text of the session from
     `session_text`. With `brain_settings`, the window shows the menus for the model and the
-    effort of the helper. `on_ready` is called once, when the tray icon or the
+    effort of the helper, and with `session_models`, they change a connected session in a
+    terminal of this machine. `on_ready` is called once, when the tray icon or the
     window is up. Return when the owner chooses Quit, after the conversation has ended.
     """
     application = _application()
@@ -76,6 +78,7 @@ def run_desk(
         screenshots_folder=screenshots_folder,
         session_text=session_text,
         brain_settings=brain_settings,
+        session_models=session_models,
     )
     window.quit_requested.connect(application.quit)
     tray = _tray(name, window, helper_folder, application) if has_tray else None

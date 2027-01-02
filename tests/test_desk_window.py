@@ -8,8 +8,8 @@ import pytest
 # Also skip when Qt is installed but cannot load, for example without libEGL on Linux.
 QtWidgets = pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 
-from PySide6.QtCore import Qt  # noqa: E402
-from PySide6.QtGui import QColor, QGuiApplication, QImage, QKeySequence  # noqa: E402
+from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtGui import QColor, QGuiApplication, QImage, QKeySequence, QWheelEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
 from jarvia.claude_brain import BrainChoice  # noqa: E402
@@ -24,6 +24,7 @@ from jarvia.desk.window import (  # noqa: E402
 )
 from jarvia.session_board import Card, CardState  # noqa: E402
 from jarvia.session_text import SessionTextLine, TextKind  # noqa: E402
+from jarvia.terminal_typing import TypingRefused  # noqa: E402
 from jarvia.threads import LineAuthor, Thread, ThreadLine  # noqa: E402
 
 WAIT_SECONDS = 2
@@ -1606,13 +1607,14 @@ class FakeBrainSettings:
         return ""
 
 
-def window_with_brain_settings(settings, connection=None, session_text=None):
+def window_with_brain_settings(settings, connection=None, session_text=None, session_models=None):
     created = ConversationWindow(
         "Friday",
         session_cards=lambda: [Card("alpha", CardState.IDLE, "", time.time())],
         connection=connection or Connection(),
         brain_settings=settings,
         session_text=session_text,
+        session_models=session_models,
     )
     created.show()
     return created
@@ -1773,3 +1775,193 @@ def test_the_model_tooltip_names_the_answering_model(application):
 
 def test_without_brain_settings_the_window_has_no_menus(window):
     assert window.brain_menus is None
+
+
+class FakeSessionModels:
+    """Stands in for `SessionTyping`: it records each change, and types nothing."""
+
+    def __init__(self, runs_in_terminal=True, refusal="", typing_may_end=None):
+        self._runs_in_terminal = runs_in_terminal
+        self._refusal = refusal
+        # A `threading.Event` that holds each typing until it is set, or None.
+        self._typing_may_end = typing_may_end
+        self.changes = []
+
+    def runs_in_terminal(self, session_name):
+        return self._runs_in_terminal
+
+    def change(self, session_name, choice):
+        self.changes.append((session_name, choice))
+        if self._typing_may_end is not None:
+            self._typing_may_end.wait(WAIT_SECONDS)
+        if self._refusal:
+            raise TypingRefused(self._refusal)
+        return f"I typed it into {session_name}."
+
+
+def answer(text, model):
+    return SessionTextLine(TextKind.SESSION, datetime(2027, 1, 2, 10, 0), text, model)
+
+
+def connected_window_with_session_models(session_models, session_text=None):
+    window = window_with_brain_settings(
+        FakeBrainSettings(BrainChoice("sonnet", "high")),
+        Connection(),
+        session_text,
+        session_models,
+    )
+    click_card(window, "alpha")
+    wait_until(lambda: window.brain_menus.model_menu.isEnabled())
+    return window
+
+
+def test_the_menus_of_a_session_in_a_terminal_can_be_chosen(application):
+    window = connected_window_with_session_models(FakeSessionModels())
+    try:
+        menus = window.brain_menus
+        assert menu_entries(menus.model_menu) == ["?", "opus", "sonnet", "haiku", "fable"]
+        assert menu_entries(menus.effort_menu) == ["?", "low", "medium", "high", "xhigh", "max"]
+        assert menus.effort_menu.isEnabled()
+        assert "/model" in menus.model_menu.toolTip()
+    finally:
+        close_window(window)
+
+
+def test_a_chosen_model_is_typed_and_shown_until_the_next_answer(application):
+    session_models = FakeSessionModels()
+    session_text = FakeSessionText()
+    window = connected_window_with_session_models(session_models, session_text)
+    try:
+        menus = window.brain_menus
+        session_text.give([answer("Hi.", "claude-opus-5-5")])
+        wait_until(lambda: menus.model_menu.currentText() == "claude-opus-5-5")
+
+        choose_entry(menus.model_menu, "sonnet")
+        wait_until(lambda: menus.model_menu.currentText() == "sonnet …")
+
+        assert session_models.changes == [("alpha", BrainChoice("sonnet", ""))]
+        assert window.shown_note == "I typed it into alpha."
+        assert menus.model_menu.isEnabled()
+
+        # The same answer again confirms nothing.
+        session_text.give([answer("Hi.", "claude-opus-5-5")])
+        QtWidgets.QApplication.processEvents()
+        assert menus.model_menu.currentText() == "sonnet …"
+
+        session_text.give(
+            [answer("Hi.", "claude-opus-5-5"), answer("Hi again.", "claude-sonnet-5-5")]
+        )
+        wait_until(lambda: menus.model_menu.currentText() == "claude-sonnet-5-5")
+    finally:
+        close_window(window)
+
+
+def test_a_chosen_effort_is_typed_and_stays_unconfirmed(application):
+    session_models = FakeSessionModels()
+    window = connected_window_with_session_models(session_models)
+    try:
+        choose_entry(window.brain_menus.effort_menu, "max")
+
+        wait_until(lambda: window.brain_menus.effort_menu.currentText() == "max …")
+        assert session_models.changes == [("alpha", BrainChoice("", "max"))]
+    finally:
+        close_window(window)
+
+
+def test_a_refused_typing_shows_why_and_keeps_the_model(application):
+    session_models = FakeSessionModels(refusal="alpha works or asks something.")
+    window = connected_window_with_session_models(session_models)
+    try:
+        choose_entry(window.brain_menus.model_menu, "haiku")
+
+        wait_until(lambda: window.shown_note == "alpha works or asks something.")
+        wait_until(lambda: window.brain_menus.model_menu.isEnabled())
+        assert window.brain_menus.model_menu.currentText() == "?"
+    finally:
+        close_window(window)
+
+
+def test_the_entry_of_what_the_session_has_now_types_nothing(application):
+    session_models = FakeSessionModels()
+    window = connected_window_with_session_models(session_models)
+    try:
+        choose_entry(window.brain_menus.model_menu, "?")
+        QtWidgets.QApplication.processEvents()
+
+        assert session_models.changes == []
+    finally:
+        close_window(window)
+
+
+def test_the_menus_of_a_session_in_no_terminal_stay_greyed_out(application):
+    window = window_with_brain_settings(
+        FakeBrainSettings(BrainChoice()), Connection(), None, FakeSessionModels(False)
+    )
+    try:
+        click_card(window, "alpha")
+        time.sleep(0.1)
+        QtWidgets.QApplication.processEvents()
+
+        assert not window.brain_menus.model_menu.isEnabled()
+        assert not window.brain_menus.effort_menu.isEnabled()
+    finally:
+        close_window(window)
+
+
+def test_going_back_gives_the_menus_to_the_helper_again(application):
+    window = connected_window_with_session_models(FakeSessionModels())
+    try:
+        QTest.mouseClick(window.back_button, Qt.MouseButton.LeftButton)
+        QtWidgets.QApplication.processEvents()
+
+        assert window.brain_menus.model_menu.currentText() == "sonnet"
+        assert window.brain_menus.effort_menu.currentText() == "high"
+    finally:
+        close_window(window)
+
+
+def test_the_mouse_wheel_over_a_menu_of_a_session_types_nothing(application):
+    session_models = FakeSessionModels()
+    window = connected_window_with_session_models(session_models)
+    try:
+        menu = window.brain_menus.model_menu
+        wheel_down = QWheelEvent(
+            QPointF(5, 5),
+            QPointF(5, 5),
+            QPoint(0, 0),
+            QPoint(0, -120),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        QtWidgets.QApplication.sendEvent(menu, wheel_down)
+        QtWidgets.QApplication.processEvents()
+
+        assert session_models.changes == []
+        assert menu.currentText() == "?"
+    finally:
+        close_window(window)
+
+
+def test_a_second_choice_waits_for_the_typing_also_after_leaving_and_coming_back(application):
+    typing_may_end = threading.Event()
+    session_models = FakeSessionModels(typing_may_end=typing_may_end)
+    window = connected_window_with_session_models(session_models)
+    try:
+        choose_entry(window.brain_menus.model_menu, "sonnet")
+        wait_until(lambda: len(session_models.changes) == 1)
+
+        QTest.mouseClick(window.back_button, Qt.MouseButton.LeftButton)
+        click_card(window, "alpha")
+        time.sleep(0.1)
+        QtWidgets.QApplication.processEvents()
+        assert not window.brain_menus.model_menu.isEnabled()
+        choose_entry(window.brain_menus.effort_menu, "max")
+
+        typing_may_end.set()
+        wait_until(lambda: window.brain_menus.model_menu.isEnabled())
+        assert session_models.changes == [("alpha", BrainChoice("sonnet", ""))]
+    finally:
+        typing_may_end.set()
+        close_window(window)

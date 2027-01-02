@@ -33,6 +33,7 @@ from jarvia.notices import INBOX_FOLDER_NAME
 from jarvia.phrases import varied
 from jarvia.ports import Listener, Speaker
 from jarvia.refusal_log import STATE_FOLDER_NAME
+from jarvia.screen_stop import refuse_when_stopped
 from jarvia.session_board import BOARD_FOLDER_NAME, remove_card
 from jarvia.session_ending import EndResult, end_session
 from jarvia.session_text import SessionTextWatch, claude_folder, find_session_file
@@ -42,6 +43,7 @@ from jarvia.settings.character import CharacterConfig
 from jarvia.settings.update import UpdateConfig
 from jarvia.settings.voice import VoiceConfig
 from jarvia.start_line import BACK_LINES
+from jarvia.terminal_typing import SessionTyping, can_type_on_this_system, terminals_of_this_system
 from jarvia.threads import THREADS_FOLDER_NAME, delete_thread, session_thread_title
 from jarvia.update.layout import installed_layout, running_version
 from jarvia.update.switch import mark_healthy, report_rollback
@@ -147,6 +149,19 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
             lambda session_name: session_file_of(session_name, config.section(BrainConfig).command)
         ),
         brain_settings=BrainSettingsFile(start.config_path),
+        session_models=terminal_session_models(config.section(BrainConfig).command),
+    )
+
+
+def terminal_session_models(command: str) -> SessionTyping | None:
+    """What lets the menus type into a session in a terminal, or None on another system.
+
+    `command` is the `claude` command of the `[brain]` settings.
+    """
+    if not can_type_on_this_system():
+        return None
+    return SessionTyping(
+        lambda: read_running_sessions(command), terminals_of_this_system(), refuse_when_stopped
     )
 
 

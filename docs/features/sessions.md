@@ -96,7 +96,7 @@ they can:
 | Jarvia itself, not connected | the menus in the top bar | "use sonnet", "think harder", or the menus; see [settings](settings.md) |
 | a new session that Jarvia opens | the menus, once connected | "open a session in alpha with sonnet" |
 | a session that Jarvia opened and that runs | the menus, once connected | the model menu of the Claude app; the session has no terminal |
-| a session in a Konsole tab of this machine, on Linux | the menus, once connected | "use sonnet here" or "think harder here": Jarvia types `/model` or `/effort` into that tab |
+| a session in a Konsole tab of this machine, on Linux | the menus, once connected | the menus, or "use sonnet here" or "think harder here": Jarvia types `/model` or `/effort` into that tab |
 | a session in another terminal of this machine | the menus, once connected | `/model` and `/effort` in that terminal |
 | a session of the Claude app or the desktop program | the menus, once connected, when its text is on this machine | in the Claude app or the desktop program |
 
@@ -225,6 +225,9 @@ nothing of the old one.
     the tab of gamma gets the line.
 20. Run `jarvia session model gamma --effort hardest`. It says which efforts exist, and types
     nothing.
+21. Connect to gamma, and choose `haiku` in the model menu of the top bar. Jarvia types
+    `/model haiku` into gamma, and the menu shows `haiku …` until gamma's next answer; see
+    [the connection](connection.md#the-model-of-the-session).
 
 ## What it cannot do
 
@@ -238,8 +241,8 @@ nothing of the old one.
   Konsole gets nothing typed.
 - It reads the input line from the text of the tab. An input line whose text looks like the grey
   hint `Try "..."` counts as empty.
-- The menus in the top bar stay greyed out while connected, also for a session in Konsole, and
-  they show the chosen model only after the next answer.
+- The menus in the top bar show a model that Jarvia typed with `…`, until the next answer
+  confirms it. An effort keeps its `…`, because no answer names the effort.
 - A session that it opens cannot get the effort `max`.
 - It cannot answer the first questions of Remote Control for you.
 - It knows only what Claude Code reports about another session. It does not look into it.
