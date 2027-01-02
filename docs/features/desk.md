@@ -75,10 +75,13 @@ From top to bottom:
    tooltip reads `Mic off`, and Jarvia drops all that the microphone hears; typing still works.
    A second press switches each one on again.
 
-While you are [connected](connection.md) to a session, the middle shows the conversation of that
-session as a chat, below `Connected to alpha` and above your words: its earlier text, its full
-answers with code blocks in a fixed-width font, and one short line for its tool calls. The whole
-talk and its button are hidden until you go back. A click on a session card never freezes the
+While you are [connected](connection.md) to a session, the middle is that session and nothing
+else, as in a chat program. At the top stands one row: `Connected to alpha` on the left, the
+state word small right of it while Jarvia hears or speaks, and `Back to Jarvia` on the right.
+Below it, the conversation of the session fills the whole height down to the input line: its
+earlier text, its full answers with code blocks in a fixed-width font, and one short line for its
+tool calls. The orb, the state word under it, your words, the last answer, the whole talk and its
+button are hidden until you go back; then they are as before. A click on a session card never freezes the
 window: a long conversation shows its newest 50 lines at once, and the older ones appear above
 them over the next moments.
 
@@ -140,9 +143,8 @@ time, such as `14:07 alpha is done.` A long line is cut after two lines.
 
 A click on a row opens that thread. Its last 30 lines then stand in place of the rows as a chat,
 the newest at the bottom: your words in bubbles on the right under `you` and the time, Jarvia's
-on the left under `Jarvia` and the time, and a notice on the left under the time only. `back` shows the rows again. While you are
-[connected](connection.md) to a session, the thread of that session is open; when you go back to
-Jarvia, the rows come back. A thread that is deleted while it is open closes by itself.
+on the left under `Jarvia` and the time, and a notice on the left under the time only. `back` shows the rows again. A
+[connection](connection.md) to a session leaves this column as it was; it opens no thread. A thread that is deleted while it is open closes by itself.
 
 Each row has a small bin button right of its title, and the open thread has one left of `back`.
 A click on the bin deletes nothing yet: it asks `Delete?` with `yes` and `no`. `yes` removes the
@@ -239,8 +241,11 @@ tray icon and no window.
     lines show as a chat, the newest at the bottom, and `alpha is done.` stands in a bubble on
     the left under its time. After you talk to alpha, your line stands in a bubble on the right
     and the answer on the left. Click `back`: the rows come back.
-15. Click the card `alpha` on the left. The thread `session alpha` opens. Click `Back to Jarvia`:
-    the rows come back.
+15. Click the card `alpha` on the left. The conversation of `alpha` fills the middle under the
+    row `Connected to alpha` … `Back to Jarvia`; the orb and your words are gone, and the rows on
+    the right stay. Scroll through the whole conversation, type a line and press Enter: it goes
+    to `alpha`. Click another card: the middle changes to that session at once. Click
+    `Back to Jarvia`: the orb and Jarvia's talk are back as before.
 16. Click the bin right of `session alpha`. The row asks `Delete?` with `yes` and `no`. Click
     `no`: the bin comes back. Click the bin again, then `yes`: the row `session alpha` goes away.
     Restart Jarvia: it stays away, and `jarvia thread list` does not show it.
@@ -312,7 +317,8 @@ tray icon and no window.
 - `jarvia chat` shows a link as it is written, such as `[issue 42](https://...)`.
 - Only `http` and `https` addresses become links, and Jarvia makes no link from a bare number
   such as `#42`.
-- The thread of a connected session stays open until you go back to Jarvia, or click `back`.
+- While connected, the middle shows no orb and none of Jarvia's own talk, only the small state
+  word in the top row.
 - It does not show a session that runs on another machine. The helper cannot list those.
 - The question and the result on a card come only from the helper.
 - A card does not say on which machine the session runs.

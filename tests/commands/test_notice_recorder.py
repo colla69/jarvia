@@ -1,7 +1,7 @@
 from fakes import FakeNoticeSource
 from jarvia.commands._conversation import NoticeRecorder
 from jarvia.session_board import BOARD_FOLDER_NAME, CardState, set_card
-from jarvia.threads import THREADS_FOLDER_NAME, lines_of
+from jarvia.threads import THREADS_FOLDER_NAME, lines_of, threads
 
 
 def texts_of(helper_folder, title):
@@ -29,3 +29,13 @@ def test_an_inbox_notice_without_a_session_goes_to_updates(tmp_path):
     recorder.record(inbox, "Jarvia was updated.")
 
     assert texts_of(tmp_path, "updates") == ["Jarvia was updated."]
+
+
+def test_a_notice_of_the_unfiled_inbox_goes_to_no_thread(tmp_path):
+    set_card(tmp_path / BOARD_FOLDER_NAME, "alpha", CardState.IDLE)
+    inbox, unfiled_inbox = FakeNoticeSource([]), FakeNoticeSource([])
+    recorder = NoticeRecorder(tmp_path, inbox, [], unfiled_inbox)
+
+    recorder.record(unfiled_inbox, "Connected to alpha, sir.")
+
+    assert threads(tmp_path / THREADS_FOLDER_NAME) == []

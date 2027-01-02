@@ -55,7 +55,7 @@ QLabel#lastAnswer {{
     padding-left: 24px;
     padding-right: 24px;
 }}
-QLabel#stateWord {{
+QLabel#stateWord, QLabel#connectedStateWord {{
     font-size: 11px;
 }}
 QPlainTextEdit, QLineEdit, QPushButton {{

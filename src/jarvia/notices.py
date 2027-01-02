@@ -11,6 +11,8 @@ from pathlib import Path
 from jarvia.ports import NoticeSource
 
 INBOX_FOLDER_NAME = "notices"
+# A notice in this inbox is said, but filed in no thread, such as a change of the connection.
+UNFILED_INBOX_FOLDER_NAME = "notices-unfiled"
 NOTICE_LOG_NAME = "notices.log"
 LONGEST_NOTICE = 500
 
