@@ -15,12 +15,57 @@ def test_a_sent_line_makes_jarvia_think():
     assert status.state == DeskState.THINKING
 
 
-def test_the_first_line_of_the_answer_ends_the_thinking():
+def test_a_sentence_without_sound_keeps_jarvia_thinking():
     status = DeskStatus()
     status.owner_sent()
 
     status.jarvia_said(window_is_visible=True)
 
+    assert status.state == DeskState.THINKING
+
+
+def test_jarvia_speaks_only_while_sound_plays_and_thinks_again_after_it_during_the_answer():
+    status = DeskStatus()
+    status.owner_sent()
+    status.jarvia_said(window_is_visible=True)
+
+    status.speaking_started()
+
+    assert status.state == DeskState.SPEAKING
+    status.speaking_ended()
+    assert status.state == DeskState.THINKING
+
+
+def test_a_spoken_notice_shows_speaking_and_then_idle():
+    status = DeskStatus()
+    status.jarvia_said(window_is_visible=True)
+
+    status.speaking_started()
+
+    assert status.state == DeskState.SPEAKING
+    status.speaking_ended()
+    assert status.state == DeskState.IDLE
+
+
+def test_speaking_wins_over_an_unread_line():
+    status = DeskStatus()
+    status.jarvia_said(window_is_visible=False)
+
+    status.speaking_started()
+
+    assert status.state == DeskState.SPEAKING
+    status.speaking_ended()
+    assert status.state == DeskState.UNREAD
+
+
+def test_listening_wins_over_speaking():
+    status = DeskStatus()
+    status.speaking_started()
+
+    status.listening_started()
+
+    assert status.state == DeskState.LISTENING
+    status.listening_ended()
     assert status.state == DeskState.SPEAKING
 
 
@@ -28,6 +73,8 @@ def test_waiting_for_the_owner_again_makes_jarvia_idle():
     status = DeskStatus()
     status.owner_sent()
     status.jarvia_said(window_is_visible=True)
+    status.speaking_started()
+    status.speaking_ended()
 
     status.owner_awaited()
 
@@ -62,7 +109,7 @@ def test_opening_the_window_during_an_answer_shows_the_answer():
 
     status.window_opened()
 
-    assert status.state == DeskState.SPEAKING
+    assert status.state == DeskState.THINKING
 
 
 def test_a_failed_brain_wins_over_an_unread_line():

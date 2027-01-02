@@ -73,6 +73,12 @@ class HeadsetWindow(Listener, Speaker, Protocol):
 
     def report_listening_ended(self) -> None: ...
 
+    def report_speaking_started(self) -> None:
+        """Jarvia's voice is heard now."""
+        ...
+
+    def report_speaking_ended(self) -> None: ...
+
     def report_heard_so_far(self, text: str) -> None:
         """Show what the owner has said so far, while they still speak."""
         ...
@@ -93,7 +99,16 @@ class HeadsetWindow(Listener, Speaker, Protocol):
 
 
 class Mouth(Protocol):
-    def say(self, text: str, mood: Mood = Mood.PLAIN) -> None: ...
+    def say(
+        self,
+        text: str,
+        mood: Mood,
+        on_sound_started: Callable[[], None],
+        on_sound_ended: Callable[[], None],
+    ) -> None:
+        """Speak the text in the mood. Call `on_sound_started` when its first sound plays, and
+        after it `on_sound_ended` when the text has ended, was stopped or failed."""
+        ...
 
     def stop(self) -> None: ...
 
@@ -390,7 +405,12 @@ class Headset:
         # still reach this one.
         self._speaking_mouth = mouth
         try:
-            mouth.say(text, mood)
+            mouth.say(
+                text,
+                mood,
+                on_sound_started=self._window.report_speaking_started,
+                on_sound_ended=self._window.report_speaking_ended,
+            )
         except Exception as error:
             # The mouth stays, so that the next sentence tries again: a headset that was
             # switched off may be back by then.

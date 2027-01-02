@@ -146,6 +146,31 @@ def test_an_output_that_is_away_plays_nowhere_and_is_found_once_it_is_back(libra
     assert library.streams[0].settings["device"] == "pulse"
 
 
+def test_the_start_is_reported_on_an_open_output_before_the_first_block(library):
+    blocks_when_started = []
+
+    def note_the_start():
+        stream = library.streams[0]
+        assert stream.started
+        blocks_when_started.append(len(stream.written_blocks))
+
+    SoundDeviceSink().play(a_sound(120), on_started=note_the_start)
+
+    assert blocks_when_started == [0]
+
+
+def test_an_output_that_is_away_reports_no_start(library, monkeypatch):
+    monkeypatch.setenv("PULSE_SINK", "made-up-other-sink")
+    library.known_names = ["pulse"]
+    starts = []
+    sink = SoundDeviceSink(device="Example Buds")
+
+    with pytest.raises(ValueError):
+        sink.play(a_sound(10), on_started=lambda: starts.append(1))
+
+    assert starts == []
+
+
 def test_an_output_that_refuses_the_rate_of_the_voice_gets_the_sound_at_its_own_rate(library):
     library.only_rate = 2 * SAMPLE_RATE
 

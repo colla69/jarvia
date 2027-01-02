@@ -34,6 +34,10 @@ class _Silence:
 logger = logging.getLogger(__name__)
 
 
+def _do_nothing() -> None:
+    pass
+
+
 class SpokenSpeaker:
     """A `Speaker` that speaks through a speech engine and an audio sink.
 
@@ -56,7 +60,19 @@ class SpokenSpeaker:
         self._engine_lock = threading.Lock()
         self._current_stop_request = threading.Event()
 
-    def say(self, text: str, mood: Mood = Mood.PLAIN) -> None:
+    def say(
+        self,
+        text: str,
+        mood: Mood = Mood.PLAIN,
+        on_sound_started: Callable[[], None] = _do_nothing,
+        on_sound_ended: Callable[[], None] = _do_nothing,
+    ) -> None:
+        """Speak the text in the mood, and return when it has ended or `stop` was called.
+
+        `on_sound_started` is called once, when the first sound of the text plays on an open
+        output. After it, `on_sound_ended` is called once when `say` ends: at the end of the
+        text, after `stop`, or after an error. When no sound played, neither is called.
+        """
         started = self._clock()
         stop_request = threading.Event()
         self._current_stop_request = stop_request
@@ -69,11 +85,14 @@ class SpokenSpeaker:
             args=(sentences, mood, sounds, stop_request),
             daemon=True,
         ).start()
+        sound_report = _SoundReport(on_sound_started)
         try:
-            self._play_sounds(sounds, stop_request, started, len(text))
+            self._play_sounds(sounds, stop_request, started, len(text), sound_report)
         finally:
             # When the sink fails, `say` ends early. This frees the engine for the next text.
             stop_request.set()
+            if sound_report.has_started:
+                on_sound_ended()
 
     def stop(self) -> None:
         """End the text being spoken, or its silence. `say` then returns within 0.2 seconds."""
@@ -110,6 +129,7 @@ class SpokenSpeaker:
         stop_request: threading.Event,
         started: float,
         text_length: int,
+        sound_report: "_SoundReport",
     ) -> None:
         waiting_for_the_first_sound = True
         while not stop_request.is_set():
@@ -127,7 +147,7 @@ class SpokenSpeaker:
             if waiting_for_the_first_sound:
                 waiting_for_the_first_sound = False
                 self._log_a_slow_first_sound(self._clock() - started, text_length)
-            self._play_until_done_or_stopped(sound, stop_request)
+            self._play_until_done_or_stopped(sound, stop_request, sound_report)
 
     def _log_a_slow_first_sound(self, seconds: float, text_length: int) -> None:
         # Only the length: the text itself never goes into the log.
@@ -135,14 +155,16 @@ class SpokenSpeaker:
             logger.warning("synthesis_slow seconds=%.1f characters=%d", seconds, text_length)
 
     def _play_until_done_or_stopped(
-        self, sound: SpokenSound, stop_request: threading.Event
+        self, sound: SpokenSound, stop_request: threading.Event, sound_report: "_SoundReport"
     ) -> None:
         # A stop can come in the instant before the sink starts the sound, when the sink has
         # nothing to stop yet. So the sink plays in its own thread, and after a stop this thread
         # tells the sink again and again to stop, until the sound has ended.
         playback_errors: list[Exception] = []
         player = threading.Thread(
-            target=self._play_noting_errors, args=(sound, playback_errors), daemon=True
+            target=self._play_noting_errors,
+            args=(sound, playback_errors, sound_report),
+            daemon=True,
         )
         player.start()
         player.join(timeout=STOP_CHECK_SECONDS)
@@ -153,8 +175,24 @@ class SpokenSpeaker:
         if playback_errors:
             raise playback_errors[0]
 
-    def _play_noting_errors(self, sound: SpokenSound, playback_errors: list[Exception]) -> None:
+    def _play_noting_errors(
+        self, sound: SpokenSound, playback_errors: list[Exception], sound_report: "_SoundReport"
+    ) -> None:
         try:
-            self._sink.play(sound)
+            self._sink.play(sound, on_started=sound_report.sound_started)
         except Exception as error:
             playback_errors.append(error)
+
+
+class _SoundReport:
+    """Passes on the first sound of one text, once, and remembers that it did."""
+
+    def __init__(self, on_sound_started: Callable[[], None]) -> None:
+        self._on_sound_started = on_sound_started
+        self.has_started = False
+
+    def sound_started(self) -> None:
+        if self.has_started:
+            return
+        self.has_started = True
+        self._on_sound_started()
