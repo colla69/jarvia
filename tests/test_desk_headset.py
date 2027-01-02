@@ -165,6 +165,8 @@ class FakeMouth:
         self.spoken = []
         self.moods = []
         self.stop_calls = 0
+        self.prepared = []
+        self.forget_calls = 0
         self.speaking = threading.Event()
         self._blocks = blocks
         self._stopped = threading.Event()
@@ -177,6 +179,12 @@ class FakeMouth:
         if self._blocks:
             self._stopped.wait(WAIT_SECONDS)
         on_sound_ended()
+
+    def prepare(self, text, mood):
+        self.prepared.append((text, mood))
+
+    def forget_prepared(self):
+        self.forget_calls += 1
 
     def stop(self):
         self.stop_calls += 1
@@ -461,6 +469,53 @@ def test_a_dropped_utterance_clears_the_words_already_shown(window, ears, words)
 
     assert window.heard_so_far == ["How is the build", ""]
     assert window.heard == []
+
+
+def test_prepare_reaches_the_mouth_and_shows_nothing(window, ears):
+    mouth = FakeMouth()
+    headset = started_headset(window, ears, mouth)
+
+    headset.prepare("The next sentence.", Mood.GRAVE)
+
+    assert mouth.prepared == [("The next sentence.", Mood.GRAVE)]
+    assert window.spoken == []
+    end_listening(headset, ears)
+
+
+def test_a_muted_voice_prepares_nothing_and_forgets_what_was_prepared(window, ears):
+    mouth = FakeMouth()
+    headset = started_headset(window, ears, mouth)
+
+    headset.mute_voice()
+    headset.prepare("Nobody hears this.", Mood.PLAIN)
+
+    assert mouth.prepared == []
+    assert mouth.forget_calls == 1
+    end_listening(headset, ears)
+
+
+def test_without_a_mouth_prepare_does_nothing(window, ears):
+    headset = started_headset(window, ears, None)
+
+    headset.prepare("Nobody hears this.", Mood.PLAIN)
+
+    end_listening(headset, ears)
+
+
+def test_after_a_cut_the_rest_of_the_answer_is_not_prepared(window, ears):
+    mouth = FakeMouth(blocks=True)
+    headset = started_headset(window, ears, mouth, config=STOP_WORD_CONFIG)
+    speaking = threading.Thread(target=headset.say, args=("A long answer.",))
+    speaking.start()
+    mouth.speaking.wait(WAIT_SECONDS)
+
+    ears.hear("Stop.")
+    speaking.join(WAIT_SECONDS)
+    headset.prepare("The rest of the answer.", Mood.PLAIN)
+
+    assert mouth.prepared == []
+    assert mouth.forget_calls >= 1
+    end_listening(headset, ears)
 
 
 def test_stop_alone_cuts_the_answer_off_and_silences_its_rest(window, ears):
@@ -948,6 +1003,21 @@ def end_listening(headset, ears):
     """End the thread of the headset, so that it does not outlive the test."""
     ears.end()
     headset.join(WAIT_SECONDS)
+
+
+def test_new_sound_settings_forget_what_the_old_mouth_prepared(window):
+    old_ears, new_ears = FakeEars(), FakeEars()
+    old_mouth, new_mouth = FakeMouth(), FakeMouth()
+    build_parts = PartsInTurn((old_ears, old_mouth), (new_ears, new_mouth))
+    headset = ready_headset(window, build_parts, old_ears)
+    headset.prepare("Made with the old voice.", Mood.PLAIN)
+
+    headset.use_config(changed_config(DEFAULT_CONFIG, MouthConfig, speed=1.5))
+    wait_until(lambda: has_new_sound_settings_note(window))
+
+    assert old_mouth.forget_calls == 1
+    assert new_mouth.forget_calls == 0
+    end_listening(headset, new_ears)
 
 
 def test_a_changed_mouth_speaks_the_next_sentence(window):

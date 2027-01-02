@@ -1,16 +1,17 @@
-"""Cuts a long sentence into clauses, so the speech engine can start on the first one sooner.
+"""Cuts a sentence into clauses, so the speech engine can start on the first one sooner.
 
 Piper returns the sound of a text only when the whole text is ready, so a shorter text is
-heard sooner.
+heard sooner. Only a sentence that starts from silence needs this. A sentence that is made
+while another one is heard goes to the engine in one piece, which also sounds more natural.
 
 split_into_clauses("First we look at the plan, then we pick the parts, and then we build it.")
-# ["First we look at the plan,", "then we pick the parts, and then we build it."]
+# ["First we look at the plan,", "then we pick the parts,", "and then we build it."]
 """
 
 import re
 
-LONGEST_UNSPLIT_CHARACTERS = 60
-SHORTEST_CLAUSE_CHARACTERS = 25
+LONGEST_UNSPLIT_CHARACTERS = 30
+SHORTEST_CLAUSE_CHARACTERS = 12
 
 # A comma, semicolon or colon with a space after it. A comma in `1,000` has none.
 _CUT_AFTER_MARK = re.compile(r"(?<=[,;:]) ")

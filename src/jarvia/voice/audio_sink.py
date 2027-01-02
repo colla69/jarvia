@@ -38,6 +38,10 @@ class AudioSink(Protocol):
         """
         ...
 
+    def check_output(self) -> None:
+        """Raise `ValueError`, as `play` would, when the output to play on is missing."""
+        ...
+
     def stop(self) -> None:
         """End the playback at once. Safe to call from another thread."""
         ...
@@ -113,6 +117,9 @@ class SoundDeviceSink:
                 sound = sound.at_rate(kept.stream_rate)
             on_started()
             self._write_in_blocks(kept.stream, sound, started)
+
+    def check_output(self) -> None:
+        choose_output(self._wanted_device, self._sounddevice)
 
     def stop(self) -> None:
         self._stop_request.set()
