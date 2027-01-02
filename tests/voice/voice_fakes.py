@@ -1,6 +1,7 @@
 """A fake speech engine and a fake audio sink, so tests load no voice and open no device."""
 
 import threading
+import time
 from collections.abc import Callable, Iterator
 
 import numpy
@@ -48,6 +49,53 @@ class FakeEngine:
 
     def release(self) -> None:
         self._released.set()
+
+
+class SlowFirstEngine:
+    """Makes each text in its own time: the text `slow_text` ends only after `release`.
+
+    So a chunk that started later is ready first. The engine notes how many texts it had at the
+    same time, and a text in `failing` raises an error.
+    """
+
+    def __init__(self, slow_text: str, failing: str | None = None) -> None:
+        self.slow_text = slow_text
+        self.failing = failing
+        self.slow_started = threading.Event()
+        self.finished_texts: list[str] = []
+        self.most_at_once = 0
+        self._released = threading.Event()
+        self._lock = threading.Lock()
+        self._running = 0
+
+    def synthesize(self, text: str, mood: Mood = Mood.PLAIN) -> Iterator[SpokenSound]:
+        with self._lock:
+            self._running += 1
+            self.most_at_once = max(self.most_at_once, self._running)
+        try:
+            if text == self.slow_text:
+                self.slow_started.set()
+                self._released.wait(timeout=5)
+            else:
+                # Long enough for a second text to come in at the same time, if it may.
+                time.sleep(0.05)
+            if text == self.failing:
+                raise RuntimeError(f"the engine broke on {text!r}")
+        finally:
+            with self._lock:
+                self._running -= 1
+                self.finished_texts.append(text)
+        yield sound_of(text)
+
+    def silence_after(self, mood: Mood) -> float:
+        return 0.0
+
+    def release(self) -> None:
+        self._released.set()
+
+    @property
+    def synthesized_texts(self) -> list[str]:
+        return self.finished_texts
 
 
 class FakeSink:

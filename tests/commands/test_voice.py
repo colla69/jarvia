@@ -5,6 +5,7 @@ from jarvia.voice.piper_engine import VoiceMissing
 from jarvia.voice.sound_library import PortAudioMissing, SoundDevices
 from jarvia.voice.system_devices import SystemDevices
 from jarvia.voice.voice_parts import VoicePartFailed
+from voice.voice_fakes import FakeEngine
 
 
 class FakeMouth:
@@ -226,5 +227,42 @@ def test_voice_moods_without_a_voice_prints_the_problem(config_path, monkeypatch
     monkeypatch.setattr("jarvia.voice.voice_parts.build_mouth", missing)
 
     assert main(["voice", "moods"]) == 1
+
+    assert "The mouth does not work: The voice is missing." in capsys.readouterr().err
+
+
+def test_voice_speed_prints_the_times_for_1_2_and_3_chunks_and_plays_nothing(
+    config_path, monkeypatch, capsys
+):
+    engines = []
+
+    def build_speech_engine(mouth, announce, parallel_chunks):
+        engines.append(parallel_chunks)
+        return FakeEngine()
+
+    def no_sink(*arguments, **keyword_arguments):
+        raise AssertionError("jarvia voice speed must play nothing")
+
+    monkeypatch.setattr("jarvia.voice.voice_parts.build_speech_engine", build_speech_engine)
+    monkeypatch.setattr("jarvia.voice.voice_parts.SoundDeviceSink", no_sink)
+
+    assert main(["voice", "speed"]) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert engines == [1, 2, 3]
+    for chunks, line in zip([1, 2, 3], lines, strict=False):
+        assert line.startswith(f"{chunks} at a time: first chunk ready after ")
+        assert "all chunks after" in line
+        assert line.endswith(" s of speech.")
+    assert "mouth.parallel_chunks" in lines[3]
+
+
+def test_voice_speed_without_a_voice_prints_the_problem(config_path, monkeypatch, capsys):
+    def missing(mouth, announce, parallel_chunks):
+        raise VoiceMissing("The voice is missing.")
+
+    monkeypatch.setattr("jarvia.voice.voice_parts.build_speech_engine", missing)
+
+    assert main(["voice", "speed"]) == 1
 
     assert "The mouth does not work: The voice is missing." in capsys.readouterr().err

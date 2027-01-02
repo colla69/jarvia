@@ -101,6 +101,7 @@ voice = "en_GB-alan-medium"
 speed = 1.15
 device = ""            # empty means the system default
 moods = true
+parallel_chunks = 1
 ```
 
 - `voice`: the name of a Piper voice. Jarvia refuses a path.
@@ -112,6 +113,20 @@ moods = true
   voice, Jarvia converts the sound to the output's own rate.
 - `moods`: `true` or `false`. With `false`, every sentence sounds plain. The marks are still
   removed.
+- `parallel_chunks`: a whole number from 1 to 4. It says how many chunks of speech Piper makes
+  at the same time. A chunk is a sentence, or a clause of the first sentence. The processor
+  cores are divided between the chunks, and the chunks still play in their order. With the
+  default 1, Piper makes one chunk after the other, as before.
+
+### Choosing `parallel_chunks`
+
+One chunk already uses several cores, so more chunks at once are not always faster. Run
+`jarvia voice speed` to see it on your machine. It makes a made-up answer of three sentences
+with 1, 2 and 3 chunks at a time and plays nothing. For each number it prints the seconds until
+the first chunk is ready, the seconds until all chunks are ready, and the seconds of speech
+that came out. The first time counts most, because it is the silence before Jarvia speaks. Put
+the number with the shortest times into `parallel_chunks`. When the times are about the same,
+keep 1.
 
 When the output with that name is not there, such as a headset that is off, Jarvia does not
 speak the sentence and never plays it on another output. In `jarvia run` the window shows the
@@ -170,6 +185,11 @@ The package `sounddevice` needs the PortAudio library. On Debian and Ubuntu it c
 12. With `jarvia run` and the voice on, ask for an answer of three sentences. The second and the
     third follow the first without a wait. Look in the log: no `gap_slow` line comes for them.
     Speak over Jarvia during the second sentence: it stops at once, and the third is not heard.
+13. Run `jarvia voice speed`. Nothing plays. It prints three lines, for 1, 2 and 3 chunks at a
+    time, and a last line that names `mouth.parallel_chunks`. Set `parallel_chunks` under
+    `[mouth]` to the fastest number, start `jarvia run`, and ask for an answer of three
+    sentences. The sentences come in their order, and speaking over Jarvia still stops it at
+    once.
 
 ## What it cannot do
 
@@ -181,6 +201,10 @@ The package `sounddevice` needs the PortAudio library. On Debian and Ubuntu it c
   its first word waits until Piper has made all of it.
 - A sentence that the helper has not written yet cannot be made ahead. Its wait is the helper's.
 - The 20 seconds, the clause lengths and the 3 sentences ahead have no setting.
+- `jarvia voice speed` measures only the default text and the plain mood, and it does not
+  choose the number for you. Piper does not run on the graphics card.
+- A chunk that Piper is making when you stop Jarvia is still made to its end, but it never
+  plays.
 - The melody of the voice does not change with the mood, only its pace, liveliness, volume and
   pauses. The values of the moods have no setting each.
 - A headset that falls asleep after the 20 seconds wakes up again for the next answer.

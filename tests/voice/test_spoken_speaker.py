@@ -5,7 +5,7 @@ import pytest
 
 from jarvia.mood import Mood
 from jarvia.voice.spoken_speaker import SpokenSpeaker
-from voice.voice_fakes import FakeEngine, FakeSink
+from voice.voice_fakes import FakeEngine, FakeSink, SlowFirstEngine
 
 # The issue allows 0.2 seconds. The test allows a little more, so a slow machine does not fail it.
 STOP_LIMIT_SECONDS = 0.3
@@ -548,3 +548,78 @@ def test_a_gap_while_nothing_was_there_to_say_is_not_logged(caplog):
         speaker.say("Second.")
 
     assert caplog.messages == []
+
+
+def test_chunks_made_at_the_same_time_play_in_their_order():
+    engine = SlowFirstEngine(slow_text="First.")
+    sink = FakeSink(engine)
+    speaker = SpokenSpeaker(engine, sink, parallel_chunks=2)
+
+    thread = say_in_background(speaker, "First. Second.")
+    assert wait_until(lambda: "Second." in engine.finished_texts)
+    engine.release()
+    seconds_until_done(thread)
+
+    assert engine.finished_texts == ["Second.", "First."]
+    assert sink.played_lengths() == [len("First."), len("Second.")]
+
+
+def test_stop_ends_the_chunks_being_made_and_none_plays_later():
+    engine = SlowFirstEngine(slow_text="First.")
+    sink = FakeSink(engine)
+    speaker = SpokenSpeaker(engine, sink, parallel_chunks=2)
+    speaker.prepare("First. Second.")
+    speaker.prepare("Third.")
+
+    thread = say_in_background(speaker, "First. Second.")
+    assert engine.slow_started.wait(timeout=5)
+    assert wait_until(lambda: "Second." in engine.finished_texts)
+    speaker.stop()
+    engine.release()
+    seconds_until_done(thread)
+    # Time for a chunk that was still being made to reach the sink, if nothing held it back.
+    time.sleep(0.1)
+
+    assert sink.played_sounds == []
+
+
+def test_an_error_in_one_chunk_is_raised_by_the_say_of_its_sentence():
+    engine = SlowFirstEngine(slow_text="Fine.", failing="Broken.")
+    sink = FakeSink(engine)
+    speaker = SpokenSpeaker(engine, sink, parallel_chunks=2)
+    speaker.prepare("Fine.")
+    speaker.prepare("Broken.")
+
+    assert wait_until(lambda: "Broken." in engine.finished_texts)
+    engine.release()
+    speaker.say("Fine.")
+    with pytest.raises(RuntimeError, match="Broken"):
+        speaker.say("Broken.")
+
+    assert sink.played_lengths() == [len("Fine.")]
+
+
+@pytest.mark.parametrize(("parallel_chunks", "most_at_once"), [(1, 1), (2, 2)])
+def test_the_engine_gets_as_many_texts_at_once_as_the_setting_allows(parallel_chunks, most_at_once):
+    engine = SlowFirstEngine(slow_text="never spoken")
+    sink = FakeSink(engine)
+    speaker = SpokenSpeaker(engine, sink, parallel_chunks=parallel_chunks)
+    speaker.prepare("One.")
+    speaker.prepare("Two.")
+
+    speaker.say("Three. Four.")
+    speaker.say("One.")
+    speaker.say("Two.")
+
+    assert engine.most_at_once == most_at_once
+    assert sink.played_lengths() == [len(text) for text in ["Three.", "Four.", "One.", "Two."]]
+
+
+def test_the_threads_that_make_chunks_never_hold_up_the_end_of_the_program():
+    engine = SlowFirstEngine(slow_text="never spoken")
+    SpokenSpeaker(engine, FakeSink(engine), parallel_chunks=3)
+
+    chunk_threads = [thread for thread in threading.enumerate() if thread.name == "mouth-chunk"]
+
+    assert len(chunk_threads) >= 3
+    assert all(thread.daemon for thread in chunk_threads)
