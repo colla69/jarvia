@@ -42,6 +42,9 @@ With the voice off, nothing changes, and Jarvia loads none of the voice packages
 `jarvia voice test` speaks one sentence, listens for one utterance, and prints what it heard
 and how long hearing took. The time runs from the end of your utterance to the text.
 
+`jarvia voice moods` speaks one sentence in each mood of the voice; see
+[the mouth](mouth.md#moods).
+
 `jarvia voice devices` lists the sound inputs and outputs by name. Use a name from this list
 for `ears.device` or `mouth.device`, or the name that the sound settings of the system show.
 

@@ -15,6 +15,8 @@ speed = {DEFAULT_SPEED}
 # The name of the sound output. Empty means the system default.
 # On Linux, a name from `jarvia voice devices` that starts with "system:" moves only Jarvia.
 device = ""
+# Whether the pace, liveliness, volume and pauses follow the mood of a sentence.
+moods = true
 """
 
 
@@ -23,15 +25,23 @@ class MouthConfig:
     voice: str
     speed: float
     device: str
+    moods: bool = True
 
 
 def from_table(table: dict) -> MouthConfig:
-    reject_unknown_keys(table, known_keys={"voice", "speed", "device"}, prefix="mouth.")
+    reject_unknown_keys(table, known_keys={"voice", "speed", "device", "moods"}, prefix="mouth.")
     return MouthConfig(
         voice=_name_without_path(table.get("voice", DEFAULT_VOICE), key="mouth.voice"),
         speed=_positive_number(table.get("speed", DEFAULT_SPEED), key="mouth.speed"),
         device=_text(table.get("device", ""), key="mouth.device"),
+        moods=_true_or_false(table.get("moods", True), key="mouth.moods"),
     )
+
+
+def _true_or_false(setting: object, key: str) -> bool:
+    if not isinstance(setting, bool):
+        raise ConfigError(f"{key} must be true or false")
+    return setting
 
 
 def _name_without_path(setting: object, key: str) -> str:

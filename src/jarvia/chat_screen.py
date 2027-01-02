@@ -10,6 +10,8 @@ from prompt_toolkit.output import Output
 from prompt_toolkit.patch_stdout import patch_stdout
 from prompt_toolkit.styles import Style
 
+from jarvia.mood import Mood
+
 OWNER_NAME = "You"
 
 # Only the names are coloured. The texts keep the terminal's default colour. The toolbar is
@@ -74,7 +76,8 @@ class ChatScreen:
                 self._prompt_is_waiting = False
                 self._last_on_screen = "owner"
 
-    def say(self, text: str) -> None:
+    def say(self, text: str, mood: Mood = Mood.PLAIN) -> None:
+        """The screen shows the text. The mood does not show."""
         with self._state_lock:
             if self._prompt_is_waiting:
                 self._say_as_notice(text)

@@ -14,7 +14,13 @@ from jarvia.voice.microphone import Microphone
 from jarvia.voice.microphone_listener import MicrophoneListener
 from jarvia.voice.model_files import ModelFileError, models_folder
 from jarvia.voice.patient_source import PatientSource
-from jarvia.voice.piper_engine import PiperEngine, VoiceMissing, ensure_voice
+from jarvia.voice.piper_engine import (
+    MOOD_VOICES,
+    PLAIN_VOICE_FOR_EVERY_MOOD,
+    PiperEngine,
+    VoiceMissing,
+    ensure_voice,
+)
 from jarvia.voice.silence_watch import SilenceWatch
 from jarvia.voice.silero_detector import SileroDetector
 from jarvia.voice.sound_level import LevelReportingSource
@@ -79,7 +85,7 @@ def build_voice_parts(
     """
     mouth, mouth_problem = None, None
     try:
-        mouth = _mouth(config.section(MouthConfig), announce)
+        mouth = build_mouth(config.section(MouthConfig), announce)
     except PART_PROBLEMS as error:
         mouth_problem = str(error)
     listener, listener_problem = None, None
@@ -144,6 +150,11 @@ def _microphone(
     return PatientSource(watched_microphone, announce)
 
 
-def _mouth(mouth: MouthConfig, announce: Callable[[str], None]) -> SpokenSpeaker:
-    engine = PiperEngine(ensure_voice(mouth.voice, announce), mouth.speed)
+def build_mouth(mouth: MouthConfig, announce: Callable[[str], None]) -> SpokenSpeaker:
+    """The mouth alone, without the ears. A problem of `PART_PROBLEMS` stops it.
+
+    mouth = build_mouth(config.section(MouthConfig), print)
+    """
+    mood_voices = MOOD_VOICES if mouth.moods else PLAIN_VOICE_FOR_EVERY_MOOD
+    engine = PiperEngine(ensure_voice(mouth.voice, announce), mouth.speed, mood_voices)
     return SpokenSpeaker(engine, SoundDeviceSink(mouth.device))

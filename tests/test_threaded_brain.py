@@ -80,6 +80,14 @@ def test_the_line_and_the_answer_are_in_the_thread_afterwards(folder):
     ]
 
 
+def test_the_answer_is_filed_without_marks_and_the_pieces_keep_them(folder):
+    brain = ThreadedBrain(FakeBrain([["It ran. [gr", "ave] Two tests failed."]]), folder)
+
+    assert ask(brain, "How did it go?") == "It ran. [grave] Two tests failed."
+
+    assert said(folder, "general")[-1] == (LineAuthor.JARVIA, "It ran. Two tests failed.")
+
+
 def test_a_failed_answer_is_not_filed(folder):
     brain = ThreadedBrain(FakeBrain([["Half ", RuntimeError("gone")]]), folder)
 

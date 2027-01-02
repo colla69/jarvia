@@ -69,7 +69,7 @@ def test_holds_the_speaking_lock_for_each_sentence_only(tmp_path):
     lock_was_held = []
 
     class LockWatchingSpeaker(FakeSpeaker):
-        def say(self, text):
+        def say(self, text, mood=None):
             super().say(text)
             lock_was_held.append(speaking.locked())
 
@@ -109,7 +109,7 @@ def test_a_notice_pauses_the_reading_which_goes_on_three_seconds_later(desk):
     waits_during_the_notice = []
 
     class NoticeSpeaker(FakeSpeaker):
-        def say(self, text):
+        def say(self, text, mood=None):
             super().say(text)
             waits_during_the_notice.append(desk.reader.read_next())
 
@@ -175,7 +175,7 @@ def test_the_thread_reads_and_closing_it_stores_the_place(tmp_path):
     has_spoken = threading.Event()
 
     class SignallingSpeaker(FakeSpeaker):
-        def say(self, text):
+        def say(self, text, mood=None):
             super().say(text)
             has_spoken.set()
 
@@ -198,7 +198,7 @@ def test_a_failing_speaker_pauses_the_reading_and_the_thread_lives_on(tmp_path, 
     has_spoken = threading.Event()
 
     class OnceBrokenSpeaker(FakeSpeaker):
-        def say(self, text):
+        def say(self, text, mood=None):
             super().say(text)
             if len(self.spoken) == 1:
                 raise OSError("made-up speaker failure")

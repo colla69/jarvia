@@ -7,6 +7,8 @@ from typing import Protocol
 import numpy
 from numpy.typing import NDArray
 
+from jarvia.mood import Mood
+
 
 @dataclass(frozen=True)
 class SpokenSound:
@@ -26,6 +28,10 @@ class SpokenSound:
 
 
 class SpeechEngine(Protocol):
-    def synthesize(self, text: str) -> Iterator[SpokenSound]:
-        """Yield the spoken text as pieces of sound, in order, as each piece is ready."""
+    def synthesize(self, text: str, mood: Mood = Mood.PLAIN) -> Iterator[SpokenSound]:
+        """Yield the text spoken in the mood as pieces of sound, in order, as each is ready."""
+        ...
+
+    def silence_after(self, mood: Mood) -> float:
+        """How many seconds of silence follow a sentence in this mood."""
         ...

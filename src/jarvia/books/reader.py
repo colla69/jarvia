@@ -12,6 +12,7 @@ from pathlib import Path
 from jarvia.books.book import Book
 from jarvia.books.bookmarks import Bookmarks, NamedMark, Place
 from jarvia.books.open_book import OpenBook, minutes_to_read
+from jarvia.mood import Mood
 from jarvia.ports import Brain, Speaker
 
 SECONDS_BEFORE_GOING_ON = 3.0
@@ -399,9 +400,9 @@ class InterruptingSpeaker:
         self._speaker = speaker
         self._reader = reader
 
-    def say(self, text: str) -> None:
+    def say(self, text: str, mood: Mood = Mood.PLAIN) -> None:
         with self._reader.interruption():
-            self._speaker.say(text)
+            self._speaker.say(text, mood)
 
 
 class InterruptingBrain:

@@ -31,6 +31,30 @@ this machine: no text and no sound leaves it.
 - The speaker button (tooltip `Mute voice`) in [the window](desk.md#the-window) keeps Jarvia
   silent until you press it again; the answers still show.
 
+## Moods
+
+The voice follows the mood of a sentence, so that bad news sounds like bad news. The helper
+starts a sentence with a mark: `[grave]` for bad news or a failure, `[light]` for a dry remark,
+`[urgent]` for something that cannot wait. Most sentences get no mark and sound as before.
+Jarvia removes the mark before the window, `jarvia chat`, the threads or the mouth get the
+sentence, so you never see or hear it. A Markdown link such as `[light](https://example.org)`
+is no mark. The apology for a failed answer is grave. A notice that the helper marked is said in
+its moods too.
+
+| Mood | Speed | Liveliness | Variation of length | Volume | Silence after the sentence |
+|---|---|---|---|---|---|
+| plain | 1.0 | 1.0 | 1.0 | 1.0 | 0 s |
+| light | 1.08 | 1.4 | 1.8 | 1.0 | 0.1 s |
+| grave | 0.82 | 0.8 | 0.8 | 0.85 | 0.4 s |
+| urgent | 1.15 | 1.0 | 0.7 | 1.0 | 0 s |
+
+Each value multiplies the value of a plain sentence: the speed multiplies `speed` under
+`[mouth]`, and the liveliness and the variation multiply the voice's own `noise_scale` and
+`noise_w_scale`. The silence comes after the last sound of the sentence, never before its first
+sound, and a stop ends it too. Nobody has listened to these values yet. `jarvia voice moods`
+speaks one made-up sentence in each mood, and prints the name of the mood first. It does not use
+the microphone.
+
 ## The voice
 
 The default voice is `en_GB-alan-medium`. Its two files lie in the folder `models` inside the
@@ -60,6 +84,7 @@ command looks like this:
 voice = "en_GB-alan-medium"
 speed = 1.15
 device = ""            # empty means the system default
+moods = true
 ```
 
 - `voice`: the name of a Piper voice. Jarvia refuses a path.
@@ -69,6 +94,8 @@ device = ""            # empty means the system default
   the system default. The name that the sound settings of the system show works too, such as
   `"Example Buds"` for a Bluetooth headset. When the output refuses the sample rate of the
   voice, Jarvia converts the sound to the output's own rate.
+- `moods`: `true` or `false`. With `false`, every sentence sounds plain. The marks are still
+  removed.
 
 When the output with that name is not there, such as a headset that is off, Jarvia does not
 speak the sentence and never plays it on another output. In `jarvia run` the window shows the
@@ -115,6 +142,11 @@ The package `sounddevice` needs the PortAudio library. On Debian and Ubuntu it c
 9. With `device` set to your headset, switch the headset off and ask something. The window shows
    the answer and the note that Jarvia cannot speak. Switch the headset on and ask again. Jarvia
    speaks the answer, and the window says "I can speak again." or another wording of it.
+10. Run `jarvia voice moods`. Jarvia prints `plain:`, `light:`, `grave:` and `urgent:`, and
+    speaks the same sentence after each. The grave one is slower and quieter, and a pause
+    follows it. Then ask something that fails, such as the state of a made-up build: a bad
+    answer sounds grave, and neither the window nor the voice shows a mark. Set `moods = false`
+    under `[mouth]` and run `jarvia voice moods` again: the four sentences sound the same.
 
 ## What it cannot do
 
@@ -125,6 +157,8 @@ The package `sounddevice` needs the PortAudio library. On Debian and Ubuntu it c
 - A long sentence without a comma, a semicolon or a colon is still made in one piece, so its
   first word waits until Piper has made all of it.
 - The 20 seconds and the clause lengths have no setting.
+- The melody of the voice does not change with the mood, only its pace, liveliness, volume and
+  pauses. The values of the moods have no setting each.
 - A headset that falls asleep after the 20 seconds wakes up again for the next answer.
 - Stopping Jarvia by speech needs a headset. Through a loudspeaker the microphone hears
   Jarvia's own voice, and Jarvia stops itself; use `interrupt = "stop word"` there.

@@ -5,6 +5,7 @@ from collections.abc import Callable, Iterator
 
 import numpy
 
+from jarvia.mood import Mood
 from jarvia.voice.speech_engine import SpokenSound
 
 FAKE_SAMPLE_RATE = 16000
@@ -21,21 +22,29 @@ class FakeEngine:
     """Turns each text into one sound and notes what it synthesized.
 
     A test that sets `hold_back` makes the engine wait before the text that `hold_back` names,
-    until the test calls `release`.
+    until the test calls `release`. `silences` gives the seconds of silence after each mood.
     """
 
-    def __init__(self, hold_back: str | None = None) -> None:
+    def __init__(
+        self, hold_back: str | None = None, silences: dict[Mood, float] | None = None
+    ) -> None:
         self.synthesized_texts: list[str] = []
+        self.synthesized_moods: list[Mood] = []
         self.hold_back = hold_back
         self.held_back = threading.Event()
         self._released = threading.Event()
+        self._silences = silences or {}
 
-    def synthesize(self, text: str) -> Iterator[SpokenSound]:
+    def synthesize(self, text: str, mood: Mood = Mood.PLAIN) -> Iterator[SpokenSound]:
         if text == self.hold_back:
             self.held_back.set()
             self._released.wait(timeout=5)
         self.synthesized_texts.append(text)
+        self.synthesized_moods.append(mood)
         yield sound_of(text)
+
+    def silence_after(self, mood: Mood) -> float:
+        return self._silences.get(mood, 0.0)
 
     def release(self) -> None:
         self._released.set()

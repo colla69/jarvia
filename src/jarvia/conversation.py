@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator, Sequence
 from typing import Self
 
 from jarvia.attention import Attention
+from jarvia.mood import Mood, split_mood, without_moods
 from jarvia.patience import with_acknowledgement
 from jarvia.phrases import varied
 from jarvia.ports import Brain, Listener, Speaker
@@ -69,8 +70,12 @@ def run_conversation(
                 if request
                 else [REPLY_TO_ONLY_THE_NAME]
             )
-            for sentence in sentences:
-                answer_speaker.say(sentence)
+            for marked_sentence in sentences:
+                mood, rest = split_mood(marked_sentence)
+                # A mark after a colon or a quote is not at the start of a sentence; it goes too.
+                sentence = without_moods(rest)
+                if sentence.strip():
+                    answer_speaker.say(sentence, mood)
         if attention is not None:
             attention.answered()
 
@@ -118,10 +123,10 @@ class _UninterruptedSpeaker:
         if self._holds_lock:
             self._speaking.release()
 
-    def say(self, text: str) -> None:
+    def say(self, text: str, mood: Mood = Mood.PLAIN) -> None:
         if not self._holds_lock:
             self._holds_lock = self._speaking.acquire()
-        self._speaker.say(text)
+        self._speaker.say(text, mood)
 
 
 def _answer_sentences(pieces: Iterator[str]) -> Iterator[str]:
@@ -132,7 +137,7 @@ def _answer_sentences(pieces: Iterator[str]) -> Iterator[str]:
     except _AnswerFailed as failure:
         # The utterance stays out of the log, because it is the owner's private speech.
         logger.error("brain_failed", exc_info=failure.__cause__)
-        yield varied(FAILED_ANSWERS)
+        yield f"[{Mood.GRAVE.value}] {varied(FAILED_ANSWERS)}"
 
 
 def _brain_pieces(brain: Brain, request: str) -> Iterator[str]:

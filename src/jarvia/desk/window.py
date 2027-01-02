@@ -43,6 +43,7 @@ from jarvia.desk.state import (
     Transcript,
     notification_text,
 )
+from jarvia.mood import Mood
 from jarvia.session_board import Card, CardState
 from jarvia.session_text import MOST_TEXT_LINES, SessionTextLine, TextKind
 from jarvia.threads import Thread, ThreadLine, session_thread_title
@@ -432,7 +433,8 @@ class ConversationWindow(QWidget):
             self._owner_line_taken.emit()
         return line
 
-    def say(self, text: str) -> None:
+    def say(self, text: str, mood: Mood = Mood.PLAIN) -> None:
+        """The window shows the text. The mood does not show."""
         self._jarvia_line_arrived.emit(text)
 
     def report_brain_failure(self) -> None:

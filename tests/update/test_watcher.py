@@ -49,7 +49,7 @@ class FakeSpeaker:
     def __init__(self):
         self.lines = []
 
-    def say(self, text):
+    def say(self, text, mood=None):
         self.lines.append(text)
 
 

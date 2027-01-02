@@ -57,7 +57,7 @@ class FakeChatScreen:
     def next_utterance(self) -> str | None:
         return None
 
-    def say(self, text: str) -> None:
+    def say(self, text: str, mood=None) -> None:
         self.said.append(text)
 
 
