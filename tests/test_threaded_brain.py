@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -149,11 +149,75 @@ def test_three_lines_of_mixed_talk_reach_the_helper_by_context(folder):
     ask(brain, "What does alpha do?")
     ask(brain, "Answer her that Friday works.")
 
-    third_question = inner.questions[2]
-    assert third_question.startswith("[thread: mail]\n")
-    assert "you: Read me the mail from Ada." in third_question
-    assert "What does alpha do?" not in third_question
+    last_exchange, mail_context = inner.questions[2].split("[thread: mail]\n")
+    assert last_exchange.startswith("[last exchange, thread: session alpha]\n")
+    assert "you: What does alpha do?" in last_exchange
+    assert "you: Read me the mail from Ada." in mail_context
+    assert "What does alpha do?" not in mail_context
     assert [text for _, text in said(folder, "session alpha")] == [
         "What does alpha do?",
         "Alpha runs the tests.",
+    ]
+
+
+def an_exchange(folder, title, minutes_ago):
+    said_at = datetime.now() - timedelta(minutes=minutes_ago)
+    add_line(folder, title, LineAuthor.OWNER, "Can you reach the printer?", said_at)
+    add_line(folder, title, LineAuthor.JARVIA, "Yes, it is online.", said_at)
+    return said_at
+
+
+def test_the_last_exchange_of_another_thread_comes_before_the_thread(folder):
+    fifteen_minutes_ago = datetime.now() - timedelta(minutes=15)
+    add_line(folder, "mail", LineAuthor.NOTICE, "Two new mails.", fifteen_minutes_ago)
+    exchange_time = f"{an_exchange(folder, 'printer access', minutes_ago=1):%H:%M}"
+    router = FakeRouter()
+    router.thread_titles = ["mail"]
+    inner = FakeBrain([["Here."]])
+
+    ask(ThreadedBrain(inner, folder, router.choose_thread), "Where is the answer to my question?")
+
+    assert inner.questions == [
+        "[last exchange, thread: printer access]\n"
+        f"{exchange_time} you: Can you reach the printer?\n"
+        f"{exchange_time} Jarvia: Yes, it is online.\n"
+        "[thread: mail]\n"
+        f"{fifteen_minutes_ago:%H:%M} notice: Two new mails.\n"
+        "[now]\n"
+        "Where is the answer to my question?"
+    ]
+
+
+def test_an_old_exchange_of_another_thread_is_not_shown(folder):
+    an_exchange(folder, "printer access", minutes_ago=11)
+    router = FakeRouter()
+    router.thread_titles = ["mail"]
+    inner = FakeBrain([["Here."]])
+
+    ask(ThreadedBrain(inner, folder, router.choose_thread), "Where is the answer to my question?")
+
+    assert inner.questions == ["Where is the answer to my question?"]
+
+
+def test_the_last_exchange_of_the_chosen_thread_is_not_repeated(folder):
+    an_exchange(folder, "printer access", minutes_ago=1)
+    router = FakeRouter()
+    router.thread_titles = ["printer access"]
+    inner = FakeBrain([["Here."]])
+
+    ask(ThreadedBrain(inner, folder, router.choose_thread), "Where is the answer to my question?")
+
+    assert "[last exchange" not in inner.questions[0]
+    assert inner.questions[0].count("Can you reach the printer?") == 1
+
+
+def test_the_chooser_gets_the_newest_talk(folder):
+    an_exchange(folder, "printer access", minutes_ago=1)
+    router = FakeRouter()
+
+    ask(ThreadedBrain(FakeBrain([["Here."]]), folder, router.choose_thread), "And the answer?")
+
+    assert [(talk.title, talk.line.text) for talk in router.thread_talks[0]] == [
+        ("printer access", "Can you reach the printer?"),
+        ("printer access", "Yes, it is online."),
     ]

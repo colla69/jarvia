@@ -19,7 +19,7 @@ from jarvia.thread_choice import (
     thread_prompt,
     thread_question,
 )
-from jarvia.threads import GENERAL_THREAD, Thread
+from jarvia.threads import GENERAL_THREAD, TalkLine, Thread
 
 CLOSE_TIMEOUT_SECONDS = 5
 # The first line of each question names its kind, so one process answers both.
@@ -129,8 +129,10 @@ class ClaudeRouter:
             return FALLBACK_ROUTE
         return parse_route(answer, session_names)
 
-    def choose_thread(self, line: str, threads: Sequence[Thread]) -> str:
-        answer = self._answer(THREAD_QUESTION, thread_question(line, threads))
+    def choose_thread(
+        self, line: str, threads: Sequence[Thread], talk: Sequence[TalkLine] = ()
+    ) -> str:
+        answer = self._answer(THREAD_QUESTION, thread_question(line, threads, talk))
         if answer is None:
             return GENERAL_THREAD
         return parse_thread_choice(answer, choosable_titles(threads))
