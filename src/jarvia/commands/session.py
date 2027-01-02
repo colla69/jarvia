@@ -3,12 +3,14 @@
 import argparse
 import sys
 
+from jarvia.claude_brain import BrainChoice
 from jarvia.commands import EXIT_OK
 from jarvia.commands._dependencies import Dependencies
 from jarvia.commands._start import load_settings
 from jarvia.config import ConfigError
 from jarvia.helper import HelperError, helper_folder
 from jarvia.sessions import (
+    SESSION_EFFORT_LEVELS,
     SessionAlreadyRunning,
     SessionError,
     open_session,
@@ -34,6 +36,15 @@ def register(subcommands: argparse._SubParsersAction) -> None:
     ]:
         action_parser = actions.add_parser(action, help=help_text)
         action_parser.add_argument("name", nargs="+", help="the name of the project")
+        if action == "open":
+            action_parser.add_argument(
+                "--model", default="", help="the model, such as sonnet; empty for the default"
+            )
+            action_parser.add_argument(
+                "--effort",
+                default="",
+                help=f"how hard it thinks: {', '.join(SESSION_EFFORT_LEVELS)}",
+            )
     listing = actions.add_parser("list", help="name the sessions that Jarvia started")
     listing.set_defaults(name=[])
 
@@ -49,7 +60,9 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         command = load_settings().section(BrainConfig).command
         folder = helper_folder()
         if arguments.action == "open":
-            line = f"Opened a session in {open_session(name, folder, command)}."
+            choice = BrainChoice(arguments.model, arguments.effort)
+            opened = open_session(name, folder, command, choice)
+            line = _opened_line(opened, choice)
         elif arguments.action == "stop":
             line = f"Stopped the session in {stop_session(name, folder)}."
         else:
@@ -61,6 +74,12 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         return EXIT_SESSION_ERROR
     print(line)
     return EXIT_OK
+
+
+def _opened_line(session_name: str, choice: BrainChoice) -> str:
+    if choice == BrainChoice():
+        return f"Opened a session in {session_name}."
+    return f"Opened a session in {session_name}, on {choice.spoken()}."
 
 
 def _running_sessions_line(names: list[str]) -> str:
