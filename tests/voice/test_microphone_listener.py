@@ -22,10 +22,12 @@ def test_an_utterance_becomes_its_text():
     assert listener.next_utterance() == "How is the build?"
 
 
-def test_an_utterance_without_text_is_skipped():
+def test_an_utterance_without_text_gives_an_empty_text():
     transcriber = FakeTranscriber({1: "", 2: "  ", 3: "Stop."})
     listener = MicrophoneListener([sound_number(1), sound_number(2), sound_number(3)], transcriber)
 
+    assert listener.next_utterance() == ""
+    assert listener.next_utterance() == ""
     assert listener.next_utterance() == "Stop."
 
 

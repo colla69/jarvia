@@ -10,7 +10,8 @@ from jarvia.voice.transcriber import Transcriber
 class MicrophoneListener:
     """Takes the next utterance from the recorder, and returns its text.
 
-    An utterance whose text is empty is skipped. When the recorder has no more utterances,
+    An utterance whose text is empty gives an empty text, so that the caller can write it
+    down. When the recorder has no more utterances,
     `next_utterance` returns None. An error of the recorder or the transcriber goes to the
     caller. After `stop`, which closes the source of the sound, `next_utterance` returns None.
 
@@ -36,7 +37,7 @@ class MicrophoneListener:
             if self._stopped.is_set():
                 return None
             text = self._transcriber.transcribe(sound).strip()
-            if text and not self._stopped.is_set():
+            if not self._stopped.is_set():
                 return text
         return None
 

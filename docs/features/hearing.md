@@ -84,6 +84,28 @@ On silence or noise, whisper invents text. Jarvia drops these:
 
 The list is the table in `src/jarvia/voice/heard_text.py`.
 
+## What happened to a line
+
+With `jarvia run`, Jarvia writes each utterance it heard into `.jarvia/heard.log` in the helper
+folder: the time, what happened to it, and the text.
+
+```
+2030-05-01T09:25:20 dropped-jarvia-spoke  And then tell me the second thing.
+2030-05-01T09:25:37 passed-on             Where is the answer to my question?
+```
+
+| Outcome | What happened |
+|---|---|
+| `passed-on` | The line went to the helper |
+| `dropped-muted` | The microphone was muted during the line |
+| `dropped-jarvia-spoke` | Jarvia spoke during the line, and the line did not stop it |
+| `dropped-empty` | Whisper found no text, or only text that is left out, see above |
+| `stopped-jarvia` | With `interrupt = "stop word"`, the line stopped Jarvia's voice |
+
+The file holds text only, never sound, and it never leaves the machine. Git ignores the
+`.jarvia` folder. Above 1 MB, Jarvia keeps only the newer half of the file. When the file cannot
+be written, Jarvia goes on hearing.
+
 ## Try it
 
 1. Set `model = "base"` under `[hearing]`, and run `jarvia voice test`. Jarvia says how big the
@@ -99,6 +121,8 @@ The list is the table in `src/jarvia/voice/heard_text.py`.
    while Jarvia speaks: it goes on.
 7. Start a longer sentence and keep speaking while a notice comes, for example from
    `jarvia notify "A test notice."` in a terminal. Jarvia speaks the notice after your sentence.
+8. With `jarvia run`, mute the microphone and say a line. Open `.jarvia/heard.log` in the helper
+   folder: the line is there as `dropped-muted`.
 
 ## What it cannot do
 
@@ -110,3 +134,5 @@ The list is the table in `src/jarvia/voice/heard_text.py`.
 - `interrupt = "speech"` needs a headset. With a loudspeaker, Jarvia hears its own voice and
   stops itself; use `"stop word"` there.
 - The half second and the 10 seconds have no setting.
+- `heard.log` is written only by `jarvia run`, not by `jarvia voice test`. It keeps the words of
+  a talk with somebody else that the muted microphone heard.

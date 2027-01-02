@@ -25,6 +25,8 @@ class FakeListener:
         if isinstance(self.heard, Exception):
             raise self.heard
         self.on_ended()
+        if isinstance(self.heard, list):
+            return self.heard.pop(0)
         return self.heard
 
 
@@ -128,6 +130,14 @@ def test_voice_test_with_a_failing_output_device_says_why_and_still_listens(
     captured = capsys.readouterr()
     assert "The mouth does not work" in captured.err
     assert "Heard: Can you hear me?" in captured.out
+
+
+def test_voice_test_waits_past_an_utterance_without_text(config_path, monkeypatch, capsys):
+    fake_voice_parts(monkeypatch, ["", "The build is green."])
+
+    assert main(["voice", "test"]) == 0
+
+    assert "Heard: The build is green." in capsys.readouterr().out
 
 
 def test_voice_test_says_when_it_heard_nothing(config_path, monkeypatch, capsys):
