@@ -51,6 +51,12 @@ The first round only notes the labels that are there. Only a label that comes la
 Jarvia speak. If GitHub cannot be reached, Jarvia says so once and tries again in the next
 round.
 
+Jarvia keeps the labels of the last round in `.jarvia/github-watch.json` in the helper folder.
+News from the time of a restart, such as an update of Jarvia, are told after it. More than 5 of
+them become one notice, such as `engine: 7 issues are now on-dev: issue 12, issue 15, …`. A
+notice waits in `.jarvia/github-notices/` until Jarvia says it, so a restart does not lose it.
+A repository or a label that you add to `[watch]` is only noted at the next start.
+
 ## Try it
 
 1. Start `jarvia chat`.
@@ -63,11 +69,14 @@ round.
 6. Set `repositories` under `[watch]` to a repository of yours and restart Jarvia.
 7. On GitHub, add the label `on-dev` to an issue there. Within `every_seconds`, Jarvia names the
    issue and the label.
+8. End Jarvia. On GitHub, add `on-dev` to another issue, then start Jarvia again. Within
+   `every_seconds`, it names that issue once.
 
 ## What it cannot do
 
 - It says at most 500 characters of one notice.
-- It does not speak when a label is removed, or for a label that was there at its start.
+- It does not speak when a label is removed, or for a label that was there at its first start.
+- It misses a label that came and went again while Jarvia was off.
 - It sees only the newest 1000 issues of a repository on GitHub.
 - It watches GitHub only through `gh`, and only while Jarvia runs.
 - It does not notice a file in `notices/` that ends in anything but `.txt`.

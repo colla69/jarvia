@@ -9,8 +9,9 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
-from jarvia.notices import on_one_line
+from jarvia.notices import NoticeInbox, look_until, on_one_line, write_notice
 
 DEFAULT_LABELS = ("on-dev", "needs-input")
 DEFAULT_EVERY_SECONDS = 60
@@ -18,6 +19,13 @@ DEFAULT_EVERY_SECONDS = 60
 NEEDS_INPUT_LABEL = "needs-input"
 LONGEST_TITLE = 80
 CANNOT_REACH_NOTICE = "I cannot reach GitHub."
+
+# In the state folder of the helper: the labels of the last round, and the notices not said yet.
+SAVED_LABELS_NAME = "github-watch.json"
+NOTICE_INBOX_NAME = "github-notices"
+# More changes than these in the first round after a start become one notice, not a flood.
+MOST_SINGLE_NOTICES_AFTER_A_START = 5
+_MOST_LINKS_IN_A_SUMMARY = 5
 
 # `gh` returns the newest first. An older issue than these is not watched.
 _ITEMS_PER_LIST = 1000
@@ -67,24 +75,54 @@ class _Item:
     url: str
 
     @property
-    def identity(self) -> tuple[str, str, int]:
-        return self.repository, self.kind, self.number
+    def saved_name(self) -> str:
+        """The name of the item in the file of saved labels, such as `issue 12`."""
+        return f"{self.kind} {self.number}"
+
+    @property
+    def link(self) -> str:
+        return f"[{self.kind} {self.number}]({self.url})"
 
     def notice_for(self, label: str) -> str:
-        repository_name = self.repository.split("/")[-1]
         title = on_one_line(self.title)[:LONGEST_TITLE]
         news = "needs you" if label == NEEDS_INPUT_LABEL else f"is now {label}"
-        return f"{repository_name}: [{self.kind} {self.number}]({self.url}), {title}, {news}."
+        return f"{_short_name(self.repository)}: {self.link}, {title}, {news}."
+
+
+@dataclass(frozen=True)
+class _Change:
+    """An item that got a watched label since the last round."""
+
+    item: _Item
+    label: str
+
+
+@dataclass(frozen=True)
+class _RepositoryLabels:
+    """What one round saw of one repository: the labels it watched, and those of each item."""
+
+    watched_labels: frozenset[str]
+    labels_by_item: dict[str, frozenset[str]]
+
+    def new_labels_of(self, item: _Item) -> frozenset[str]:
+        """The labels of the item that this round watched but did not see on it."""
+        known_labels = self.labels_by_item.get(item.saved_name, frozenset())
+        return (item.labels & self.watched_labels) - known_labels
 
 
 class GitHubWatch:
     """Asks GitHub for the labels every few seconds, in a thread of its own.
 
-    The first round that works only records the labels. Each later round compares with the
-    last round that worked. A round in which any call fails counts as failed as a whole.
+    Each round that works compares with the last round that worked. The first round after a
+    start compares with the labels that the last instance saved in `state_folder`, so news from
+    the time of a restart are told. Without saved labels, the first round only records them. A
+    round in which any call fails counts as failed as a whole.
+
+    A notice of a label waits in a file inbox in `state_folder` until it is said, so that a
+    restart does not lose it.
 
     Example:
-        watch = GitHubWatch(["owner/name"], ["on-dev"], every_seconds=60)
+        watch = GitHubWatch(["owner/name"], ["on-dev"], 60, helper_folder / ".jarvia")
         watch.start()
         notice = watch.next_notice(timeout=0.2)
         watch.stop()
@@ -95,6 +133,7 @@ class GitHubWatch:
         repositories: Sequence[str],
         labels: Sequence[str],
         every_seconds: float,
+        state_folder: Path,
         run_gh: Callable[[list[str]], str] = run_gh,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -105,9 +144,13 @@ class GitHubWatch:
         self._run_gh = run_gh
         self._clock = clock
         self._next_round_at = clock()
-        self._last_labels: dict[tuple[str, str, int], frozenset[str]] | None = None
+        self._saved_labels_path = state_folder / SAVED_LABELS_NAME
+        self._notice_folder = state_folder / NOTICE_INBOX_NAME
+        self._notice_inbox = NoticeInbox(self._notice_folder)
+        self._last_labels: dict[str, _RepositoryLabels] | None = None
+        self._is_first_round = True
         self._is_failing = False
-        self._notices: queue.Queue[str] = queue.Queue()
+        self._failure_notices: queue.Queue[str] = queue.Queue()
         self._must_stop = threading.Event()
         self._thread = threading.Thread(target=self._watch, name="github-watch", daemon=True)
 
@@ -119,10 +162,7 @@ class GitHubWatch:
         self._thread.join(_STOP_TIMEOUT_SECONDS)
 
     def next_notice(self, timeout: float) -> str | None:
-        try:
-            return self._notices.get(timeout=timeout)
-        except queue.Empty:
-            return None
+        return look_until(timeout, self._take_next_notice)
 
     def look_if_due(self) -> None:
         """Run a round if the last one started `every_seconds` ago. The thread calls this."""
@@ -137,6 +177,12 @@ class GitHubWatch:
             return
         self._is_failing = False
         self._report_new_labels(items)
+
+    def _take_next_notice(self) -> str | None:
+        try:
+            return self._failure_notices.get_nowait()
+        except queue.Empty:
+            return self._notice_inbox.next_notice(0)
 
     def _watch(self) -> None:
         while not self._must_stop.is_set():
@@ -159,18 +205,120 @@ class GitHubWatch:
             return
         self._is_failing = True
         logger.error("github_watch_failed: %s: %s", type(error).__name__, error)
-        self._notices.put(CANNOT_REACH_NOTICE)
+        self._failure_notices.put(CANNOT_REACH_NOTICE)
 
     def _report_new_labels(self, items: list[_Item]) -> None:
-        last_labels = self._last_labels
-        self._last_labels = {item.identity: item.labels for item in items}
-        if last_labels is None:
-            return
+        if self._is_first_round:
+            self._last_labels = self._read_saved_labels()
+        changes = self._changes_since_last_round(items)
+        if self._is_first_round and len(changes) > MOST_SINGLE_NOTICES_AFTER_A_START:
+            notices = [_summary_notice(changes)]
+        else:
+            notices = [change.item.notice_for(change.label) for change in changes]
+        # Each notice is in the inbox before the labels are saved. A restart between the two
+        # can then repeat a notice, but never lose one.
+        for notice in notices:
+            self._put_in_inbox(notice)
+        self._last_labels = self._labels_of(items)
+        self._is_first_round = False
+        self._save_labels(self._last_labels)
+
+    def _changes_since_last_round(self, items: list[_Item]) -> list[_Change]:
+        if self._last_labels is None:
+            return []
+        changes = []
         for item in items:
-            new_labels = item.labels - last_labels.get(item.identity, frozenset())
-            for label in self._labels:
-                if label in new_labels:
-                    self._notices.put(item.notice_for(label))
+            # A repository that the last round did not watch is only recorded.
+            repository_labels = self._last_labels.get(item.repository)
+            if repository_labels is None:
+                continue
+            new_labels = repository_labels.new_labels_of(item)
+            changes.extend(_Change(item, label) for label in self._labels if label in new_labels)
+        return changes
+
+    def _labels_of(self, items: list[_Item]) -> dict[str, _RepositoryLabels]:
+        watched_labels = frozenset(self._labels)
+        labels = {
+            repository: _RepositoryLabels(watched_labels, {}) for repository in self._repositories
+        }
+        for item in items:
+            labels[item.repository].labels_by_item[item.saved_name] = item.labels & watched_labels
+        return labels
+
+    def _put_in_inbox(self, notice: str) -> None:
+        try:
+            self._notice_folder.parent.mkdir(parents=True, exist_ok=True)
+            write_notice(self._notice_folder, notice)
+        except OSError as error:
+            logger.error("github_watch_notice_not_kept: %s", error)
+            self._failure_notices.put(notice)
+
+    def _read_saved_labels(self) -> dict[str, _RepositoryLabels] | None:
+        """The labels that the last instance saved, or None if there are none to trust."""
+        try:
+            saved = json.loads(self._saved_labels_path.read_text(encoding="utf-8"))
+            return {
+                repository: _RepositoryLabels(
+                    frozenset(entry["watched_labels"]),
+                    {name: frozenset(labels) for name, labels in entry["labels_by_item"].items()},
+                )
+                for repository, entry in saved.items()
+            }
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+            # The first round then only records, as without the file.
+            logger.error("github_watch_labels_not_readable: %s: %s", type(error).__name__, error)
+            return None
+
+    def _save_labels(self, labels: dict[str, _RepositoryLabels]) -> None:
+        saved = {
+            repository: {
+                "watched_labels": sorted(repository_labels.watched_labels),
+                "labels_by_item": {
+                    name: sorted(item_labels)
+                    for name, item_labels in repository_labels.labels_by_item.items()
+                },
+            }
+            for repository, repository_labels in labels.items()
+        }
+        # Written beside and renamed, so the next start never reads half a file.
+        unfinished_path = self._saved_labels_path.with_suffix(".tmp")
+        try:
+            self._saved_labels_path.parent.mkdir(parents=True, exist_ok=True)
+            unfinished_path.write_text(json.dumps(saved), encoding="utf-8")
+            os.replace(unfinished_path, self._saved_labels_path)
+        except OSError as error:
+            # The watch goes on. After a restart, the first round then only records.
+            logger.error("github_watch_labels_not_saved: %s", error)
+
+
+def _summary_notice(changes: list[_Change]) -> str:
+    """One notice for many changes, such as `engine: 7 issues are now on-dev: issue 12, …`."""
+    changes_by_group: dict[tuple[str, str], list[_Change]] = {}
+    for change in changes:
+        changes_by_group.setdefault((change.item.repository, change.label), []).append(change)
+    parts = []
+    for (repository, label), group in changes_by_group.items():
+        links = [change.item.link for change in group[:_MOST_LINKS_IN_A_SUMMARY]]
+        if len(group) > _MOST_LINKS_IN_A_SUMMARY:
+            links.append("…")
+        news = "need you" if label == NEEDS_INPUT_LABEL else f"are now {label}"
+        things = _plural_of_kinds({change.item.kind for change in group})
+        parts.append(f"{_short_name(repository)}: {len(group)} {things} {news}: {', '.join(links)}")
+    return "; ".join(parts) + "."
+
+
+def _plural_of_kinds(kinds: set[str]) -> str:
+    if kinds == {"issue"}:
+        return "issues"
+    if kinds == {"pull request"}:
+        return "pull requests"
+    return "issues and pull requests"
+
+
+def _short_name(repository: str) -> str:
+    return repository.split("/")[-1]
 
 
 def _list_arguments(gh_command: str, repository: str, state: str) -> list[str]:
