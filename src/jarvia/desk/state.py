@@ -31,20 +31,26 @@ STATE_DESCRIPTIONS = {
 
 
 class DeskStatus:
-    """Follows the conversation and tells which state the tray icon shows.
+    """Follows the conversation and the voice, and tells which state the tray icon shows.
 
-    A failed brain wins over listening, listening wins over an unread line, and an unread line
-    wins over the phase of the answer. Listening means that the microphone records an
-    utterance. Sending a new line clears the failure, because the brain gets another try.
+    Two facts stay apart: whether the conversation is answering, and whether Jarvia's voice
+    is heard. The order is: a failed brain, listening, speaking, an unread line, thinking,
+    idle. Listening means that the microphone records an utterance. Speaking means that
+    sound plays, so a text shown without a sound never counts as speaking. While the
+    conversation answers and no sound plays, Jarvia is thinking. Sending a new line clears
+    the failure, because the brain gets another try.
 
     Example:
         status = DeskStatus()
         status.owner_sent()
         status.state  # DeskState.THINKING
+        status.speaking_started()
+        status.state  # DeskState.SPEAKING
     """
 
     def __init__(self) -> None:
-        self._phase = DeskState.IDLE
+        self._is_answering = False
+        self._sound_plays = False
         self._has_unread = False
         self._has_failed = False
         self._is_listening = False
@@ -55,22 +61,30 @@ class DeskStatus:
             return DeskState.FAILED
         if self._is_listening:
             return DeskState.LISTENING
+        if self._sound_plays:
+            return DeskState.SPEAKING
         if self._has_unread:
             return DeskState.UNREAD
-        return self._phase
+        if self._is_answering:
+            return DeskState.THINKING
+        return DeskState.IDLE
 
     def owner_sent(self) -> None:
-        self._phase = DeskState.THINKING
+        self._is_answering = True
         self._has_failed = False
 
     def jarvia_said(self, window_is_visible: bool) -> None:
-        if self._phase == DeskState.THINKING:
-            self._phase = DeskState.SPEAKING
         if not window_is_visible:
             self._has_unread = True
 
     def owner_awaited(self) -> None:
-        self._phase = DeskState.IDLE
+        self._is_answering = False
+
+    def speaking_started(self) -> None:
+        self._sound_plays = True
+
+    def speaking_ended(self) -> None:
+        self._sound_plays = False
 
     def window_opened(self) -> None:
         self._has_unread = False

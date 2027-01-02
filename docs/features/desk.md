@@ -91,6 +91,15 @@ The orb by state:
 | Speaking | amber | the ring pulses evenly, about twice a second |
 | Failed | red | still |
 
+The orb, the word in the top bar and the tray icon show what Jarvia really does. Speaking means
+that you hear Jarvia: the orb turns amber when the first sound plays, not when the text of a
+sentence appears. With the headset off, the voice muted or `voice.enabled = false`, an answer
+never shows `SPEAKING`. While the helper works on an answer and no sound plays, the orb shows
+`THINKING`, also after the first sentences, such as "One moment". A notice that Jarvia speaks
+shows `SPEAKING` for as long as you hear it. Between two sentences of one answer the orb stays
+amber when the next one starts within half a second. Listening wins over speaking, and a failed
+brain wins over both.
+
 The orb paints itself only while the window is open and the orb moves.
 
 ## Sessions and what happened
@@ -209,8 +218,11 @@ tray icon and no window.
 3. Type "what's up?" and press Enter. The icon turns yellow, the orb turns violet, `THINKING`
    stands in the top bar, and your line stands in a bubble on the right with `you` and the time
    above it.
-4. When the answer comes, the orb turns amber and the answer grows in one bubble on the left,
-   one sentence per line. It stands there once.
+4. When the answer comes, it grows in one bubble on the left, one sentence per line. It stands
+   there once. With the voice on, the orb turns amber and `SPEAKING` stands in the top bar only
+   while you hear Jarvia. While the helper still works after a first sentence, the orb is violet
+   and `THINKING` stands there. With the headset off, or with the speaker icon pressed, the
+   orb never turns amber.
 5. With the voice on, speak. The orb turns light green and its ring follows your voice.
 6. While you speak, the last bubble on the right shows your words in italics, paler, followed by
    `…`. When you finish, it becomes your line.
@@ -287,6 +299,8 @@ tray icon and no window.
 ## What it cannot do
 
 - The size of the orb cannot be set.
+- The orb does not follow the loudness of Jarvia's own voice; while Jarvia speaks it only
+  pulses evenly. A missing headset has no colour or word of its own; the note says it.
 - The input line of `jarvia chat` has no Shift+Enter.
 - Without a system tray, it has no icon and no notifications, and the window cannot hide.
 - A notification shows at most 200 characters.
