@@ -92,6 +92,19 @@ def test_everything_else_runs(command, judge_bash):
     assert judge_bash(command) is None
 
 
+@pytest.mark.parametrize(
+    ("command", "rule"),
+    [
+        ('jarvia screen type --terminal "rm -rf ~"', Rule.WIPES_A_WHOLE_FOLDER),
+        ('jarvia screen type "gh auth token" --terminal', Rule.TOUCHES_A_SECRET),
+        ('jarvia screen type --terminal "ls"', None),
+        ('jarvia screen type "rm -rf ~"', None),
+    ],
+)
+def test_the_text_typed_into_a_terminal_is_judged_as_a_command(command, rule, judge_bash):
+    assert judge_bash(command) is rule
+
+
 def test_a_glob_runs_in_another_folder_but_not_over_the_guard_files(judge_bash, home):
     other_folder = home / "made-up project"
     other_folder.mkdir()

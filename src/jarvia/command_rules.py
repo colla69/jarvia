@@ -294,6 +294,13 @@ def _commands_in_words(commands: Sequence[Words]) -> Iterator[str]:
             yield from (word for word in arguments if not word.startswith("-"))
         if program in {"eval", "watch"}:
             yield " ".join(arguments)
+        if _types_into_a_terminal(program, arguments):
+            yield " ".join(word for word in arguments[2:] if word not in {"--terminal", "--"})
+
+
+def _types_into_a_terminal(program: str, arguments: Words) -> bool:
+    """`jarvia screen type --terminal "ls"` writes `ls` into a terminal, where Enter runs it."""
+    return program == "jarvia" and arguments[:2] == ["screen", "type"] and "--terminal" in arguments
 
 
 def _is_blocked(part: ShellPart, commands: Sequence[Words], blocked_actions: Words) -> bool:

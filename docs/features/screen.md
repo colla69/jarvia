@@ -81,8 +81,9 @@ Your next request that needs the screen works again.
   request. Nothing but the skill keeps it from running `jarvia screen start` itself.
 - Every look sends what is on your screens to Claude, as any file that the helper reads. Keep off
   the screen what must not go there.
-- The guard judges command lines. It sees the text that the helper types, but it cannot judge
-  what a click does. The rules against paying, sending and deleting by a click are rules of the
+- The guard judges command lines. It judges a text typed with `--terminal` as a command, so
+  `jarvia screen type --terminal "rm -rf ~"` is refused. A text typed into any other window, a
+  key such as Enter and a click stay outside the guard: it cannot judge what they do. The rules against paying, sending and deleting by a click are rules of the
   skill, which the helper follows, and not a lock.
 - It shares the pointer and the keyboard with you. If you move the mouse during a task, a click
   may land elsewhere.
