@@ -12,9 +12,6 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QGuiApplication, QImage
-
 from jarvia.screen_control import (
     PICTURE_WIDTH,
     DesktopPoint,
@@ -51,6 +48,11 @@ class LinuxDesktop:
         return self._screens
 
     def save_picture(self, screen: ScreenArea, picture_file: Path) -> None:
+        # Qt is imported here, not at the top, so that a machine without graphics libraries,
+        # such as CI, can still import this module and test its pure functions.
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QImage
+
         with tempfile.TemporaryDirectory() as folder:
             desktop_file = Path(folder) / "desktop.png"
             _run(
@@ -137,6 +139,8 @@ def screens_from_left_to_right(geometries: list[tuple[int, int, int, int]]) -> l
 
 
 def _screen_geometries() -> list[tuple[int, int, int, int]]:
+    from PySide6.QtGui import QGuiApplication
+
     application = QGuiApplication.instance() or QGuiApplication([])
     return [
         (geometry.x(), geometry.y(), geometry.width(), geometry.height())
