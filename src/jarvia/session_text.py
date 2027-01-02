@@ -41,6 +41,20 @@ class SessionTextLine:
     kind: TextKind
     said_at: datetime | None  # local time
     text: str
+    # The model that wrote a line of the session, or "" when the file does not name it.
+    model: str = ""
+
+
+def newest_model_of(lines: list[SessionTextLine]) -> str:
+    """The model of the newest line that names one, or "" when no line does.
+
+    Example:
+        newest_model_of(text_lines_of(raw_lines))  # "claude-sonnet-5-5"
+    """
+    for line in reversed(lines):
+        if line.model:
+            return line.model
+    return ""
 
 
 def text_lines_of(raw_lines: Iterable[str]) -> list[SessionTextLine]:
@@ -253,31 +267,39 @@ class _TextLineBuilder:
                 for text in _texts_of(_content_of(entry)):
                     self._add_text(kind, said_at, text)
             return
+        model = _model_of(entry)
         for block in _blocks_of(_content_of(entry)):
             if block.get("type") == "text":
-                self._add_text(TextKind.SESSION, said_at, block.get("text"))
+                self._add_text(TextKind.SESSION, said_at, block.get("text"), model)
             elif block.get("type") == "tool_use":
-                self._add_step(said_at, block)
+                self._add_step(said_at, block, model)
 
-    def _add_text(self, kind: TextKind, said_at: datetime | None, text: object) -> None:
+    def _add_text(
+        self, kind: TextKind, said_at: datetime | None, text: object, model: str = ""
+    ) -> None:
         if not isinstance(text, str) or not text.strip():
             return
         # A user text such as `<system-reminder>` or `<command-name>` is no line of the owner.
         if kind == TextKind.OWNER and text.lstrip().startswith("<"):
             return
-        self._lines.append(SessionTextLine(kind, said_at, text))
+        self._lines.append(SessionTextLine(kind, said_at, text, model))
         self._step_count = 0
 
-    def _add_step(self, said_at: datetime | None, block: dict) -> None:
+    def _add_step(self, said_at: datetime | None, block: dict, model: str) -> None:
         last_step = _step_text(block)
         if self._step_count == 0:
             self._step_count = 1
-            self._lines.append(SessionTextLine(TextKind.STEPS, said_at, f"1 step: {last_step}"))
+            self._lines.append(
+                SessionTextLine(TextKind.STEPS, said_at, f"1 step: {last_step}", model)
+            )
             return
         self._step_count += 1
         first_line = self._lines[-1]
         self._lines[-1] = SessionTextLine(
-            TextKind.STEPS, first_line.said_at, f"{self._step_count} steps, last: {last_step}"
+            TextKind.STEPS,
+            first_line.said_at,
+            f"{self._step_count} steps, last: {last_step}",
+            model or first_line.model,
         )
 
 
@@ -307,6 +329,15 @@ def _user_kind_of(entry: dict) -> TextKind | None:
 def _content_of(entry: dict) -> object:
     message = entry.get("message")
     return message.get("content") if isinstance(message, dict) else None
+
+
+def _model_of(entry: dict) -> str:
+    message = entry.get("message")
+    model = message.get("model") if isinstance(message, dict) else None
+    # Claude Code writes "<synthetic>" for a line that no model wrote, such as an error.
+    if not isinstance(model, str) or model.startswith("<"):
+        return ""
+    return model
 
 
 def _texts_of(content: object) -> list[object]:

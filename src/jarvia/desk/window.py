@@ -46,7 +46,7 @@ from jarvia.desk.state import (
 )
 from jarvia.mood import Mood
 from jarvia.session_board import Card, CardState
-from jarvia.session_text import MOST_TEXT_LINES, SessionTextLine, TextKind
+from jarvia.session_text import MOST_TEXT_LINES, SessionTextLine, TextKind, newest_model_of
 from jarvia.threads import Thread, ThreadLine, session_thread_title
 
 WINDOW_SIZE = (900, 640)
@@ -182,7 +182,7 @@ class ConversationWindow(QWidget):
         does nothing.
 
         With `brain_settings`, the top bar shows a menu for the model of the helper and one for
-        its effort. They are hidden while connected, because they do not belong to that session.
+        its effort. While connected, they show the model of that session, greyed out.
         """
         super().__init__()
         self._name = name
@@ -603,8 +603,11 @@ class ConversationWindow(QWidget):
         is_connected = session_name is not None
         self._top_bar_name.setText(self._name if session_name is None else session_name)
         self._back_button.setVisible(is_connected)
-        if self._brain_menus is not None:
-            self._brain_menus.setVisible(not is_connected)
+        if self._brain_menus is not None and session_name is None:
+            self._brain_menus.show_helper()
+        elif self._brain_menus is not None:
+            # Unknown until the conversation of the session arrives.
+            self._brain_menus.show_session(session_name, "")
         self._view.setVisible(not is_connected)
         self._session_view.setVisible(is_connected)
 
@@ -631,6 +634,8 @@ class ConversationWindow(QWidget):
         if lines is None:
             self._show_what_went_through_jarvia(session_name)
             return
+        if self._brain_menus is not None:
+            self._brain_menus.show_session(session_name, newest_model_of(lines))
         self._session_view.show_lines([_chat_line_of_session(line, session_name) for line in lines])
 
     def _show_what_went_through_jarvia(self, session_name: str) -> None:
