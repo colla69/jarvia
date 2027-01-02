@@ -51,4 +51,3 @@ def _app_item(answer: dict, program_name: str) -> AppItem:
         can_press=answer["can_press"],
         is_in_terminal=answer["in_terminal"],
     )
-

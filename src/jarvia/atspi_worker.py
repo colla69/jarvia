@@ -84,6 +84,8 @@ def answer_request(desktop, request: dict) -> dict:
             return {"items": tabs(desktop)}
         if action == "items":
             return {"items": page_items(desktop)}
+        if action == "programs":
+            return {"programs": programs(desktop)}
         if action in ("press", "focus"):
             return act_on_item(desktop, action, request["item"])
         return {"error": f"The browser worker knows no action {action}."}

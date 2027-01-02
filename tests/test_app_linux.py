@@ -2,6 +2,7 @@ import sys
 
 from jarvia.app_control import AppItem, Program, matching_programs
 from jarvia.app_linux import LinuxApps
+from jarvia.atspi_client import WORKER_FILE
 
 
 def echoing_worker(tmp_path, answer_code):
@@ -30,6 +31,26 @@ def test_the_request_for_items_names_the_program(tmp_path):
         "made-up settings",
     )
     assert item.can_press is False
+
+
+def test_the_real_worker_answers_the_programs_request():
+    # The real worker with a made-up desktop in place of AT-SPI.
+    run_with_a_fake_desktop = (
+        "import runpy, sys\n"
+        f"worker = runpy.run_path({str(WORKER_FILE)!r})\n"
+        "class Node:\n"
+        "    def __init__(self, name, children=()):\n"
+        "        self._name, self._children = name, list(children)\n"
+        "    def name(self): return self._name\n"
+        "    def child_count(self): return len(self._children)\n"
+        "    def child(self, index): return self._children[index]\n"
+        "desktop = Node('', [Node('made-up settings', [Node('Made-up Settings')])])\n"
+        "answer = worker['answer_request'](desktop, {'action': 'programs'})\n"
+        "print(__import__('json').dumps(answer))\n"
+    )
+    apps = LinuxApps([sys.executable, "-I", "-c", run_with_a_fake_desktop])
+
+    assert apps.programs() == [Program(0, "made-up settings", ("Made-up Settings",))]
 
 
 def test_a_press_names_the_program_of_the_item(tmp_path):
