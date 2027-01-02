@@ -55,7 +55,7 @@ Jarvia keeps the labels of the last round in `.jarvia/github-watch.json` in the 
 News from the time of a restart, such as an update of Jarvia, are told after it. More than 5 of
 them become one notice, such as `engine: 7 issues are now on-dev: issue 12, issue 15, …`. A
 notice waits in `.jarvia/github-notices/` until Jarvia says it, so a restart does not lose it.
-A repository or a label that you add to `[watch]` is only noted at the next start.
+After you add a repository or a label to `[watch]`, the first round only notes what it finds of them.
 
 ## Try it
 
