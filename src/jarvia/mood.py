@@ -25,7 +25,7 @@ _MARK_AT_THE_START = re.compile(rf"\s*\[({_MOOD_NAMES})\](?!\()\s*", re.IGNORECA
 def split_mood(sentence: str) -> tuple[Mood, str]:
     """The mood of the sentence and the sentence without its mark. No mark is `PLAIN`.
 
-        split_mood("[grave] The build broke.")  # (Mood.GRAVE, "The build broke.")
+    split_mood("[grave] The build broke.")  # (Mood.GRAVE, "The build broke.")
     """
     mark = _MARK_AT_THE_START.match(sentence)
     if mark is None:

@@ -486,6 +486,15 @@ def test_a_mark_cut_in_two_between_pieces_reaches_the_speaker_as_a_mood():
     assert speaker.moods == [Mood.PLAIN, Mood.GRAVE]
 
 
+def test_a_mark_in_the_middle_of_a_sentence_is_not_said():
+    brain = FakeBrain([["Here is the state:\n[grave] The build broke."]])
+    speaker = FakeSpeaker()
+
+    run_conversation(FakeListener(["Run it"]), brain, speaker)
+
+    assert "[grave]" not in " ".join(speaker.spoken)
+
+
 def test_a_sentence_that_is_only_a_mark_is_not_said():
     brain = FakeBrain([["Done. ", "[light]"]])
     speaker = FakeSpeaker()

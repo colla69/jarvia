@@ -30,6 +30,7 @@ class _Silence:
 
     seconds: float
 
+
 logger = logging.getLogger(__name__)
 
 

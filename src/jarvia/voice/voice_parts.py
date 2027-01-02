@@ -153,7 +153,7 @@ def _microphone(
 def build_mouth(mouth: MouthConfig, announce: Callable[[str], None]) -> SpokenSpeaker:
     """The mouth alone, without the ears. A problem of `PART_PROBLEMS` stops it.
 
-        mouth = build_mouth(config.section(MouthConfig), print)
+    mouth = build_mouth(config.section(MouthConfig), print)
     """
     mood_voices = MOOD_VOICES if mouth.moods else PLAIN_VOICE_FOR_EVERY_MOOD
     engine = PiperEngine(ensure_voice(mouth.voice, announce), mouth.speed, mood_voices)

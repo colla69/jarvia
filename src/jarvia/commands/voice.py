@@ -14,7 +14,7 @@ EXIT_VOICE_ERROR = 1
 
 TEST_SENTENCE = "This is {name}. Say one sentence, and I write down what I heard."
 MOODS_SENTENCE = "The build on the test branch has finished, and it took four minutes."
-LISTENING_LINE ="Listening …"
+LISTENING_LINE = "Listening …"
 MOUTH_FAILED_LINE = "The mouth does not work: {problem}"
 HEARING_FAILED_LINE = "The hearing does not work: {problem}"
 SYSTEM_DEVICE_HINT = (

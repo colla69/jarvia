@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterator, Sequence
 from typing import Self
 
 from jarvia.attention import Attention
-from jarvia.mood import Mood, split_mood
+from jarvia.mood import Mood, split_mood, without_moods
 from jarvia.patience import with_acknowledgement
 from jarvia.phrases import varied
 from jarvia.ports import Brain, Listener, Speaker
@@ -71,7 +71,9 @@ def run_conversation(
                 else [REPLY_TO_ONLY_THE_NAME]
             )
             for marked_sentence in sentences:
-                mood, sentence = split_mood(marked_sentence)
+                mood, rest = split_mood(marked_sentence)
+                # A mark after a colon or a quote is not at the start of a sentence; it goes too.
+                sentence = without_moods(rest)
                 if sentence.strip():
                     answer_speaker.say(sentence, mood)
         if attention is not None:
