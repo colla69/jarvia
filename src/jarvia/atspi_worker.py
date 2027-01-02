@@ -1,4 +1,4 @@
-"""Reads and uses the tabs and the pages of a browser through AT-SPI, the interface of screen readers.
+"""Reads and uses the tabs and pages of a browser through AT-SPI, the interface of screen readers.
 
 The Python of Jarvia has no `gi`, so `jarvia.browser_linux` runs this file with the Python of the
 system. It reads one request as JSON on standard input and writes one answer as JSON:
@@ -116,27 +116,33 @@ def page_items(desktop) -> list[dict]:
 
 
 def browser_windows(desktop) -> list[tuple]:
-    """The windows, with their paths, of each program that has a tab bar outside a page.
+    """The windows, with their paths, that show a page and have a tab bar outside it.
 
     This is not bound to the name of one browser. A browser that was started without
-    `--force-renderer-accessibility` is a program without windows.
+    `--force-renderer-accessibility` is a program without windows. A program with tabs but
+    without a page, such as a file manager, is no browser.
     """
     windows = []
     for program_index, program in children(desktop):
         for window_index, window in children(program):
             window_path = [program_index, window_index]
-            if has_a_tab_bar(window, window_path):
+            if is_a_browser_window(window, window_path):
                 windows.append((window, window_path))
     if not windows:
         raise NoReadableWindow()
     return windows
 
 
-def has_a_tab_bar(window, window_path: list[int]) -> bool:
-    return any(
-        node.role() == TAB_ROLE and not inside_document
-        for node, _, inside_document in walk(window, window_path)
-    )
+def is_a_browser_window(window, window_path: list[int]) -> bool:
+    has_a_tab_bar = False
+    has_a_page = False
+    for node, _, inside_document in walk(window, window_path):
+        role = node.role()
+        has_a_tab_bar = has_a_tab_bar or (role == TAB_ROLE and not inside_document)
+        has_a_page = has_a_page or role == DOCUMENT_ROLE
+        if has_a_tab_bar and has_a_page:
+            return True
+    return False
 
 
 def walk(top, top_path: list[int]):

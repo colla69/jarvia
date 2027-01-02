@@ -151,6 +151,18 @@ def test_only_programs_without_a_tab_bar_name_the_start_option():
     assert answer_request(desktop, {"action": "tabs"}) == {"error": NO_READABLE_WINDOW_MESSAGE}
 
 
+def test_a_window_with_tabs_but_without_a_page_is_no_browser():
+    file_manager_window = FakeNode(
+        "frame",
+        "Made-up folder",
+        children=[FakeNode("page tab list", children=[FakeNode("page tab", "Made-up folder")])],
+    )
+    desktop = browser(FakeNode("link", "Home"))
+    desktop._children.append(FakeNode("application", "a file manager", [file_manager_window]))
+
+    assert names(answer_request(desktop, {"action": "tabs"})) == ["Made-up video", "Made-up news"]
+
+
 def test_focus_says_whether_the_window_is_in_front():
     search = FakeNode("entry", "Search")
     desktop = browser(search, active=False)
