@@ -14,6 +14,13 @@ from typing import Protocol
 
 from jarvia.config import Config
 from jarvia.desk.settings_watch import SettingsWatcher
+from jarvia.heard_log import (
+    DROPPED_EMPTY,
+    DROPPED_JARVIA_SPOKE,
+    DROPPED_MUTED,
+    PASSED_ON,
+    STOPPED_JARVIA,
+)
 from jarvia.phrases import varied
 from jarvia.ports import Listener, Speaker
 from jarvia.settings.ears import EarsConfig
@@ -91,11 +98,24 @@ class Mouth(Protocol):
 
 
 class HeardListener(Protocol):
-    def next_utterance(self) -> str | None: ...
+    def next_utterance(self) -> str | None:
+        """The text of the next utterance, empty when nothing was understood."""
+        ...
 
     def stop(self) -> None:
         """Make `next_utterance` return None soon. Can be called from any thread."""
         ...
+
+
+class HeardLog(Protocol):
+    """Writes down what happened to each heard line. It never raises."""
+
+    def add(self, outcome: str, text: str) -> None: ...
+
+
+class _NoHeardLog:
+    def add(self, outcome: str, text: str) -> None:
+        pass
 
 
 class VoiceParts(Protocol):
@@ -134,7 +154,11 @@ BuildVoiceParts = Callable[
 
 
 def start_headset(
-    config: Config, config_path: Path, window: HeadsetWindow, start_line: str | None = None
+    config: Config,
+    config_path: Path,
+    window: HeadsetWindow,
+    heard_log: HeardLog,
+    start_line: str | None = None,
 ) -> "Headset":
     """Start the voice in the background, and return the listener and speaker of `jarvia run`.
 
@@ -168,7 +192,7 @@ def start_headset(
     def report_settings_problem(problem: str) -> None:
         window.report_note(SETTINGS_PROBLEM_NOTE.format(problem=problem))
 
-    headset = Headset(config, window, build_real_parts, start_line=start_line)
+    headset = Headset(config, window, build_real_parts, start_line=start_line, heard_log=heard_log)
     window.show_mute_buttons(
         headset.mute_voice,
         headset.unmute_voice,
@@ -209,6 +233,9 @@ class Headset:
     drops all that the microphone hears, also "stop" and "quiet". The microphone stays open.
     Neither mute survives a restart.
 
+    Each finished utterance goes to the `heard_log` with what happened to it: passed on,
+    dropped, or the stop of Jarvia's voice.
+
     A `start_line` is said once, after the first build of the parts, with a mouth or without
     one, and before the first heard line is passed on. A later build does not say it again.
 
@@ -227,8 +254,10 @@ class Headset:
         build_parts: BuildVoiceParts,
         clock: Callable[[], float] = time.monotonic,
         start_line: str | None = None,
+        heard_log: HeardLog | None = None,
     ) -> None:
         self._window = window
+        self._heard_log = heard_log or _NoHeardLog()
         # Only the thread `headset` reads and clears it, after the first build.
         self._start_line_to_say = start_line
         self._build_parts = build_parts
@@ -517,16 +546,23 @@ class Headset:
             self._window.report_sound_level(level)
 
     def _pass_on(self, text: str) -> None:
+        if not text:
+            self._heard_log.add(DROPPED_EMPTY, text)
+            return
         # A line begun while muted may hold words of a talk with somebody else.
         if self._utterance_is_muted:
+            self._heard_log.add(DROPPED_MUTED, text)
             return
         if self._utterance_is_the_owners():
+            self._heard_log.add(PASSED_ON, text)
             self._window.hear(text)
             return
         # A partial line may already be on screen from before Jarvia spoke.
         self._window.report_heard_so_far("")
         if self._interrupts_by_speech or not _is_stop_word(text):
+            self._heard_log.add(DROPPED_JARVIA_SPOKE, text)
             return
+        self._heard_log.add(STOPPED_JARVIA, text)
         self._cut_off()
         if self._conversation_waits:
             self._window.hear(text)

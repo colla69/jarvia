@@ -194,7 +194,17 @@ class FakeClock:
         return self.now
 
 
-def started_headset(window, ears, mouth, clock=time.monotonic, config=DEFAULT_CONFIG):
+class FakeHeardLog:
+    def __init__(self):
+        self.lines = []
+
+    def add(self, outcome, text):
+        self.lines.append((outcome, text))
+
+
+def started_headset(
+    window, ears, mouth, clock=time.monotonic, config=DEFAULT_CONFIG, heard_log=None
+):
     """A headset whose voice parts are ready, after one heard line that is taken away again."""
 
     def build_parts(
@@ -208,10 +218,12 @@ def started_headset(window, ears, mouth, clock=time.monotonic, config=DEFAULT_CO
         ears.on_speech_lasted = on_lasted
         return voice_parts(listener=ears, mouth=mouth)
 
-    headset = Headset(config, window, build_parts, clock=clock)
+    headset = Headset(config, window, build_parts, clock=clock, heard_log=heard_log)
     headset.start()
     ears.hear("Ready?")
     assert headset.next_utterance() == "Ready?"
+    if heard_log is not None:
+        heard_log.lines.clear()
     window.heard.clear()
     window.heard_so_far.clear()
     window.listening.clear()
@@ -227,6 +239,75 @@ def window():
 @pytest.fixture
 def ears():
     return FakeEars()
+
+
+def test_a_passed_on_line_is_logged_as_passed_on(window, ears):
+    heard_log = FakeHeardLog()
+    headset = started_headset(window, ears, FakeMouth(), heard_log=heard_log)
+
+    ears.hear("How is the build?")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert heard_log.lines == [("passed-on", "How is the build?")]
+
+
+def test_a_line_while_listening_is_muted_is_logged_as_dropped_muted(window, ears):
+    heard_log = FakeHeardLog()
+    headset = started_headset(window, ears, FakeMouth(), heard_log=heard_log)
+
+    headset.mute_listening()
+    ears.hear("A talk with somebody else.")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert heard_log.lines == [("dropped-muted", "A talk with somebody else.")]
+
+
+def test_an_utterance_without_text_is_logged_as_dropped_empty_and_not_passed_on(window, ears):
+    heard_log = FakeHeardLog()
+    headset = started_headset(window, ears, FakeMouth(), heard_log=heard_log)
+
+    ears.hear("")
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert heard_log.lines == [("dropped-empty", "")]
+    assert window.heard == []
+
+
+def test_a_short_sound_while_jarvia_speaks_is_logged_as_dropped_jarvia_spoke(window, ears):
+    heard_log = FakeHeardLog()
+    mouth = FakeMouth(blocks=True)
+    headset = started_headset(window, ears, mouth, heard_log=heard_log)
+    speaking = threading.Thread(target=headset.say, args=("A long answer.",))
+    speaking.start()
+    mouth.speaking.wait(WAIT_SECONDS)
+
+    ears.hear("A long answer.")
+    wait_until(lambda: window.heard_so_far == [""])
+    mouth.stop()
+    speaking.join(WAIT_SECONDS)
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert heard_log.lines == [("dropped-jarvia-spoke", "A long answer.")]
+
+
+def test_a_stop_word_while_jarvia_speaks_is_logged_as_stopped_jarvia(window, ears):
+    heard_log = FakeHeardLog()
+    mouth = FakeMouth(blocks=True)
+    headset = started_headset(window, ears, mouth, config=STOP_WORD_CONFIG, heard_log=heard_log)
+    speaking = threading.Thread(target=headset.say, args=("A long answer.",))
+    speaking.start()
+    mouth.speaking.wait(WAIT_SECONDS)
+
+    ears.hear("Stop.")
+    speaking.join(WAIT_SECONDS)
+    ears.end()
+    headset.join(WAIT_SECONDS)
+
+    assert heard_log.lines == [("stopped-jarvia", "Stop.")]
 
 
 def test_a_heard_utterance_reaches_the_conversation_as_text(window, ears):

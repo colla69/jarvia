@@ -25,6 +25,7 @@ from jarvia.commands._options import add_config_option
 from jarvia.commands._self_update import updating_by_itself
 from jarvia.config import Config
 from jarvia.connection import Connection
+from jarvia.heard_log import HeardLog
 from jarvia.helper import helper_folder
 from jarvia.local_sessions import read_running_sessions
 from jarvia.notices import INBOX_FOLDER_NAME
@@ -189,7 +190,8 @@ def ears_and_mouth_of(config: Config, config_path: Path, window: DeskWindow) -> 
     # Not at the top of the file: without the voice, no sound library may load.
     from jarvia.desk.headset import start_headset
 
-    return start_headset(config, config_path, window, start_line=varied(BACK_LINES))
+    heard_log = HeardLog(helper_folder())
+    return start_headset(config, config_path, window, heard_log, start_line=varied(BACK_LINES))
 
 
 def _report_healthy_start() -> None:

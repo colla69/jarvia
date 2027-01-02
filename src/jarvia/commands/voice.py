@@ -108,6 +108,9 @@ def _test_the_voice(arguments: argparse.Namespace) -> int:
     print(LISTENING_LINE, flush=True)
     try:
         heard = parts.listener.next_utterance()
+        # An utterance without text, such as a noise, is no answer to the test.
+        while heard == "":
+            heard = parts.listener.next_utterance()
     except (AudioSourceError, TranscriberError) as error:
         print(error, file=sys.stderr)
         return EXIT_VOICE_ERROR

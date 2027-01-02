@@ -14,6 +14,7 @@ from jarvia.cli import main
 from jarvia.commands import _conversation
 from jarvia.commands._conversation import ROUTER_UNAVAILABLE_NOTE
 from jarvia.conversation import FAILED_ANSWERS
+from jarvia.heard_log import HeardLog
 from jarvia.phrases import ACKNOWLEDGEMENTS
 from jarvia.router import Route
 from jarvia.session_board import CardState, LocalActivity, LocalSession, set_card
@@ -476,7 +477,10 @@ def test_with_the_voice_on_run_hears_through_the_headset(config_path, desk, monk
     watched_paths = []
     start_lines = []
 
-    def fake_start_headset(config, watched_path, window, start_line=None):
+    heard_logs = []
+
+    def fake_start_headset(config, watched_path, window, heard_log, start_line=None):
+        heard_logs.append(heard_log)
         headset_windows.append(window)
         watched_paths.append(watched_path)
         start_lines.append(start_line)
@@ -489,6 +493,8 @@ def test_with_the_voice_on_run_hears_through_the_headset(config_path, desk, monk
 
     assert headset_windows == desk.windows
     assert watched_paths == [config_path]
+    [heard_log] = heard_logs
+    assert isinstance(heard_log, HeardLog)
     [start_line] = start_lines
     assert start_line in BACK_LINES
     assert "It is done." in desk.windows[0].spoken

@@ -22,10 +22,12 @@ def test_an_utterance_becomes_its_text():
     assert listener.next_utterance() == "How is the build?"
 
 
-def test_an_utterance_without_text_is_skipped():
+def test_an_utterance_without_text_gives_an_empty_text():
     transcriber = FakeTranscriber({1: "", 2: "  ", 3: "Stop."})
     listener = MicrophoneListener([sound_number(1), sound_number(2), sound_number(3)], transcriber)
 
+    assert listener.next_utterance() == ""
+    assert listener.next_utterance() == ""
     assert listener.next_utterance() == "Stop."
 
 
@@ -44,6 +46,7 @@ def test_stop_closes_the_source_and_ends_the_input():
 
 
 def test_no_more_utterances_ends_the_input():
-    listener = MicrophoneListener([sound_number(1)], FakeTranscriber({1: ""}))
+    listener = MicrophoneListener([sound_number(1)], FakeTranscriber({1: "One."}))
 
+    assert listener.next_utterance() == "One."
     assert listener.next_utterance() is None
