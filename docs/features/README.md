@@ -19,6 +19,7 @@ run into.
 | [The mouth](mouth.md) | Speaks text aloud with Piper, on your machine |
 | [Notices](notices.md) | Says unasked what a script, a finished job, a wait or a label on GitHub has to tell |
 | [Start at login](service.md) | Starts Jarvia each time you log in, and again after a crash |
+| [The screen](screen.md) | Sees the screen and uses the pointer and the keyboard, as a person would, on Linux with KDE Plasma |
 | [Sessions](sessions.md) | Names, messages, opens and stops Claude Code sessions, waits for their reply and keeps a board of them |
 | [Settings](settings.md) | Keeps your settings in the helper folder and says where that folder is |
 | [Changing a setting by voice](setup.md) | Changes one setting, by voice or with `jarvia settings` |
