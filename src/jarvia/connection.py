@@ -6,42 +6,45 @@ from collections.abc import Callable, Iterator
 
 from jarvia.ports import Brain
 
+# Gets the new session name, or None, and whether the owner made the change in the window.
+ConnectionCallback = Callable[[str | None, bool], None]
+
 
 class Connection:
     """Which session the owner is connected to, if any. Safe to use from several threads.
 
-    Each callback gets the new session name, or None after going back. It runs in the thread
-    that made the change.
+    Each callback gets the new session name, or None after going back, and whether the owner
+    made the change in the window. It runs in the thread that made the change.
 
     Example:
         connection = Connection()
         connection.on_changed(print)
-        connection.connect("alpha")  # prints "alpha"
-        connection.back()  # prints "None"
+        connection.connect("alpha")  # prints "alpha False"
+        connection.back(said_by_owner_in_window=True)  # prints "None True"
     """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._connected_to: str | None = None
         self._next_line_is_for_jarvia = False
-        self._callbacks: list[Callable[[str | None], None]] = []
+        self._callbacks: list[ConnectionCallback] = []
 
     @property
     def connected_to(self) -> str | None:
         with self._lock:
             return self._connected_to
 
-    def on_changed(self, callback: Callable[[str | None], None]) -> None:
+    def on_changed(self, callback: ConnectionCallback) -> None:
         with self._lock:
             self._callbacks.append(callback)
 
-    def connect(self, session_name: str) -> None:
+    def connect(self, session_name: str, *, said_by_owner_in_window: bool = False) -> None:
         """Connect to this session. Connecting to the session already connected does nothing."""
-        self._change_to(session_name)
+        self._change_to(session_name, said_by_owner_in_window)
 
-    def back(self) -> None:
+    def back(self, *, said_by_owner_in_window: bool = False) -> None:
         """Go back to Jarvia. Without a connection, do nothing."""
-        self._change_to(None)
+        self._change_to(None, said_by_owner_in_window)
 
     def next_line_is_for_jarvia(self) -> None:
         """Let the next line go to Jarvia itself, once. The connection stays."""
@@ -54,7 +57,7 @@ class Connection:
             is_for_jarvia, self._next_line_is_for_jarvia = self._next_line_is_for_jarvia, False
             return is_for_jarvia
 
-    def _change_to(self, session_name: str | None) -> None:
+    def _change_to(self, session_name: str | None, said_by_owner_in_window: bool) -> None:
         with self._lock:
             if session_name == self._connected_to:
                 return
@@ -62,7 +65,7 @@ class Connection:
             callbacks = list(self._callbacks)
         # Outside the lock, so a callback may read `connected_to`.
         for callback in callbacks:
-            callback(session_name)
+            callback(session_name, said_by_owner_in_window)
 
 
 ANSWER_LINE_START = "Answer for "

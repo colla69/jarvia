@@ -11,15 +11,21 @@ from jarvia.connection_wish import (
 from jarvia.session_board import CardState, remove_card, set_card
 
 
+def changes_of(connection):
+    """The session names that the callbacks of the connection get, in order."""
+    changes = []
+    connection.on_changed(lambda session_name, by_owner: changes.append(session_name))
+    return changes
+
+
 def test_a_new_connection_is_connected_to_nothing():
     assert Connection().connected_to is None
 
 
 def test_connect_and_back_change_the_session_and_tell_each_callback():
     connection = Connection()
-    first_changes, second_changes = [], []
-    connection.on_changed(first_changes.append)
-    connection.on_changed(second_changes.append)
+    first_changes = changes_of(connection)
+    second_changes = changes_of(connection)
 
     connection.connect("alpha")
     assert connection.connected_to == "alpha"
@@ -30,10 +36,21 @@ def test_connect_and_back_change_the_session_and_tell_each_callback():
     assert second_changes == ["alpha", None]
 
 
+def test_each_callback_learns_whether_the_owner_changed_it_in_the_window():
+    connection = Connection()
+    calls = []
+    connection.on_changed(lambda *arguments: calls.append(arguments))
+
+    connection.connect("alpha", said_by_owner_in_window=True)
+    connection.connect("beta")
+    connection.back(said_by_owner_in_window=True)
+
+    assert calls == [("alpha", True), ("beta", False), (None, True)]
+
+
 def test_connecting_twice_to_the_same_session_does_nothing():
     connection = Connection()
-    changes = []
-    connection.on_changed(changes.append)
+    changes = changes_of(connection)
 
     connection.connect("alpha")
     connection.connect("alpha")
@@ -43,8 +60,7 @@ def test_connecting_twice_to_the_same_session_does_nothing():
 
 def test_back_without_a_connection_does_nothing():
     connection = Connection()
-    changes = []
-    connection.on_changed(changes.append)
+    changes = changes_of(connection)
 
     connection.back()
 
@@ -54,7 +70,7 @@ def test_back_without_a_connection_does_nothing():
 def test_a_callback_can_read_the_new_session():
     connection = Connection()
     seen = []
-    connection.on_changed(lambda name: seen.append(connection.connected_to))
+    connection.on_changed(lambda name, by_owner: seen.append(connection.connected_to))
 
     connection.connect("beta")
 
@@ -104,8 +120,7 @@ def test_a_wish_is_written_as_one_file(tmp_path):
 def test_a_wish_to_connect_is_taken_once(tmp_path):
     set_card(tmp_path / "board", "alpha", CardState.IDLE)
     connection = Connection()
-    changes = []
-    connection.on_changed(changes.append)
+    changes = changes_of(connection)
     wishes = ConnectionWishes(tmp_path, connection)
 
     wish_connection(tmp_path, "alpha")

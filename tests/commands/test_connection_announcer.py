@@ -30,7 +30,7 @@ class FakeTimers:
 
 
 def inbox_texts(helper):
-    return [path.read_text() for path in sorted((helper / "notices").glob("*.txt"))]
+    return [path.read_text() for path in sorted((helper / "notices-unfiled").glob("*.txt"))]
 
 
 def announcer_for(helper, timers=None):
@@ -66,6 +66,44 @@ def test_going_back_puts_the_sentence_into_the_inbox(tmp_path):
     announcer.announce_settled()
 
     assert inbox_texts(tmp_path) == ["Connected to alpha, boss.", "Back with me, boss."]
+
+
+def test_a_change_in_the_window_writes_no_sentence(tmp_path):
+    set_card(tmp_path / "board", "alpha", CardState.IDLE)
+    timers = FakeTimers()
+    announcer = announcer_for(tmp_path, timers)
+    connection = connection_with(announcer)
+
+    connection.connect("alpha", said_by_owner_in_window=True)
+    connection.back(said_by_owner_in_window=True)
+    announcer.announce_settled()
+
+    assert inbox_texts(tmp_path) == []
+    assert timers.started == []
+
+
+def test_a_wish_of_the_helper_after_a_click_in_the_window_is_said(tmp_path):
+    set_card(tmp_path / "board", "alpha", CardState.IDLE)
+    announcer = announcer_for(tmp_path)
+    connection = connection_with(announcer)
+    connection.connect("alpha", said_by_owner_in_window=True)
+
+    connection.back()
+    announcer.announce_settled()
+
+    assert inbox_texts(tmp_path) == ["Back with me, boss."]
+
+
+def test_a_click_in_the_window_stops_a_sentence_that_waits(tmp_path):
+    timers = FakeTimers()
+    announcer = announcer_for(tmp_path, timers)
+    connection = connection_with(announcer)
+
+    connection.connect("alpha")
+    connection.connect("beta", said_by_owner_in_window=True)
+
+    assert timers.started[0].cancelled
+    assert len(timers.started) == 1
 
 
 def test_a_session_that_left_the_board_is_named(tmp_path):

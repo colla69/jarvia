@@ -35,6 +35,7 @@ from jarvia.local_sessions import LocalSessionWatch, read_local_sessions
 from jarvia.notices import (
     INBOX_FOLDER_NAME,
     NOTICE_LOG_NAME,
+    UNFILED_INBOX_FOLDER_NAME,
     NoticeInbox,
     SeveralSources,
     write_notice,
@@ -83,7 +84,7 @@ SURVEY_REQUEST = "This is the first start on this machine. Run the survey."
 
 ROUTER_UNAVAILABLE_NOTE = (
     "I cannot sort your words while you are connected, so every line goes to the session. "
-    "Click the orb to come back."
+    "Click Back to Jarvia to come back."
 )
 
 logger = logging.getLogger(__name__)
@@ -418,14 +419,21 @@ class ConnectionAnnouncer:
             self._connected_to = session_name
             self._last_said_session = session_name
 
-    def announce(self, session_name: str | None) -> None:
-        """Note the change, and say it once the connection has not changed for a while."""
+    def announce(self, session_name: str | None, said_by_owner_in_window: bool = False) -> None:
+        """Note the change, and say it once the connection has not changed for a while.
+
+        A change that the owner made in the window is not said: the window shows it.
+        """
         with self._lock:
             if session_name is None:
                 self._left_session = self._connected_to
             self._connected_to = session_name
             if self._waiting_timer is not None:
                 self._waiting_timer.cancel()
+            self._waiting_timer = None
+            if said_by_owner_in_window:
+                self._last_said_session = session_name
+                return
             self._waiting_timer = self._start_timer(SETTLE_SECONDS, self.announce_settled)
 
     def announce_settled(self) -> None:
@@ -437,8 +445,10 @@ class ConnectionAnnouncer:
             connected_to = self._connected_to
             left_session = self._left_session
         try:
+            # The unfiled inbox, because the sentence is no line of any thread.
             write_notice(
-                self._helper_folder / INBOX_FOLDER_NAME, self._sentence(connected_to, left_session)
+                self._helper_folder / UNFILED_INBOX_FOLDER_NAME,
+                self._sentence(connected_to, left_session),
             )
         except OSError:
             # The window still shows the change.
@@ -481,10 +491,11 @@ def _announcing_notices(
     wait_watch = WaitWatch(waits_folder, waiting.update_every_seconds, waiting.ask_after_seconds)
     with _watching_github(config.section(WatchConfig)) as github_sources:
         inbox = NoticeInbox(folder / INBOX_FOLDER_NAME)
-        sources = [inbox, wait_watch, *github_sources]
+        unfiled_inbox = NoticeInbox(folder / UNFILED_INBOX_FOLDER_NAME)
+        sources = [inbox, unfiled_inbox, wait_watch, *github_sources]
         if isinstance(brain, NoticeSource):
             sources.append(brain)
-        recorder = NoticeRecorder(folder, inbox, github_sources)
+        recorder = NoticeRecorder(folder, inbox, github_sources, unfiled_inbox)
         joined_source = SeveralSources(sources, folder / NOTICE_LOG_NAME, recorder.record)
         announcer = Announcer(joined_source, speaker, speaking)
         announcer.start()
@@ -499,9 +510,10 @@ class NoticeRecorder:
 
     A notice of GitHub goes to the updates. A notice of the inbox goes to the session it names,
     or else to the updates. Any other notice goes to the session it names, or else to general.
+    A notice of the unfiled inbox goes to no thread.
 
     Example:
-        recorder = NoticeRecorder(helper_folder(), inbox, [github_watch])
+        recorder = NoticeRecorder(helper_folder(), inbox, [github_watch], unfiled_inbox)
         SeveralSources(sources, log_path, recorder.record)
     """
 
@@ -510,12 +522,16 @@ class NoticeRecorder:
         helper_folder: Path,
         inbox: NoticeSource,
         github_sources: Sequence[NoticeSource],
+        unfiled_inbox: NoticeSource | None = None,
     ) -> None:
         self._helper_folder = helper_folder
         self._inbox = inbox
         self._github_sources = list(github_sources)
+        self._unfiled_inbox = unfiled_inbox
 
     def record(self, source: NoticeSource, notice: str) -> None:
+        if source is self._unfiled_inbox:
+            return
         add_line(
             self._helper_folder / THREADS_FOLDER_NAME,
             self._thread_title(source, notice),

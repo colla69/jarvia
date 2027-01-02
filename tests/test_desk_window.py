@@ -936,7 +936,69 @@ def test_a_click_on_a_card_connects_to_the_session(connected_window):
     assert connection.connected_to == "alpha"
     assert window.shown_connection_text == "Connected to alpha"
     assert window.session_cards_column.connected_card_name == "alpha"
-    assert window.orb.size_share == 0.5
+
+
+def test_a_connected_session_fills_the_middle(connected_window):
+    window, connection = connected_window
+    window.whole_talk_button.setChecked(True)
+    QtWidgets.QApplication.processEvents()
+
+    click_card(window, "alpha")
+    QtWidgets.QApplication.processEvents()
+
+    assert window.shown_parts_of_jarvia == []
+    assert window.shows_session_text
+    assert window.session_text_height > window.height() / 2
+
+
+def test_back_to_jarvia_shows_the_parts_of_jarvia_as_before(connected_window):
+    window, connection = connected_window
+    window.whole_talk_button.setChecked(True)
+    QtWidgets.QApplication.processEvents()
+    parts_before = window.shown_parts_of_jarvia
+    click_card(window, "alpha")
+    QtWidgets.QApplication.processEvents()
+
+    QTest.mouseClick(window.back_button, Qt.MouseButton.LeftButton)
+    QtWidgets.QApplication.processEvents()
+
+    assert "orb" in parts_before
+    assert "whole talk" in parts_before
+    assert window.shown_parts_of_jarvia == parts_before
+    assert not window.shows_session_text
+
+
+def test_the_state_word_stands_small_in_the_connection_row(connected_window):
+    window, connection = connected_window
+    click_card(window, "alpha")
+
+    window.report_listening_started()
+    QtWidgets.QApplication.processEvents()
+
+    assert window.shown_connected_state_word == "LISTENING"
+
+
+def test_a_click_on_another_card_changes_the_session_at_once(connected_window):
+    window, connection = connected_window
+    changes = []
+    connection.on_changed(lambda session_name, by_owner: changes.append(session_name))
+    click_card(window, "alpha")
+
+    click_card(window, "beta")
+
+    assert changes == ["alpha", "beta"]
+    assert window.shown_connection_text == "Connected to beta"
+
+
+def test_the_window_tells_the_connection_that_the_owner_changed_it(connected_window):
+    window, connection = connected_window
+    calls = []
+    connection.on_changed(lambda *arguments: calls.append(arguments))
+
+    click_card(window, "alpha")
+    QTest.mouseClick(window.back_button, Qt.MouseButton.LeftButton)
+
+    assert calls == [("alpha", True), (None, True)]
 
 
 def test_the_owner_line_names_the_connected_session(connected_window):
@@ -958,16 +1020,6 @@ def test_the_back_button_goes_back(connected_window):
     assert connection.connected_to is None
     assert window.shown_connection_text == ""
     assert window.session_cards_column.connected_card_name is None
-    assert window.orb.size_share == 1.0
-
-
-def test_a_click_on_the_orb_goes_back(connected_window):
-    window, connection = connected_window
-    click_card(window, "alpha")
-
-    QTest.mouseClick(window.orb, Qt.MouseButton.LeftButton)
-
-    assert connection.connected_to is None
 
 
 def test_a_change_from_another_thread_reaches_the_window(connected_window):
@@ -995,20 +1047,20 @@ def test_an_answer_while_connected_is_not_shown_as_a_line_to_the_session(connect
     assert window.shown_text.startswith("You: Answer for beta: yes")
 
 
-def test_the_window_opens_the_thread_of_the_connected_session(connected_window):
+def test_a_connection_leaves_the_right_column_as_it_was(connected_window):
     window, connection = connected_window
     feed = window.happened_column
     assert feed.shown_thread_titles == ["session alpha", "mail"]
 
     click_card(window, "alpha")
 
-    assert feed.open_thread_title == "session alpha"
-    assert feed.shown_open_lines == ["09:30 done."]
-
-    QTest.mouseClick(window.back_button, Qt.MouseButton.LeftButton)
-
     assert feed.open_thread_title is None
     assert feed.shown_thread_titles == ["session alpha", "mail"]
+
+    feed.thread_chosen.emit("mail")
+    click_card(window, "beta")
+
+    assert feed.open_thread_title == "mail"
 
 
 def test_a_chosen_thread_opens_and_back_closes_it(connected_window):

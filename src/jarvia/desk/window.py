@@ -70,8 +70,6 @@ SCREENSHOT_PREVIEW_HEIGHT = 64
 # The look of the last answer: one paragraph for each sentence.
 ANSWER_LINE_HEIGHT_PERCENT = 130
 ANSWER_PARAGRAPH_GAP_PIXELS = 8
-# While the owner is connected to a session, the orb shrinks to this share of its size.
-CONNECTED_ORB_SIZE_SHARE = 0.5
 # The word under the orb. A state that is not here shows no word.
 STATE_WORDS = {
     DeskState.LISTENING: "LISTENING",
@@ -251,13 +249,16 @@ class ConversationWindow(QWidget):
         self._connected_label = _plain_label("connectedTo")
         self._back_button = QPushButton(BACK_BUTTON_TEXT)
         self._back_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        # While connected, the state word stands small in the connection row, so the owner sees
+        # that the voice works.
+        self._connected_state_word = _plain_label("connectedStateWord")
         self._connection_row = QWidget()
         connection_row_layout = QHBoxLayout(self._connection_row)
         connection_row_layout.setContentsMargins(0, 0, 0, 0)
-        connection_row_layout.addStretch(1)
         connection_row_layout.addWidget(self._connected_label)
-        connection_row_layout.addWidget(self._back_button)
+        connection_row_layout.addWidget(self._connected_state_word)
         connection_row_layout.addStretch(1)
+        connection_row_layout.addWidget(self._back_button)
         self._connection_row.setVisible(False)
         self._session_text = session_text
         self._session_text_is_missing = False
@@ -337,6 +338,30 @@ class ConversationWindow(QWidget):
     @property
     def shows_session_text(self) -> bool:
         return self._session_view.isVisibleTo(self)
+
+    @property
+    def session_text_height(self) -> int:
+        return self._session_view.height()
+
+    @property
+    def shown_parts_of_jarvia(self) -> list[str]:
+        """The names of the parts of Jarvia's own talk that are on the screen now."""
+        parts = {
+            "orb": self._orb,
+            "state word": self._state_word,
+            "owner words": self._owner_words_label,
+            "last answer": self._last_answer_label,
+            "whole talk": self._view,
+            "whole talk button": self._whole_talk_button,
+        }
+        return [name for name, widget in parts.items() if widget.isVisibleTo(self)]
+
+    @property
+    def shown_connected_state_word(self) -> str:
+        """The small state word in the connection row, or an empty text when it is hidden."""
+        if not self._connected_state_word.isVisibleTo(self):
+            return ""
+        return self._connected_state_word.text()
 
     @property
     def shown_owner_words(self) -> str:
@@ -555,30 +580,40 @@ class ConversationWindow(QWidget):
         self._happened_column.setVisible(wide_enough and feed_has_data)
 
     def _follow(self, connection: Connection) -> None:
-        self._cards_column.session_chosen.connect(connection.connect)
-        self._back_button.clicked.connect(connection.back)
-        self._orb.clicked.connect(connection.back)
+        self._cards_column.session_chosen.connect(
+            lambda session_name: connection.connect(session_name, said_by_owner_in_window=True)
+        )
+        self._back_button.clicked.connect(lambda: connection.back(said_by_owner_in_window=True))
         # A change can come from the thread that takes the helper's wishes.
         self._connection_changed.connect(self._show_connection)
-        connection.on_changed(self._connection_changed.emit)
+        connection.on_changed(
+            lambda session_name, said_by_owner_in_window: self._connection_changed.emit(
+                session_name
+            )
+        )
 
     def _show_connection(self, session_name: str | None) -> None:
         self._connected_to = session_name
         self._connected_label.setText(f"Connected to {session_name}")
         self._connection_row.setVisible(session_name is not None)
-        self._orb.show_size_share(1.0 if session_name is None else CONNECTED_ORB_SIZE_SHARE)
         self._cards_column.show_connected(session_name)
-        self._open_thread = None if session_name is None else session_thread_title(session_name)
         self._follow_session_text(session_name)
         self._refresh_threads()
 
     def _follow_session_text(self, session_name: str | None) -> None:
-        """Show the text of the connected session in the middle, in place of the whole talk."""
+        """Let the connected session fill the middle, in place of Jarvia's own talk."""
         if self._session_text is not None:
             self._session_text.stop()
         is_connected = session_name is not None
         self._session_view.setVisible(is_connected)
-        self._whole_talk_button.setVisible(not is_connected)
+        for widget_of_jarvia in (
+            self._orb,
+            self._state_word,
+            self._owner_words_label,
+            self._last_answer_label,
+            self._whole_talk_button,
+        ):
+            widget_of_jarvia.setVisible(not is_connected)
         self._view.setVisible(not is_connected and self._whole_talk_button.isChecked())
         self._session_text_is_missing = False
         self._session_view.show_lines([])
@@ -624,7 +659,7 @@ class ConversationWindow(QWidget):
 
     def _delete_session_of(self, session_name: str) -> None:
         if self._connection is not None and self._connection.connected_to == session_name:
-            self._connection.back()
+            self._connection.back(said_by_owner_in_window=True)
         # Reading the list of `claude` can take a second, and the window must not freeze.
         threading.Thread(
             target=self._run_delete_session,
@@ -828,8 +863,10 @@ class ConversationWindow(QWidget):
         self._refresh_transcript()
         state = self._status.state
         self._orb.show_state(state)
-        self._state_word.setText(STATE_WORDS.get(state, ""))
-        self._state_word.setStyleSheet(f"color: {orb_look(state, 0.0, 0.0).colour};")
+        state_colour = f"color: {orb_look(state, 0.0, 0.0).colour};"
+        for state_word in (self._state_word, self._connected_state_word):
+            state_word.setText(STATE_WORDS.get(state, ""))
+            state_word.setStyleSheet(state_colour)
         self.state_changed.emit(state)
 
     def _refresh_transcript(self) -> None:
