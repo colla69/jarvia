@@ -64,7 +64,8 @@ From top to bottom:
    text; its name is in the tooltip. Left of the input line stands the button with three lines
    (tooltip `Whole talk`). It shows and hides the whole conversation as a chat: your lines
    stand in bubbles on the right, Jarvia's on the left, and above the first bubble of each
-   speaker stand the name and the time, small and grey. The newest line is at the bottom, and
+   speaker stand the name and the time, small and grey. A bubble is a coloured band as wide as
+   the chat, less a margin on the side of the other speaker. The newest line is at the bottom, and
    the view goes there when a new line comes; while nothing new comes, it stays where you
    scrolled. The conversation is hidden at the start. With the voice on, two more buttons stand right of the input line: the
    speaker (tooltip `Mute voice`) and the microphone (tooltip `Mute mic`). While the speaker is
@@ -77,7 +78,9 @@ From top to bottom:
 While you are [connected](connection.md) to a session, the middle shows the conversation of that
 session as a chat, below `Connected to alpha` and above your words: its earlier text, its full
 answers with code blocks in a fixed-width font, and one short line for its tool calls. The whole
-talk and its button are hidden until you go back.
+talk and its button are hidden until you go back. A click on a session card never freezes the
+window: a long conversation shows its newest 50 lines at once, and the older ones appear above
+them over the next moments.
 
 The orb by state:
 
@@ -302,6 +305,7 @@ tray icon and no window.
 - A thread comes back, empty, when something new happens in its context.
 - The whole talk shows its last 200 lines.
 - A bubble shows no bold and no lists.
+- A bubble has no round corners and does not shrink to a short line.
 - The last answer under the orb shows no lists and no bold.
 - A notification, the row of a thread and your own lines show no link: a notification and a row
   show only the name, and your own line shows what you typed.

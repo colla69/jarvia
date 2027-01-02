@@ -222,10 +222,21 @@ def test_the_whole_talk_shows_the_owner_right_and_jarvia_left(window):
     ]
     assert re.fullmatch(r"\d\d:\d\d", lines[0].time_text)
     assert lines[2].time_text == ""
-    owner_bubble = window.findChild(QtWidgets.QLabel, "chatOwnerBubble")
-    jarvia_bubble = window.findChild(QtWidgets.QLabel, "chatOtherBubble")
-    assert owner_bubble.isVisible()
-    assert owner_bubble.x() > jarvia_bubble.x()
+    talk_view = next(view for view in window.findChildren(ChatView) if view.isVisible())
+    alignments = chat_alignments(talk_view)
+    assert alignments["How is the build?"] == Qt.AlignmentFlag.AlignRight
+    assert alignments["It is done."] == Qt.AlignmentFlag.AlignLeft
+
+
+def chat_alignments(view: ChatView) -> dict[str, Qt.AlignmentFlag]:
+    """The side that each block of the chat stands on, by its text."""
+    alignments = {}
+    block = view.document().begin()
+    while block.isValid():
+        horizontal = block.blockFormat().alignment() & Qt.AlignmentFlag.AlignHorizontal_Mask
+        alignments[block.text()] = horizontal
+        block = block.next()
+    return alignments
 
 
 def test_the_text_heard_so_far_is_an_owner_bubble_and_thinking_is_a_note(window):

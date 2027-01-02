@@ -44,6 +44,27 @@ def test_the_cards_appear_in_the_order_given(application):
     assert not column.shows_empty_line
 
 
+def test_the_same_cards_again_build_no_card(application):
+    column = SessionCards()
+    cards = [card("beta", CardState.ASKS), card("alpha", CardState.WORKING)]
+    column.show_cards(cards)
+    button_before = column.delete_button("alpha")
+
+    column.show_cards(list(cards))
+
+    assert column.delete_button("alpha") is button_before
+
+
+def test_a_changed_card_builds_the_cards_anew(application):
+    column = SessionCards()
+    column.show_cards([card("alpha", CardState.WORKING)])
+    button_before = column.delete_button("alpha")
+
+    column.show_cards([card("alpha", CardState.DONE, "It is done.")])
+
+    assert column.delete_button("alpha") is not button_before
+
+
 def test_a_click_on_a_card_sends_its_name(application):
     column = SessionCards()
     column.show_cards([card("alpha", CardState.IDLE), card("beta", CardState.DONE)])
@@ -135,6 +156,26 @@ def test_the_feed_shows_one_row_for_each_thread(application):
     assert feed.open_thread_title is None
 
 
+def test_the_same_threads_again_build_no_rows(application):
+    feed = HappenedFeed()
+    feed.show_threads([thread("mail"), thread("updates")])
+    button_before = feed.delete_button("mail")
+
+    feed.show_threads([thread("mail"), thread("updates")])
+
+    assert feed.delete_button("mail") is button_before
+
+
+def test_a_changed_thread_builds_the_rows_anew(application):
+    feed = HappenedFeed()
+    feed.show_threads([thread("mail"), thread("updates")])
+    button_before = feed.delete_button("mail")
+
+    feed.show_threads([thread("mail", "A new mail."), thread("updates")])
+
+    assert feed.delete_button("mail") is not button_before
+
+
 def test_the_feed_shows_at_most_eight_rows(application):
     feed = HappenedFeed()
 
@@ -211,9 +252,15 @@ def test_an_open_thread_shows_the_owner_right_and_jarvia_and_notices_left(applic
         ChatLine(ChatSide.OWNER, "you", "09:31", "What did it change?"),
         ChatLine(ChatSide.OTHER, "Jarvia", "09:32", "Two files."),
     ]
-    owner_bubble = lines_view.findChild(QtWidgets.QLabel, "chatOwnerBubble")
-    other_bubbles = lines_view.findChildren(QtWidgets.QLabel, "chatOtherBubble")
-    assert all(owner_bubble.x() > bubble.x() for bubble in other_bubbles)
+    sides = {}
+    block = lines_view.document().begin()
+    while block.isValid():
+        alignment = block.blockFormat().alignment()
+        sides[block.text()] = alignment & Qt.AlignmentFlag.AlignHorizontal_Mask
+        block = block.next()
+    assert sides["What did it change?"] == Qt.AlignmentFlag.AlignRight
+    assert sides["alpha is done."] == Qt.AlignmentFlag.AlignLeft
+    assert sides["Two files."] == Qt.AlignmentFlag.AlignLeft
 
 
 def test_back_sends_thread_closed(application):
