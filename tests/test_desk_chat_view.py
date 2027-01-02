@@ -211,6 +211,40 @@ def test_a_changed_last_line_replaces_only_that_line(view):
     assert block_texts(view) == ["Jarvia  21:59", "one", "21:58", "Is the build done?"]
 
 
+def speaking_line(text: str) -> ChatLine:
+    return ChatLine(ChatSide.OWNER_SPEAKING, "", "", text)
+
+
+def test_a_line_the_owner_is_speaking_is_italic_on_the_owner_side(view):
+    view.show_lines([other_line("one"), speaking_line("Is the …")])
+
+    speaking_block = block_with_text(view, "Is the …")
+    assert italic_fragments(speaking_block) == [True]
+    assert alignment(speaking_block) == Qt.AlignmentFlag.AlignRight
+    assert background(speaking_block) == QColor(style.CHAT_OWNER_SPEAKING_BUBBLE)
+    assert background(speaking_block).alpha() == 128
+
+
+def italic_fragments(block) -> list[bool]:
+    found = []
+    iterator = block.begin()
+    while not iterator.atEnd():
+        found.append(iterator.fragment().charFormat().fontItalic())
+        iterator += 1
+    return found
+
+
+def test_a_changed_speaking_line_does_not_redraw_the_lines_before_it(view):
+    view.show_lines([other_line("one"), other_line("two"), speaking_line("Is the …")])
+    for block in blocks(view)[:3]:
+        block.setUserState(7)
+
+    view.show_lines([other_line("one"), other_line("two"), speaking_line("Is the build …")])
+
+    assert block_texts(view) == ["Jarvia  21:59", "one", "two", "Is the build …"]
+    assert [block.userState() for block in blocks(view)[:3]] == [7, 7, 7]
+
+
 def test_a_line_that_falls_off_the_start_gives_the_next_line_its_head(application):
     small_view = ChatView(most_lines=3)
     small_view.show_lines([owner_line("a"), owner_line("b"), other_line("c")])

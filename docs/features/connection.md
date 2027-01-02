@@ -35,16 +35,15 @@ wrote it, in sentences that can be spoken, and adds nothing of its own.
 
 While you are connected, the middle of the window is that session and nothing else:
 
-1. At the top, one row: `Connected to alpha` on the left, the button `Back to Jarvia` on the
-   right. While Jarvia hears or speaks, the state word, such as `LISTENING`, stands small right
-   of the name, so you see that the voice works.
+1. At the top, the top bar: the small orb and the session name, such as `alpha`, on the left,
+   the button `Back to Jarvia` on the right. While Jarvia hears or speaks, the state word, such
+   as `LISTENING`, stands right of the name, so you see that the voice works.
 2. Below it the conversation of the session, over the whole height down to the input line: what
    it said before you connected, and what it does while it works. New text appears within about
    a second after the session wrote it.
 3. The input line with its buttons. A typed line goes to the session.
 
-The orb, the state word under it, your words, the last answer, the whole talk and its button are
-hidden. After `Back to Jarvia`, all of them are as before. The right column stays as it was; the
+Jarvia's whole talk is hidden. After `Back to Jarvia`, it is as before. The right column stays as it was; the
 connection opens no thread there. A click on another card changes the session at once.
 
 The lines of the session look so:
@@ -107,7 +106,7 @@ The router uses the command of `[brain]`, `command`.
 
 ## Back
 
-Click `Back to Jarvia`. The orb and Jarvia's talk come back, and Jarvia says nothing. You can also
+Click `Back to Jarvia`. Jarvia's whole talk comes back, and Jarvia says nothing. You can also
 say it in your own words, such as "go back to Jarvia" or "that is all for alpha", or ask the
 helper to go back; it runs `jarvia connect back`. Then Jarvia says `Back with me, sir.`
 
@@ -120,25 +119,25 @@ A connection does not survive a restart of Jarvia.
 
 1. Start a Claude Code session and name it `alpha`. Run `jarvia run`, open the window and ask
    "what is running?". The card `alpha` appears on the left.
-2. Click the card. It gets a teal border. The top row shows `Connected to alpha` and
+2. Click the card. It gets a teal border. The top bar shows the small orb, `alpha` and
    `Back to Jarvia`, and the conversation of `alpha` fills the rest of the middle down to the
-   input line. The orb, your words and the last answer are gone. The right column does not
-   change. Jarvia says nothing.
+   input line. Jarvia's whole talk is gone. The right column does not change. Jarvia says
+   nothing.
 3. Scroll through the whole conversation of `alpha`. Type "What are you working on?" and press
    Enter. After a while, Jarvia reads the reply of `alpha`.
-4. Speak while connected. `LISTENING` appears small right of `Connected to alpha`.
+4. Speak while connected. `LISTENING` appears in the top bar right of `alpha`.
 5. Start a second session named `beta`, and click its card. The middle shows `beta` at once,
    without a stop at Jarvia.
 6. Click `Back to Jarvia`. The window looks as before the connection, and Jarvia says nothing.
-   `Whole talk` shows `You to alpha: What are you working on?`. Open the thread `session alpha`
+   The whole talk shows `You to alpha: What are you working on?`. Open the thread `session alpha`
    on the right: it has no line `Connected to alpha, sir.`
 7. Say or type "connect me to the alpha session". The same as in step 2 happens, and Jarvia says
    `Connected to alpha, sir.`
 8. Connect again, then run `jarvia board remove alpha` in a terminal. Within 2 seconds, Jarvia
    says `alpha is gone. Back with me, sir.`
 9. Connect to `alpha` again. Say or type "run the tests again".
-10. Say "go back to Jarvia". Jarvia says `Back with me, sir.`, and the orb comes back.
-    `Whole talk` shows `You to alpha: run the tests again`.
+10. Say "go back to Jarvia". Jarvia says `Back with me, sir.`, and the whole talk comes back.
+    It shows `You to alpha: run the tests again`.
 11. Connect to `alpha` and say "now connect me to beta". The teal border moves to `beta`, and
     Jarvia says `Connected to beta, sir.`
 12. While connected, say "Jarvia, how late is it?". Jarvia answers itself, and you stay
@@ -164,7 +163,8 @@ A connection does not survive a restart of Jarvia.
 - Code and tables in a reply are not read. Jarvia says in a few words that it left them out.
 - The model can guess wrong. So the window always shows who you are connected to, and a click on
   `Back to Jarvia` always brings you back.
-- While connected, the window shows no orb and none of Jarvia's own talk. A notice that Jarvia
+- While connected, the window shows none of Jarvia's own talk, only the small orb and the state
+  word in the top bar. A notice that Jarvia
   says meanwhile is heard, and stands in the whole talk after `Back to Jarvia`.
 - Each line costs one small extra request to the model and a short wait, up to
   `timeout_seconds`: while connected to find its way, otherwise to find its thread.

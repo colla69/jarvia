@@ -19,7 +19,6 @@ _LINE_WIDTH = 1.5
 
 
 class ButtonIcon(Enum):
-    WHOLE_TALK = "whole talk"
     VOICE = "voice"
     VOICE_MUTED = "voice muted"
     MICROPHONE = "microphone"
@@ -56,12 +55,6 @@ def _pen(colour: str) -> QPen:
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
     return pen
-
-
-def _paint_whole_talk(painter: QPainter) -> None:
-    painter.drawLine(QPointF(3, 5), QPointF(15, 5))
-    painter.drawLine(QPointF(3, 9), QPointF(15, 9))
-    painter.drawLine(QPointF(3, 13), QPointF(10, 13))
 
 
 def _paint_voice(painter: QPainter) -> None:
@@ -122,7 +115,6 @@ def _paint_strike(painter: QPainter) -> None:
 
 
 _PAINTERS = {
-    ButtonIcon.WHOLE_TALK: _paint_whole_talk,
     ButtonIcon.VOICE: _paint_voice,
     ButtonIcon.VOICE_MUTED: _paint_voice_muted,
     ButtonIcon.MICROPHONE: _paint_microphone,

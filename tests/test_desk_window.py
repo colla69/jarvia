@@ -13,8 +13,8 @@ from PySide6.QtGui import QColor, QGuiApplication, QImage, QKeySequence  # noqa:
 from PySide6.QtTest import QTest  # noqa: E402
 
 from jarvia.connection import Connection  # noqa: E402
-from jarvia.desk.chat_view import ChatLine, ChatSide, ChatView  # noqa: E402
-from jarvia.desk.orb import ORB_HEIGHT_PIXELS, OrbWidget  # noqa: E402
+from jarvia.desk.chat_view import LINE_SEPARATOR, ChatLine, ChatSide, ChatView  # noqa: E402
+from jarvia.desk.orb import ORB_SIZE_PIXELS, OrbWidget  # noqa: E402
 from jarvia.desk.state import DeskState  # noqa: E402
 from jarvia.desk.window import WINDOW_SIZE, ConversationWindow  # noqa: E402
 from jarvia.session_board import Card, CardState  # noqa: E402
@@ -139,13 +139,12 @@ def test_the_input_field_grows_up_to_five_lines_and_shrinks_after_enter(window):
     assert line.height() == empty_height
 
 
-def test_the_owner_words_show_the_line_breaks(window):
+def test_the_owner_line_keeps_its_line_breaks(window):
     window.show()
 
     type_and_press_enter(window, "first\nsecond")
 
-    label = window.findChild(QtWidgets.QLabel, "ownerWords")
-    assert "first<br>second" in label.text()
+    assert window.shown_chat_lines[-1].text == "first\nsecond"
 
 
 def test_escape_in_the_input_field_hides_the_window(window):
@@ -210,22 +209,18 @@ def test_the_whole_talk_shows_the_owner_right_and_jarvia_left(window):
     window.say("It is done.")
     window.say("Tests pass.")
     wait_until(lambda: "Tests pass." in window.shown_text)
-
-    window.whole_talk_button.setChecked(True)
     QtWidgets.QApplication.processEvents()
 
     lines = window.shown_chat_lines
     assert [(line.side, line.name, line.text) for line in lines] == [
         (ChatSide.OWNER, "You", "How is the build?"),
-        (ChatSide.OTHER, "Friday", "It is done."),
-        (ChatSide.OTHER, "", "Tests pass."),
+        (ChatSide.OTHER, "Friday", "It is done.\nTests pass."),
     ]
     assert re.fullmatch(r"\d\d:\d\d", lines[0].time_text)
-    assert lines[2].time_text == ""
     talk_view = next(view for view in window.findChildren(ChatView) if view.isVisible())
     alignments = chat_alignments(talk_view)
     assert alignments["How is the build?"] == Qt.AlignmentFlag.AlignRight
-    assert alignments["It is done."] == Qt.AlignmentFlag.AlignLeft
+    assert alignments[f"It is done.{LINE_SEPARATOR}Tests pass."] == Qt.AlignmentFlag.AlignLeft
 
 
 def chat_alignments(view: ChatView) -> dict[str, Qt.AlignmentFlag]:
@@ -239,11 +234,11 @@ def chat_alignments(view: ChatView) -> dict[str, Qt.AlignmentFlag]:
     return alignments
 
 
-def test_the_text_heard_so_far_is_an_owner_bubble_and_thinking_is_a_note(window):
+def test_the_text_heard_so_far_is_a_speaking_bubble_and_thinking_is_a_note(window):
     window.report_heard_so_far("Is the")
     wait_until(lambda: window.shown_text.endswith("You: Is the …"))
 
-    assert window.shown_chat_lines == [ChatLine(ChatSide.OWNER, "", "", "Is the …")]
+    assert window.shown_chat_lines == [ChatLine(ChatSide.OWNER_SPEAKING, "", "", "Is the …")]
 
     window.hear("Is the build green?")
     window.next_utterance()
@@ -252,6 +247,8 @@ def test_the_text_heard_so_far_is_an_owner_bubble_and_thinking_is_a_note(window)
     assert window.shown_chat_lines[-1] == ChatLine(ChatSide.NOTE, "", "", "Friday is thinking …")
     assert window.shown_chat_lines[0].side == ChatSide.OWNER
     assert window.shown_chat_lines[0].text == "Is the build green?"
+    sides = [line.side for line in window.shown_chat_lines]
+    assert ChatSide.OWNER_SPEAKING not in sides
 
 
 def test_a_line_sent_during_an_answer_makes_jarvia_think_once_it_is_taken(window):
@@ -475,87 +472,50 @@ def test_without_waiting_lines_the_window_shows_none(window):
     assert window.shown_waiting_text == ""
 
 
-def test_what_was_heard_so_far_stands_in_the_owner_words(window):
+def test_while_words_are_heard_the_last_line_is_the_owner_speaking(window):
+    window.show()
     threading.Thread(target=window.report_heard_so_far, args=("Is the",)).start()
-    wait_until(lambda: window.shown_owner_words == "Is the")
+    wait_until(lambda: window.shown_chat_lines[-1:] != [])
 
     window.report_heard_so_far("Is the build")
-    wait_until(lambda: window.shown_owner_words == "Is the build")
+    QtWidgets.QApplication.processEvents()
 
+    last_line = window.shown_chat_lines[-1]
+    assert last_line.side == ChatSide.OWNER_SPEAKING
+    assert last_line.text.endswith(" …")
+    assert last_line.text == "Is the build …"
 
-def test_the_words_heard_twice_are_white_and_the_new_ones_grey(window):
-    window.report_heard_so_far("Is the")
-    window.report_heard_so_far("Is the build")
-    wait_until(lambda: window.shown_owner_words == "Is the build")
-
-    label = next(
-        label
-        for label in window.findChildren(QtWidgets.QLabel)
-        if label.objectName() == "ownerWords"
-    )
-
-    assert '#ffffff;">Is the</span>' in label.text()
-    assert '#5d6773;">build</span>' in label.text()
-
-
-def test_the_finished_line_stays_in_the_owner_words_until_jarvia_answers(window):
     window.hear("Is the build green?")
-    assert window.next_utterance() == "Is the build green?"
-    wait_until(lambda: window.state == DeskState.THINKING)
+    QtWidgets.QApplication.processEvents()
 
-    assert window.shown_owner_words == "Is the build green?"
-
-    window.say("It is.")
-    wait_until(lambda: window.shown_last_answer == "It is.")
-
-    assert window.shown_owner_words == ""
+    owner_lines = [line for line in window.shown_chat_lines if line.side == ChatSide.OWNER]
+    assert owner_lines[-1].text == "Is the build green?"
+    sides = [line.side for line in window.shown_chat_lines]
+    assert ChatSide.OWNER_SPEAKING not in sides
 
 
-def test_jarvia_line_stands_in_the_last_answer_and_in_the_transcript(window):
+def test_an_answer_of_three_sentences_grows_in_one_line_and_shows_once(window):
     window.show()
     type_and_press_enter(window, "How is the build?")
     window.next_utterance()
+    sentences = ["It is done.", "Tests pass.", "The deploy is next."]
 
-    window.say("It is done.")
-    window.say("Tests pass.")
-    wait_until(lambda: window.shown_last_answer == "It is done. Tests pass.")
+    shown_while_speaking = []
+    for sentence in sentences:
+        window.say(sentence)
+        wait_until(lambda sentence=sentence: sentence in window.shown_text)
+        jarvia_lines = [line for line in window.shown_chat_lines if line.side == ChatSide.OTHER]
+        shown_while_speaking.append([line.text for line in jarvia_lines])
+    threading.Thread(target=window.next_utterance).start()
+    wait_until(lambda: window.state == DeskState.IDLE)
 
-    assert "Friday: It is done." in window.shown_text
-
-
-def test_a_new_owner_line_clears_the_last_answer(window):
-    window.show()
-    type_and_press_enter(window, "How is the build?")
-    window.next_utterance()
-    window.say("It is done.")
-    wait_until(lambda: window.shown_last_answer == "It is done.")
-
-    type_and_press_enter(window, "Thanks")
-
-    assert window.shown_last_answer == ""
-
-
-def last_answer_label(window):
-    return window.findChild(QtWidgets.QLabel, "lastAnswer")
-
-
-def test_each_sentence_of_the_last_answer_is_a_paragraph(window):
-    window.show()
-    type_and_press_enter(window, "How is the build?")
-    window.next_utterance()
-
-    window.say("It is done.")
-    window.say("Tests pass.")
-    wait_until(lambda: window.shown_last_answer == "It is done. Tests pass.")
-
-    assert last_answer_label(window).text().count("<p") == 2
-
-
-def test_the_last_answer_is_aligned_to_the_left(window):
-    alignment = last_answer_label(window).alignment()
-
-    assert alignment & Qt.AlignmentFlag.AlignLeft
-    assert alignment & Qt.AlignmentFlag.AlignTop
+    assert shown_while_speaking == [
+        ["It is done."],
+        ["It is done.\nTests pass."],
+        ["It is done.\nTests pass.\nThe deploy is next."],
+    ]
+    all_chat_text = "\n".join(line.text for line in window.shown_chat_lines)
+    assert all_chat_text.count("Tests pass.") == 1
 
 
 def test_a_sentence_that_looks_like_html_shows_as_it_is(window):
@@ -564,60 +524,35 @@ def test_a_sentence_that_looks_like_html_shows_as_it_is(window):
     window.next_utterance()
 
     window.say("Use <b> for bold.")
-    wait_until(lambda: window.shown_last_answer == "Use <b> for bold.")
+    wait_until(lambda: "Use <b> for bold." in window.shown_text)
 
-    assert "&lt;b&gt;" in last_answer_label(window).text()
+    assert window.shown_chat_lines[-1].text == "Use <b> for bold."
 
 
-def test_a_new_owner_line_leaves_no_paragraph(window):
+def test_a_notice_after_the_answer_stands_in_a_new_bubble(window):
     window.show()
     type_and_press_enter(window, "How is the build?")
     window.next_utterance()
     window.say("It is done.")
-    wait_until(lambda: window.shown_last_answer == "It is done.")
-
-    type_and_press_enter(window, "Thanks")
-
-    assert last_answer_label(window).text() == ""
-
-
-def test_a_notice_after_the_answer_replaces_the_last_answer(window):
-    window.show()
-    type_and_press_enter(window, "How is the build?")
-    window.next_utterance()
-    window.say("It is done.")
-    wait_until(lambda: window.shown_last_answer == "It is done.")
+    wait_until(lambda: "It is done." in window.shown_text)
     threading.Thread(target=window.next_utterance).start()
     wait_until(lambda: window.state == DeskState.IDLE)
 
     window.say("The deploy has finished.")
+    wait_until(lambda: "deploy" in window.shown_text)
 
-    wait_until(lambda: window.shown_last_answer == "The deploy has finished.")
-
-
-def test_the_transcript_is_hidden_at_the_start_and_the_button_shows_it(window):
-    window.show()
-    button = window.whole_talk_button
-
-    assert button.toolTip() == "Whole talk"
-    assert not window.shows_whole_talk
-
-    button.click()
-    assert window.shows_whole_talk
-
-    button.click()
-    assert not window.shows_whole_talk
+    jarvia_texts = [line.text for line in window.shown_chat_lines if line.side == ChatSide.OTHER]
+    assert jarvia_texts == ["It is done.", "The deploy has finished."]
 
 
-def test_the_three_buttons_show_an_icon_and_no_text(window):
-    for button in (window.whole_talk_button, window.voice_mute_button, window.mic_mute_button):
+def test_the_two_mute_buttons_show_an_icon_and_no_text(window):
+    for button in (window.voice_mute_button, window.mic_mute_button):
         assert button.text() == ""
         assert not button.icon().isNull()
 
 
 def test_each_button_has_its_name_as_tooltip_and_accessible_name(window):
     names = {
-        "Whole talk": window.whole_talk_button,
         "Mute voice": window.voice_mute_button,
         "Mute mic": window.mic_mute_button,
     }
@@ -626,12 +561,11 @@ def test_each_button_has_its_name_as_tooltip_and_accessible_name(window):
         assert button.accessibleName() == name
 
 
-def test_the_whole_talk_button_stands_left_of_the_input_line_and_the_mute_buttons_right(window):
+def test_the_mute_buttons_stand_right_of_the_input_line(window):
     window.show()
     window.show_mute_buttons(*MuteCalls().functions())
     wait_until(lambda: window.mic_mute_button.isVisible())
 
-    assert window.whole_talk_button.x() < window.input_line.x()
     assert window.input_line.x() < window.voice_mute_button.x()
     assert window.voice_mute_button.x() < window.mic_mute_button.x()
 
@@ -934,48 +868,69 @@ def test_a_click_on_a_card_connects_to_the_session(connected_window):
     click_card(window, "alpha")
 
     assert connection.connected_to == "alpha"
-    assert window.shown_connection_text == "Connected to alpha"
+    assert window.shown_top_bar_name() == "alpha"
     assert window.session_cards_column.connected_card_name == "alpha"
+
+
+def assert_the_middle_shows_jarvia(window):
+    QtWidgets.QApplication.processEvents()
+    assert window.shown_top_bar_name() == "Friday"
+    assert not window.back_button.isVisibleTo(window)
+    assert window.shows_whole_talk
+    assert window.whole_talk_height > window.height() / 2
+    assert not window.shows_session_text
+
+
+def test_without_a_connection_the_whole_talk_fills_the_middle(connected_window):
+    window, connection = connected_window
+
+    assert_the_middle_shows_jarvia(window)
 
 
 def test_a_connected_session_fills_the_middle(connected_window):
     window, connection = connected_window
-    window.whole_talk_button.setChecked(True)
-    QtWidgets.QApplication.processEvents()
 
     click_card(window, "alpha")
     QtWidgets.QApplication.processEvents()
 
-    assert window.shown_parts_of_jarvia == []
+    assert window.shown_top_bar_name() == "alpha"
+    assert window.back_button.isVisibleTo(window)
+    assert window.shown_parts_of_jarvia == ["orb", "state word"]
     assert window.shows_session_text
     assert window.session_text_height > window.height() / 2
 
 
-def test_back_to_jarvia_shows_the_parts_of_jarvia_as_before(connected_window):
+def test_back_to_jarvia_shows_the_whole_talk_again(connected_window):
     window, connection = connected_window
-    window.whole_talk_button.setChecked(True)
-    QtWidgets.QApplication.processEvents()
-    parts_before = window.shown_parts_of_jarvia
     click_card(window, "alpha")
     QtWidgets.QApplication.processEvents()
 
     QTest.mouseClick(window.back_button, Qt.MouseButton.LeftButton)
+
+    assert_the_middle_shows_jarvia(window)
+
+
+def test_the_orb_is_24_pixels_in_both_states(connected_window):
+    window, connection = connected_window
+    QtWidgets.QApplication.processEvents()
+    size_without_a_connection = window.orb.size()
+
+    click_card(window, "alpha")
     QtWidgets.QApplication.processEvents()
 
-    assert "orb" in parts_before
-    assert "whole talk" in parts_before
-    assert window.shown_parts_of_jarvia == parts_before
-    assert not window.shows_session_text
+    assert ORB_SIZE_PIXELS == 24
+    assert size_without_a_connection.width() == size_without_a_connection.height() == 24
+    assert window.orb.width() == window.orb.height() == 24
 
 
-def test_the_state_word_stands_small_in_the_connection_row(connected_window):
+def test_the_state_word_stands_in_the_top_bar_while_connected(connected_window):
     window, connection = connected_window
     click_card(window, "alpha")
 
     window.report_listening_started()
     QtWidgets.QApplication.processEvents()
 
-    assert window.shown_connected_state_word == "LISTENING"
+    assert window.shown_state_word == "LISTENING"
 
 
 def test_a_click_on_another_card_changes_the_session_at_once(connected_window):
@@ -987,7 +942,7 @@ def test_a_click_on_another_card_changes_the_session_at_once(connected_window):
     click_card(window, "beta")
 
     assert changes == ["alpha", "beta"]
-    assert window.shown_connection_text == "Connected to beta"
+    assert window.shown_top_bar_name() == "beta"
 
 
 def test_the_window_tells_the_connection_that_the_owner_changed_it(connected_window):
@@ -1018,23 +973,23 @@ def test_the_back_button_goes_back(connected_window):
     QTest.mouseClick(window.back_button, Qt.MouseButton.LeftButton)
 
     assert connection.connected_to is None
-    assert window.shown_connection_text == ""
+    assert window.shown_top_bar_name() == "Friday"
     assert window.session_cards_column.connected_card_name is None
 
 
 def test_a_change_from_another_thread_reaches_the_window(connected_window):
     window, connection = connected_window
-    assert window.shown_connection_text == ""
+    assert window.shown_top_bar_name() == "Friday"
 
     worker = threading.Thread(target=connection.connect, args=("beta",))
     worker.start()
     worker.join()
-    wait_until(lambda: window.shown_connection_text == "Connected to beta")
+    wait_until(lambda: window.shown_top_bar_name() == "beta")
 
     worker = threading.Thread(target=connection.back)
     worker.start()
     worker.join()
-    wait_until(lambda: window.shown_connection_text == "")
+    wait_until(lambda: window.shown_top_bar_name() == "Friday")
 
 
 def test_an_answer_while_connected_is_not_shown_as_a_line_to_the_session(connected_window):
@@ -1117,53 +1072,42 @@ def test_an_open_thread_that_was_renamed_stays_open_under_its_new_title(applicat
     window.deleteLater()
 
 
-def test_the_last_answer_shows_a_link(window):
+def test_an_answer_shows_a_link_in_the_chat(window):
     window.show()
     type_and_press_enter(window, "Which issue?")
     window.next_utterance()
 
     window.say("It is [issue 42](https://example.org/42).")
-    wait_until(lambda: window.shown_last_answer == "It is [issue 42](https://example.org/42).")
+    wait_until(lambda: "issue 42" in window.shown_text)
 
-    answer_label = window.findChild(QtWidgets.QLabel, "lastAnswer")
-    assert '<a href="https://example.org/42"' in answer_label.text()
-    assert answer_label.textInteractionFlags() & Qt.TextInteractionFlag.LinksAccessibleByMouse
+    talk_view = next(view for view in window.findChildren(ChatView) if view.isVisible())
+    assert 'href="https://example.org/42"' in talk_view.toHtml()
 
 
 def bottom_in_window(window, widget):
     return widget.mapTo(window, widget.rect().bottomLeft()).y()
 
 
-def test_the_orb_keeps_its_height_when_the_window_grows(window):
+def test_the_orb_keeps_its_size_when_the_window_grows(window):
     window.show()
     QtWidgets.QApplication.processEvents()
-    assert window.orb.height() == ORB_HEIGHT_PIXELS
 
     window.resize(WINDOW_SIZE[0], WINDOW_SIZE[1] + 300)
     QtWidgets.QApplication.processEvents()
 
-    assert window.orb.height() == ORB_HEIGHT_PIXELS
+    assert window.orb.width() == window.orb.height() == ORB_SIZE_PIXELS
 
 
-def test_the_whole_talk_takes_more_height_than_the_orb(window):
+def test_a_long_answer_leaves_the_chat_taller_than_half_the_window(window):
     window.show()
-
-    window.whole_talk_button.setChecked(True)
-    QtWidgets.QApplication.processEvents()
-
-    assert window.findChild(ChatView).height() > window.orb.height()
-
-
-def test_the_last_answer_stands_right_under_the_orb(window):
-    window.show()
-    type_and_press_enter(window, "How is the build?")
+    type_and_press_enter(window, "Tell me all.")
     window.next_utterance()
-    window.say("It is done.")
-    wait_until(lambda: window.shown_last_answer == "It is done.")
+
+    window.say("word " * 600)
+    wait_until(lambda: "word word" in window.shown_text)
     QtWidgets.QApplication.processEvents()
 
-    answer_label = window.findChild(QtWidgets.QLabel, "lastAnswer")
-    assert bottom_in_window(window, answer_label) < window.height() / 2
+    assert window.whole_talk_height > window.height() / 2
     assert bottom_in_window(window, window.input_line) > window.height() - 60
 
 
@@ -1285,7 +1229,7 @@ def test_the_talk_shows_no_path_of_a_picture(screenshot_window):
 
     type_and_press_enter(screenshot_window, "Compare these")
 
-    assert screenshot_window.shown_owner_words == "Compare these (2 screenshots)"
+    assert screenshot_window.shown_chat_lines[-1].text == "Compare these (2 screenshots)"
     assert screenshot_window.shown_text.startswith("You: Compare these (2 screenshots)")
     assert "screenshot:" not in screenshot_window.shown_text
 
@@ -1424,7 +1368,7 @@ def test_deleting_the_connected_session_leaves_the_connection_first(
     wait_until(lambda: deleted == ["alpha"])
     assert connected_while_deleting == [False]
     assert connection.connected_to is None
-    assert window.shown_connection_text == ""
+    assert window.shown_top_bar_name() == "Friday"
 
 
 def test_the_note_of_delete_session_shows(window_that_deletes_sessions):
@@ -1580,17 +1524,14 @@ def test_lines_of_a_session_no_longer_connected_are_dropped(session_text_window)
     assert [line.text for line in window.shown_session_lines] == ["New."]
 
 
-def test_the_whole_talk_button_is_hidden_while_connected(session_text_window):
+def test_the_whole_talk_is_hidden_while_connected(session_text_window):
     window, connection, session_text = session_text_window
-    window.whole_talk_button.setChecked(True)
     assert window.shows_whole_talk
 
     click_card(window, "alpha")
 
-    assert not window.whole_talk_button.isVisibleTo(window)
     assert not window.shows_whole_talk
 
     QTest.mouseClick(window.back_button, Qt.MouseButton.LeftButton)
 
-    assert window.whole_talk_button.isVisibleTo(window)
     assert window.shows_whole_talk
