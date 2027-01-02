@@ -361,9 +361,13 @@ def test_quit_makes_next_utterance_return_none(window):
 
 
 def test_a_heard_line_from_another_thread_reaches_the_conversation(window):
+    # next_utterance waits on a queue, so it runs in a thread of its own: the main thread must
+    # process the Qt events that carry the heard line.
+    answers = []
+    threading.Thread(target=lambda: answers.append(window.next_utterance()), daemon=True).start()
     threading.Thread(target=window.hear, args=("Is the build green?",)).start()
 
-    assert window.next_utterance() == "Is the build green?"
+    wait_until(lambda: answers == ["Is the build green?"])
     wait_until(lambda: "You: Is the build green?" in window.shown_text)
 
 
@@ -899,6 +903,7 @@ def connected_window(application):
 
 
 def click_card(window, session_name):
+    QtWidgets.QApplication.processEvents()
     shown_cards = [
         frame
         for frame in window.session_cards_column.findChildren(QtWidgets.QFrame, "sessionCard")
@@ -1044,7 +1049,7 @@ def test_an_open_thread_that_was_renamed_stays_open_under_its_new_title(applicat
     window.refresh_columns()
 
     assert window.happened_column.open_thread_title == "june holiday"
-    assert window.happened_column.shown_open_lines == ["09:00 Book the flight."]
+    assert window.happened_column.shown_open_lines == ["09:00 you: Book the flight."]
     window.end_conversation()
     window.deleteLater()
 
@@ -1146,7 +1151,8 @@ def a_picture():
 
 def press_the_paste_key(line):
     paste = QKeySequence.keyBindings(QKeySequence.StandardKey.Paste)[0]
-    QTest.keyClick(line, paste.key(), paste.keyboardModifiers())
+    first_combination = paste[0]
+    QTest.keyClick(line, first_combination.key(), first_combination.keyboardModifiers())
 
 
 def paste_a_picture(window):
