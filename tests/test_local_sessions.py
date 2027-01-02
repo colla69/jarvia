@@ -234,7 +234,17 @@ def test_the_watch_thread_looks_at_once_and_stops(tmp_path):
 def test_read_running_sessions_gives_the_pid_of_an_interactive_session():
     sessions = read_running_sessions("claude", run=FakeRun(AGENTS_OUTPUT))
 
-    assert sessions[0] == RunningSession("alpha", "/work/alpha", 4242, None, ALPHA_SESSION_ID)
+    assert sessions[0] == RunningSession(
+        "alpha", "/work/alpha", 4242, None, ALPHA_SESSION_ID, "busy"
+    )
+
+
+def test_a_running_session_is_idle_only_with_the_status_idle():
+    output = _output_with([{"name": "gamma", "pid": 7, "status": "idle"}])
+
+    sessions = read_running_sessions("claude", run=FakeRun(output))
+
+    assert [session.is_idle for session in sessions] == [False, False, True]
 
 
 def test_read_running_sessions_gives_the_id_of_a_background_session():

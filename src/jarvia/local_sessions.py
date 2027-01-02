@@ -73,6 +73,12 @@ class RunningSession:
     process_id: int | None
     background_id: str | None
     session_id: str | None = None
+    status: str | None = None
+
+    @property
+    def is_idle(self) -> bool:
+        """True when an interactive session waits for the next line and asks nothing."""
+        return self.status == "idle"
 
 
 def read_running_sessions(
@@ -99,6 +105,7 @@ def read_running_sessions(
             _process_id_of(entry),
             _background_id_of(entry),
             _session_id_of(entry),
+            _status_of(entry),
         )
         for entry in entries
         if _has_name(entry)
@@ -222,6 +229,11 @@ def _background_id_of(entry: dict) -> str | None:
 def _session_id_of(entry: dict) -> str | None:
     session_id = entry.get("sessionId")
     return session_id if isinstance(session_id, str) and session_id != "" else None
+
+
+def _status_of(entry: dict) -> str | None:
+    status = entry.get("status")
+    return status if isinstance(status, str) else None
 
 
 # An interactive entry has `status`, a background entry has `state`. Checked in this order.

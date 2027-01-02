@@ -9,6 +9,9 @@ from jarvia.commands._dependencies import Dependencies
 from jarvia.commands._start import load_settings
 from jarvia.config import ConfigError
 from jarvia.helper import HelperError, helper_folder
+from jarvia.local_sessions import read_running_sessions
+from jarvia.screen_control import ScreenError
+from jarvia.screen_stop import refuse_when_stopped
 from jarvia.sessions import (
     SESSION_EFFORT_LEVELS,
     SessionAlreadyRunning,
@@ -17,7 +20,13 @@ from jarvia.sessions import (
     running_sessions,
     stop_session,
 )
-from jarvia.settings.brain import BrainConfig
+from jarvia.settings.brain import EFFORT_LEVELS, BrainConfig
+from jarvia.terminal_typing import (
+    SessionTyping,
+    TypingRefused,
+    slash_commands,
+    terminals_of_this_system,
+)
 
 EXIT_SESSION_ERROR = 1
 
@@ -47,6 +56,14 @@ def register(subcommands: argparse._SubParsersAction) -> None:
             )
     listing = actions.add_parser("list", help="name the sessions that Jarvia started")
     listing.set_defaults(name=[])
+    model_parser = actions.add_parser(
+        "model", help="type /model or /effort into a session that runs in a terminal here"
+    )
+    model_parser.add_argument("name", nargs="+", help="the name of the session")
+    model_parser.add_argument("--model", default="", help="the model, such as sonnet")
+    model_parser.add_argument(
+        "--effort", default="", help=f"how hard it thinks: {', '.join(EFFORT_LEVELS)}"
+    )
 
 
 def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
@@ -59,7 +76,9 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
     try:
         command = load_settings().section(BrainConfig).command
         folder = helper_folder()
-        if arguments.action == "open":
+        if arguments.action == "model":
+            line = _typed_line(name, BrainChoice(arguments.model, arguments.effort), command)
+        elif arguments.action == "open":
             choice = BrainChoice(arguments.model, arguments.effort)
             opened = open_session(name, folder, command, choice)
             line = _opened_line(opened, choice)
@@ -74,6 +93,20 @@ def run(arguments: argparse.Namespace, dependencies: Dependencies) -> int:
         return EXIT_SESSION_ERROR
     print(line)
     return EXIT_OK
+
+
+def _typed_line(session_name: str, choice: BrainChoice, command: str) -> str:
+    try:
+        # Checked first, so that a refused value looks up nothing.
+        slash_commands(choice)
+        typing = SessionTyping(
+            lambda: read_running_sessions(command),
+            terminals_of_this_system(),
+            refuse_when_stopped,
+        )
+        return typing.change(session_name, choice)
+    except (TypingRefused, ScreenError) as refusal:
+        return str(refusal)
 
 
 def _opened_line(session_name: str, choice: BrainChoice) -> str:
