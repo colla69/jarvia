@@ -1098,6 +1098,13 @@ def test_the_orb_keeps_its_size_when_the_window_grows(window):
     assert window.orb.width() == window.orb.height() == ORB_SIZE_PIXELS
 
 
+def test_the_window_has_no_large_answer_and_no_owner_words_label(window):
+    window.show()
+
+    assert window.findChild(QtWidgets.QWidget, "lastAnswer") is None
+    assert window.findChild(QtWidgets.QWidget, "ownerWords") is None
+
+
 def test_a_long_answer_leaves_the_chat_taller_than_half_the_window(window):
     window.show()
     type_and_press_enter(window, "Tell me all.")
