@@ -514,7 +514,7 @@ def test_after_a_cut_the_rest_of_the_answer_is_not_prepared(window, ears):
     headset.prepare("The rest of the answer.", Mood.PLAIN)
 
     assert mouth.prepared == []
-    assert mouth.forget_calls >= 1
+    wait_until(lambda: mouth.forget_calls >= 1)
     end_listening(headset, ears)
 
 

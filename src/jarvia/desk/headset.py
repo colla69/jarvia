@@ -398,8 +398,13 @@ class Headset:
         answer off, nothing is prepared.
         """
         mouth = self._mouth
-        if mouth is not None and self._can_speak():
-            mouth.prepare(text, mood)
+        if mouth is None or not self._can_speak():
+            return
+        mouth.prepare(text, mood)
+        # A cut or a mute in another thread may have forgotten the prepared texts just before
+        # this one was added. Both set their flag before they forget, so a second look catches it.
+        if not self._can_speak():
+            mouth.forget_prepared()
 
     def _forget_prepared(self) -> None:
         mouth = self._mouth
