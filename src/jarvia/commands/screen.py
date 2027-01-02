@@ -52,7 +52,10 @@ def register(subcommands: argparse._SubParsersAction) -> None:
     scrolling.add_argument("notches", type=int, help="how far down; a negative number scrolls up")
     pressing = actions.add_parser("key", help="press one key, or several together")
     pressing.add_argument("keys", help="such as enter, f5 or ctrl+shift+t")
-    typing = actions.add_parser("type", help="put a text where the keyboard writes")
+    # The guard looks for the full word --terminal, so argparse must not accept a shorter one.
+    typing = actions.add_parser(
+        "type", help="put a text where the keyboard writes", allow_abbrev=False
+    )
     typing.add_argument(
         "--terminal", action="store_true", help="the text goes into a terminal window"
     )

@@ -69,6 +69,14 @@ def test_screen_type_into_a_terminal(desktop):
     assert desktop.actions == [("paste", "ls", ["ctrl", "shift", "v"])]
 
 
+def test_screen_type_refuses_a_shortened_terminal_option(desktop):
+    # The guard looks for the full word --terminal, so no shorter spelling may set it.
+    with pytest.raises(SystemExit):
+        main(["screen", "type", "--term", "ls"])
+
+    assert desktop.actions == []
+
+
 def test_a_point_outside_the_picture_fails_with_one_line(desktop, capsys):
     assert main(["screen", "click", "1", "5000", "5"]) == 1
 
