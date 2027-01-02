@@ -69,6 +69,7 @@ can also stop any session of this machine, with the bin on its card; see
 | `jarvia session open NAME [--model MODEL] [--effort EFFORT]` | Opens a session in the project NAME |
 | `jarvia session list` | Names the sessions that Jarvia opened and that still run |
 | `jarvia session stop NAME` | Stops one of them |
+| `jarvia session model NAME [--model MODEL] [--effort EFFORT]` | Types `/model` or `/effort` into the Konsole tab of the session NAME; see below |
 
 ## The model and the effort of a session
 
@@ -85,22 +86,39 @@ helper folder, with the keys `model` and `effortLevel`, and starts
 stops the session or finds that it has ended. This needs Claude Code 2.1.321 or later; an older one ends at once, and Jarvia says the
 last line of its log.
 
-Jarvia cannot change the model of a session that runs. Claude Code has no command for it, and a
-message with `/model` is read as text. A Remote Control session that starts again keeps the model
-that it had, whatever its settings file says. So "use sonnet here" and "think harder here" change
-what they can:
+Claude Code has no command that changes the model of another session that runs, and a message
+with `/model` is read as text. A Remote Control session that starts again keeps the model that it
+had, whatever its settings file says. So "use sonnet here" and "think harder here" change what
+they can:
 
 | Kind of session | See the model | Change it |
 |---|---|---|
 | Jarvia itself, not connected | the menus in the top bar | "use sonnet", "think harder", or the menus; see [settings](settings.md) |
 | a new session that Jarvia opens | the menus, once connected | "open a session in alpha with sonnet" |
 | a session that Jarvia opened and that runs | the menus, once connected | the model menu of the Claude app; the session has no terminal |
-| a session in a terminal of this machine | the menus, once connected | `/model` and `/effort` in that terminal |
+| a session in a Konsole tab of this machine, on Linux | the menus, once connected | "use sonnet here" or "think harder here": Jarvia types `/model` or `/effort` into that tab |
+| a session in another terminal of this machine | the menus, once connected | `/model` and `/effort` in that terminal |
 | a session of the Claude app or the desktop program | the menus, once connected, when its text is on this machine | in the Claude app or the desktop program |
 
 While you are connected, "use sonnet here" means the connected session. Without a connection and
-without the name of a session, it means Jarvia itself. For another session, the helper says that
-it cannot change it, names the session, and says where you change it.
+without the name of a session, it means Jarvia itself. For another session, the helper runs
+`jarvia session model NAME --model MODEL` or `--effort EFFORT`. The effort can also be `max`
+here.
+
+Jarvia types only when all of this holds, and it looks twice, the second time right before the
+first key:
+
+- `claude agents --json` names the session with a process and the status `idle`, so it neither
+  works nor asks something.
+- Going up from that process, Jarvia reaches Konsole, and exactly one tab of that Konsole has the
+  session in front. The title of a tab counts for nothing.
+- The input line of the session is empty. Jarvia reads the tab's text through Konsole's D-Bus.
+
+The text goes straight into that one tab through Konsole's D-Bus, so no key reaches another
+window and the focus stays where it is. After `jarvia screen stop`, it types nothing. When one
+of the checks fails, it types nothing and says why in one sentence, such as
+`alpha works or asks something, so I typed nothing. Ask again when it waits.` When it typed, it
+says `I typed /model sonnet into alpha. Its next answer shows whether the change worked.`
 
 Remote Control asks once whether to turn it on, and whether you trust a folder. Answer both by
 running `claude remote-control` once in the project folder yourself.
@@ -193,6 +211,20 @@ nothing of the old one.
 14. While connected to alpha, say "use haiku here". The helper says that it cannot change the
     model of alpha and that you change it in the model menu of the Claude app. Jarvia's
     own menus do not change after `Back to Jarvia`.
+15. On Linux, start a Claude Code session in a Konsole tab, name it `gamma`, and let it wait
+    with an empty input line. Put the focus on another window. Say "connect me
+    to gamma", then "use sonnet here". Jarvia says that it typed `/model sonnet` into gamma. The
+    tab shows the change of the model, and the focus stayed on the other window. Ask gamma
+    something: the model menu shows a Sonnet model.
+16. Say "think harder here". Jarvia types `/effort high` or another level into gamma.
+17. Type `hello` into the input line of gamma without Enter, and say "use haiku here". Jarvia
+    says that the input line holds text, and the line still reads `hello`.
+18. Give gamma a long job, and say "use haiku here" while it works. Jarvia says that gamma works
+    or asks something, and types nothing.
+19. Open a second tab in the same Konsole, and say "use haiku here" again once gamma waits. Only
+    the tab of gamma gets the line.
+20. Run `jarvia session model gamma --effort hardest`. It says which efforts exist, and types
+    nothing.
 
 ## What it cannot do
 
@@ -200,8 +232,14 @@ nothing of the old one.
   and messaged. The bin on a card in [the window](desk.md#sessions-and-what-happened) stops any
   session of this machine.
 - It finds only a project that is a folder directly inside a folder of `projects.txt`.
-- It cannot change the model or the effort of a session that runs, also not of one that it
-  opened. It does not type `/model` into a terminal for you.
+- It changes the model or the effort of a session that runs only in a Konsole tab on Linux. Not
+  of one that it opened, not in another terminal, and not on macOS.
+- It needs a Konsole whose D-Bus gives the text of a tab (`getAllDisplayedText`). An older
+  Konsole gets nothing typed.
+- It reads the input line from the text of the tab. An input line whose text looks like the grey
+  hint `Try "..."` counts as empty.
+- The menus in the top bar stay greyed out while connected, also for a session in Konsole, and
+  they show the chosen model only after the next answer.
 - A session that it opens cannot get the effort `max`.
 - It cannot answer the first questions of Remote Control for you.
 - It knows only what Claude Code reports about another session. It does not look into it.

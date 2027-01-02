@@ -138,3 +138,26 @@ def test_session_without_an_action_prints_the_help_of_jarvia_and_succeeds(capsys
     assert main(["session"]) == 0
 
     assert "usage: jarvia [-h]" in capsys.readouterr().out
+
+
+def test_session_model_refuses_a_bad_value_before_it_looks(session_config, capsys, monkeypatch):
+    def no_lookup(command):
+        raise AssertionError("looked up the sessions")
+
+    monkeypatch.setattr("jarvia.commands.session.read_running_sessions", no_lookup)
+
+    assert main(["session", "model", "alpha", "--effort", "hardest"]) == 0
+
+    assert capsys.readouterr().out.startswith("The effort is one of low, medium")
+
+
+def test_session_model_says_why_it_typed_nothing(session_config, capsys, monkeypatch):
+    monkeypatch.setattr("jarvia.commands.session.read_running_sessions", lambda command: [])
+
+    assert main(["session", "model", "alpha", "--model", "sonnet"]) == 0
+
+    said = capsys.readouterr().out
+    assert said in (
+        "No session on this machine is called alpha.\n",
+        "On this system I cannot type into a terminal yet, only into Konsole on Linux.\n",
+    )
